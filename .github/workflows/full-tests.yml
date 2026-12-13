@@ -19,9 +19,10 @@ jobs:
         include:
           - {suite: release, compiler: gcc, cc: gcc, cxx: g++, target: test-full, openssl: 'ON', timeout: 90}
           - {suite: release, compiler: clang, cc: clang, cxx: clang++, target: test-full, openssl: 'ON', timeout: 90}
-          - {suite: sanitizers, compiler: gcc, cc: gcc, cxx: g++, target: test-sanitize-full, openssl: 'ON', timeout: 150}
-          - {suite: sanitizers, compiler: clang, cc: clang, cxx: clang++, target: test-sanitize-full, openssl: 'ON', timeout: 150}
-          - {suite: memory sanitizer, compiler: clang, cc: clang, cxx: clang++, target: test-msan-full, openssl: 'OFF', timeout: 150}
+          # Debug instrumentation makes the exhaustive crypto vector tests slower.
+          - {suite: sanitizers, compiler: gcc, cc: gcc, cxx: g++, target: test-sanitize-full, openssl: 'ON', timeout: 210}
+          - {suite: sanitizers, compiler: clang, cc: clang, cxx: clang++, target: test-sanitize-full, openssl: 'ON', timeout: 210}
+          - {suite: memory sanitizer, compiler: clang, cc: clang, cxx: clang++, target: test-msan-full, openssl: 'OFF', timeout: 210}
     env:
       CTEST_PARALLEL_LEVEL: 4
       CC: ${{ matrix.cc }}
