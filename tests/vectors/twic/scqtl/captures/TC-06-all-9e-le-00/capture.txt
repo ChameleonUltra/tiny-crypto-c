@@ -1,0 +1,15 @@
+schema=1
+label=TC-06
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796756184
+physical_label=CHUID / EXPIRED
+identification=operator-confirmed
+chuid_date_check_utc=2026-12-08
+signed-chuid=2021-01-01 expired
+unsigned-chuid=2031-06-01 current_by_date
+piv-signed-chuid=2021-01-01 expired
+chuid_cms=verified without trust

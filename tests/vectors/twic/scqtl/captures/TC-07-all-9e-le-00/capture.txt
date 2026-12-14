@@ -1,0 +1,11 @@
+schema=1
+label=TC-07
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796756396
+physical_label=SDO / INVALID SIGNATURE
+identification=operator-confirmed
+security_object_cms=signer signature verification failed; trust not evaluated

@@ -1,0 +1,10 @@
+schema=1
+label=TC-02
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796755889
+physical_label=Biometrics / Mismatched FASC-N
+identification=operator-confirmed
