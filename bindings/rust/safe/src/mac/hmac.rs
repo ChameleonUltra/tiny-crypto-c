@@ -149,7 +149,7 @@ macro_rules! algorithm {
             /// Write a tag of the requested length into the output slice.
             pub fn authenticate_into(key: &[u8], message: &[u8], tag: &mut [u8]) -> Result<(), Error> {
                 validate_length(tag.len(), $bytes, false)?;
-                // Key and message are readable and the tag is a separate writable slice.
+                // SAFETY: Key and message are readable and the tag is a separate writable slice.
                 status(unsafe { sys::$digest(span(key), span(message), buffer(tag)) })
             }
 
@@ -157,7 +157,7 @@ macro_rules! algorithm {
             /// Write a tag shorter than the regular minimum, for a protocol with short tags.
             pub fn authenticate_short_tag(key: &[u8], message: &[u8], tag: &mut [u8]) -> Result<(), Error> {
                 validate_length(tag.len(), $bytes, true)?;
-                // Key and message are readable and the tag is a separate writable slice.
+                // SAFETY: Key and message are readable and the tag is a separate writable slice.
                 status(unsafe { sys::$digest_short(span(key), span(message), buffer(tag)) })
             }
 
@@ -165,8 +165,9 @@ macro_rules! algorithm {
             /// Start an incremental full-tag authentication.
             pub fn authenticator(key: &[u8]) -> Result<$stream, Error> {
                 let mut state = core::mem::MaybeUninit::zeroed();
-                // The native initializer keys the whole state before returning success.
+                // SAFETY: C consumes the key during this call into exclusive storage.
                 status(unsafe { sys::$init(state.as_mut_ptr(), span(key)) })?;
+                // SAFETY: The selected HMAC initializer returned a complete context.
                 Ok($stream(unsafe { state.assume_init() }))
             }
 
@@ -174,7 +175,7 @@ macro_rules! algorithm {
             /// Verify a tag in constant time. A mismatch returns `Error::Invalid`.
             pub fn verify(key: &[u8], message: &[u8], tag: &[u8]) -> Result<(), Error> {
                 validate_length(tag.len(), $bytes, false)?;
-                // The three inputs are readable for the duration of the call.
+                // SAFETY: The three inputs are readable for the duration of the call.
                 status(unsafe { sys::$compare(span(key), span(message), span(tag)) })
             }
 
@@ -182,7 +183,7 @@ macro_rules! algorithm {
             /// Verify a tag shorter than the regular minimum, in constant time.
             pub fn verify_short_tag(key: &[u8], message: &[u8], tag: &[u8]) -> Result<(), Error> {
                 validate_length(tag.len(), $bytes, true)?;
-                // The three inputs are readable for the duration of the call.
+                // SAFETY: The three inputs are readable for the duration of the call.
                 status(unsafe { sys::$compare_short(span(key), span(message), span(tag)) })
             }
         }
@@ -198,14 +199,14 @@ macro_rules! algorithm {
 
             /// Absorb a message chunk.
             pub fn update(&mut self, chunk: &[u8]) -> Result<(), Error> {
-                // The input slice is separate from the exclusive state.
+                // SAFETY: The input slice is separate from the exclusive state.
                 status(unsafe { sys::$update(&mut self.0, span(chunk)) })
             }
 
             /// Return the full tag and clear the consumed state.
             pub fn finalize(mut self) -> Result<[u8; $bytes], Error> {
                 let mut tag = [0; $bytes];
-                // The tag has full digest capacity and lives outside the state.
+                // SAFETY: The tag has full digest capacity and lives outside the state.
                 status(unsafe { sys::$final(&mut self.0, tag.as_mut_ptr()) })?;
                 Ok(tag)
             }
@@ -214,7 +215,7 @@ macro_rules! algorithm {
         #[cfg(tc_capability = $streaming)]
         impl Drop for $stream {
             fn drop(&mut self) {
-                // The stream owns the writable native state.
+                // SAFETY: The stream owns the writable native state.
                 unsafe { sys::$clear(&mut self.0) }
             }
         }

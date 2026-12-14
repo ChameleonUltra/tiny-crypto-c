@@ -92,7 +92,7 @@ fn seal(
     } else {
         sys::TC_AES_EAX_encrypt
     };
-    // Each caller provides disjoint buffers or the exact in-place layout.
+    // SAFETY: Each caller provides disjoint buffers or the exact in-place layout.
     // The tag lives in distinct storage.
     status(unsafe { operation(span(key), span(nonce), span(aad), input, output, tag_out) })?;
     Ok(tag)
@@ -115,7 +115,7 @@ fn open(
     } else {
         sys::TC_AES_EAX_decrypt
     };
-    // The output is disjoint from the read-only key, nonce, AAD and tag.
+    // SAFETY: The output is disjoint from the read-only key, nonce, AAD and tag.
     // Its overlap with the payload, when in place, is exact.
     status(unsafe {
         operation(

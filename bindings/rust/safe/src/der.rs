@@ -76,7 +76,7 @@ fn decode<T>(
     read: unsafe extern "C" fn(ffi::TC_bytes, *mut T) -> ffi::TC_TLV_result,
 ) -> Result<T, Error> {
     let mut output = MaybeUninit::uninit();
-    // Each selected decoder takes a complete immutable span and initializes its output on success.
+    // SAFETY: Each selected decoder takes a complete immutable span and initializes its output on success.
     unsafe {
         status(read(span(input), output.as_mut_ptr()))?;
         Ok(output.assume_init())
@@ -109,7 +109,7 @@ impl<'input> Integer<'input> {
 pub fn integer(input: &[u8]) -> Result<Integer<'_>, Error> {
     let mut contents = MaybeUninit::uninit();
     let mut negative = 0;
-    // The INTEGER reader writes both outputs on success.
+    // SAFETY: The INTEGER reader writes both outputs on success.
     let contents = unsafe {
         status(ffi::TC_DER_integer(
             span(input),
@@ -127,7 +127,7 @@ pub fn integer(input: &[u8]) -> Result<Integer<'_>, Error> {
 #[cfg(tc_capability = "der-integer-contents")]
 /// Check the contents of an IMPLICIT-tagged signed INTEGER.
 pub fn validate_integer_contents(contents: &[u8]) -> Result<(), Error> {
-    // The native checker borrows the contents for this call only.
+    // SAFETY: The native checker borrows the contents for this call only.
     unsafe { status(ffi::TC_DER_integer_contents(span(contents))) }
 }
 
@@ -177,7 +177,7 @@ impl<'input> BitString<'input> {
 pub fn bit_string(input: &[u8]) -> Result<BitString<'_>, Error> {
     let mut contents = MaybeUninit::uninit();
     let mut unused = 0;
-    // The BIT STRING reader writes both outputs on success.
+    // SAFETY: The BIT STRING reader writes both outputs on success.
     let contents = unsafe {
         status(ffi::TC_DER_bit_string(
             span(input),
@@ -195,7 +195,7 @@ pub fn bit_string(input: &[u8]) -> Result<BitString<'_>, Error> {
 #[cfg(tc_capability = "der-oid-contents")]
 /// Check the base-128 contents of an IMPLICIT-tagged OBJECT IDENTIFIER.
 pub fn validate_oid_contents(contents: &[u8]) -> Result<(), Error> {
-    // The native checker borrows the contents for this call only.
+    // SAFETY: The native checker borrows the contents for this call only.
     unsafe { status(ffi::TC_DER_oid_contents(span(contents))) }
 }
 
@@ -208,7 +208,7 @@ pub fn boolean(input: &[u8]) -> Result<bool, Error> {
 #[cfg(tc_capability = "der-null")]
 /// Check that the input is exactly a DER NULL value.
 pub fn null(input: &[u8]) -> Result<(), Error> {
-    // The native checker borrows the input for this call only.
+    // SAFETY: The native checker borrows the input for this call only.
     unsafe { status(ffi::TC_DER_null(span(input))) }
 }
 

@@ -13,7 +13,23 @@ pub enum DigestAlgorithm {
 }
 
 impl DigestAlgorithm {
-    #[cfg(any(tc_lds, tc_x509_crl_prepare, tc_x509_resolved_digest_callback))]
+    /// Full digest length in bytes, independent of the selected hash providers.
+    pub const fn digest_len(self) -> usize {
+        match self {
+            Self::Sha1 => 20,
+            Self::Sha224 => 28,
+            Self::Sha256 => 32,
+            Self::Sha384 => 48,
+            Self::Sha512 => 64,
+        }
+    }
+
+    #[cfg(any(
+        all(tc_cms_signed_data, tc_cms_signers),
+        tc_lds,
+        tc_x509_crl_prepare,
+        tc_x509_resolved_digest_callback
+    ))]
     pub(crate) fn from_native(value: ffi::TC_hash_algorithm) -> Result<Self, crate::Error> {
         match value {
             ffi::TC_hash_algorithm_TC_HASH_SHA1 => Ok(Self::Sha1),
@@ -26,9 +42,15 @@ impl DigestAlgorithm {
     }
 
     #[cfg(any(
+        tc_cms_attributes,
+        tc_cms_verify_content,
         tc_capability = "der-rsa-key-signature-check",
         tc_capability = "x509-signature-digest",
         tc_capability = "x509-signature-native-digest",
+        all(
+            tc_capability = "scp11-gp-certificates-core",
+            any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
+        ),
         tc_key_challenge
     ))]
     pub(crate) const fn native(self) -> ffi::TC_hash_algorithm {

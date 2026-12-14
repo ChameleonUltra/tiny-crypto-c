@@ -246,6 +246,25 @@ pub use key_components::{ExponentPolicy, VALIDATION_ROUNDS};
 /// Limb type for the selected native RSA arithmetic.
 pub type WorkspaceWord = sys::TC_RSA_word;
 
+/// Check whether the native build includes this modulus width in bits.
+///
+/// Available operations can differ between enabled widths.
+pub fn modulus_supported(bits: usize) -> bool {
+    // SAFETY: The native query accepts any bit count.
+    unsafe { sys::TC_RSA_modulus_supported(bits) != 0 }
+}
+
+#[cfg(tc_rsa_validate_key)]
+/// Check a big-endian public exponent against FIPS 186-5, Appendix A.1.1.
+///
+/// Leading zeros are ignored. The exponent must be odd and strictly between
+/// 2^16 and 2^256. This checks only the exponent, leaving key validation to
+/// `PrivateKeyComponents::validate`.
+pub fn exponent_in_fips_range(exponent: &[u8]) -> bool {
+    // SAFETY: The native query reads the borrowed bytes only during the call.
+    unsafe { sys::TC_RSA_exponent_in_fips_range(crate::span(exponent)) != 0 }
+}
+
 #[cfg(any(
     tc_rsa_keygen,
     tc_rsa_raw_public,
@@ -288,6 +307,7 @@ macro_rules! raw_public {
                 scratch: &mut [WorkspaceWord],
                 work: &mut WorkBudget,
             ) -> Result<(), crate::Error> {
+                // SAFETY: The sized output and workspace are separate from the key and raw input.
                 crate::status(unsafe {
                     sys::TC_RSA_raw_public(
                         &self.native(),
@@ -319,6 +339,7 @@ macro_rules! pkcs1v15_digest {
             /// Work units for encoding one representative.
             #[cfg(tc_capability = $encode)]
             pub fn encode_work() -> u32 {
+                // SAFETY: The module pairs its digest options with the configured modulus width.
                 unsafe { sys::TC_RSA_encode_v15_work(&Self::options(), $modulus) }
             }
 
@@ -329,6 +350,7 @@ macro_rules! pkcs1v15_digest {
                 output: &mut [u8; $modulus],
                 work: &mut WorkBudget,
             ) -> Result<(), Error> {
+                // SAFETY: The encoding destination cannot overlap the input digest.
                 crate::status(unsafe {
                     sys::TC_RSA_encode_v15_digest(
                         &Self::options(),
@@ -348,6 +370,7 @@ macro_rules! pkcs1v15_digest {
             /// Work budget for verification using an unprepared key.
             #[cfg(tc_capability = $verify)]
             pub fn verify_work(key: &super::PublicKey<'_>) -> u32 {
+                // SAFETY: The temporary key descriptor borrows live public components during sizing.
                 unsafe { sys::TC_RSA_verify_v15_work(&key.native(), &Self::options()) }
             }
 
@@ -360,6 +383,7 @@ macro_rules! pkcs1v15_digest {
                 scratch: &mut [crate::rsa::WorkspaceWord],
                 work: &mut WorkBudget,
             ) -> Result<(), Error> {
+                // SAFETY: The digest, signature and public key are separate from the writable workspace.
                 crate::status(unsafe {
                     sys::TC_RSA_verify_v15_digest(
                         &key.native(),
@@ -375,6 +399,7 @@ macro_rules! pkcs1v15_digest {
             /// Work budget for verification using a prepared key.
             #[cfg(tc_capability = $prepared)]
             pub fn verify_prepared_work(key: &super::PreparedPublicKey<'_>) -> u32 {
+                // SAFETY: The prepared key keeps its cache live throughout the work query.
                 unsafe { sys::TC_RSA_verify_v15_prepared_work(key.native(), &Self::options()) }
             }
 
@@ -387,6 +412,7 @@ macro_rules! pkcs1v15_digest {
                 scratch: &mut [crate::rsa::WorkspaceWord],
                 work: &mut WorkBudget,
             ) -> Result<(), Error> {
+                // SAFETY: The live cache and borrowed signature stay separate from verification scratch.
                 crate::status(unsafe {
                     sys::TC_RSA_verify_v15_prepared(
                         key.native(),
@@ -458,7 +484,7 @@ macro_rules! pkcs1v15_digest {
 
 macro_rules! modulus {
     ($keygen:literal, $raw_public:literal, $raw_private:literal, $validate_key:literal, $validate_crt:literal, $derive_crt:literal, $module:ident, $bits:literal, $bits_name:literal, $modulus:literal, $prime:literal,
-       $raw_words:ident, $verify_words:ident, $sign_words:ident,
+       $raw_words:ident, $raw_private_words:ident, $verify_words:ident, $sign_words:ident,
       $(($v15:literal, $verify:literal, $prepared:literal, $sign:literal, $sign_crt:literal, $digest:ident, $hash:ident, $size:literal)),+) => {
         #[cfg(any(tc_rsa_oaep_private = $bits_name, tc_rsa_pss_private = $bits_name, tc_rsa_oaep_public = $bits_name, tc_rsa_pss_public = $bits_name, tc_capability = $keygen, tc_capability = $raw_public, tc_capability = $raw_private, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt),+))]
         pub mod $module {
@@ -477,6 +503,14 @@ macro_rules! modulus {
             /// Borrowed key components for full-width, blinded private exponentiation.
             #[cfg(tc_capability = $raw_private)]
             pub type RawPrivateKey<'a> = super::raw_private::RawPrivateKey<'a, $modulus>;
+
+            #[cfg(tc_capability = $raw_private)]
+            impl RawPrivateKey<'_> {
+                /// Scratch limbs required for [Self::apply_raw].
+                pub const fn raw_workspace_words() -> usize {
+                    tiny_crypto_c_sys::$raw_private_words as usize
+                }
+            }
 
             /// Borrowed two-prime RSA key components for import and inspection.
             #[cfg(any(tc_rsa_oaep_private = $bits_name, tc_rsa_pss_private = $bits_name, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $sign, tc_capability = $sign_crt),+))]
@@ -509,7 +543,7 @@ macro_rules! modulus {
 
             #[cfg(tc_capability = $keygen)]
             pub fn workspace_words() -> usize {
-                // The operation and width come from this configured capability.
+                // SAFETY: The operation and width come from this configured capability.
                 unsafe {
                     sys::TC_RSA_workspace_words(
                         sys::TC_RSA_operation_TC_RSA_OPERATION_KEYGEN,
@@ -520,7 +554,7 @@ macro_rules! modulus {
 
             #[cfg(tc_capability = $keygen)]
             pub fn minimum_step_work() -> u32 {
-                // The width is the one selected by this module.
+                // SAFETY: The width is the one selected by this module.
                 unsafe { sys::TC_RSA_keygen_step_work($bits) }
             }
 
@@ -549,6 +583,7 @@ modulus!(
     128,
     64,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_1024_WORDS,
+    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_1024_WORDS,
     tc_rust_rsa_verify_words_TC_RSA_VERIFY_1024_WORDS,
     tc_rust_rsa_sign_words_TC_RSA_SIGN_1024_WORDS,
     (
@@ -616,6 +651,7 @@ modulus!(
     256,
     128,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_2048_WORDS,
+    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_2048_WORDS,
     tc_rust_rsa_verify_words_TC_RSA_VERIFY_2048_WORDS,
     tc_rust_rsa_sign_words_TC_RSA_SIGN_2048_WORDS,
     (
@@ -683,6 +719,7 @@ modulus!(
     384,
     192,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_3072_WORDS,
+    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_3072_WORDS,
     tc_rust_rsa_verify_words_TC_RSA_VERIFY_3072_WORDS,
     tc_rust_rsa_sign_words_TC_RSA_SIGN_3072_WORDS,
     (
@@ -750,6 +787,7 @@ modulus!(
     512,
     256,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_4096_WORDS,
+    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_4096_WORDS,
     tc_rust_rsa_verify_words_TC_RSA_VERIFY_4096_WORDS,
     tc_rust_rsa_sign_words_TC_RSA_SIGN_4096_WORDS,
     (

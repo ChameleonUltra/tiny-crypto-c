@@ -239,6 +239,6 @@ pub fn check_rsa_signature(input: &[u8], signature: RsaSignature) -> Result<(), 
             salt_length: salt_len,
         },
     };
-    // The native checker borrows the decoded key and the proposed parameters for the call.
+    // SAFETY: The native checker borrows the decoded key and the proposed parameters for the call.
     unsafe { crate::status(ffi::TC_KEY_rsa_private_signature_check(&key, &signature)) }
 }

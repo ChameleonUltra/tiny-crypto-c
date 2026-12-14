@@ -42,7 +42,7 @@ impl<const M: usize, const P: usize> Default for KeyParts<M, P> {
 
 impl<const M: usize, const P: usize> Drop for KeyParts<M, P> {
     fn drop(&mut self) {
-        // All byte fields are owned and writable for the duration of this borrow.
+        // SAFETY: All byte fields are owned and writable for the duration of this borrow.
         unsafe { sys::TC_secure_zero((self as *mut Self).cast(), core::mem::size_of::<Self>()) }
     }
 }
@@ -77,7 +77,7 @@ pub struct Generator<'a, const M: usize, const P: usize> {
 unsafe extern "C" fn cancelled<F: FnMut() -> bool>(
     context: *mut core::ffi::c_void,
 ) -> core::ffi::c_int {
-    // The closure is scoped to a single synchronous step call.
+    // SAFETY: The closure is scoped to a single synchronous step call.
     let cancel = unsafe { &mut *context.cast::<F>() };
     i32::from(cancel())
 }
@@ -98,7 +98,7 @@ impl<'a, const M: usize, const P: usize> Generator<'a, M, P> {
     ) -> Result<Self, Error> {
         let output = NonNull::from(output);
         let ptr = output.as_ptr();
-        // Each field has a distinct range. Native init copies the descriptors
+        // SAFETY: Each field has a distinct range. Native init copies the descriptors
         // and borrows the output buffers through their raw pointers.
         let fields = unsafe {
             sys::TC_RSA_keygen_output {
@@ -110,9 +110,10 @@ impl<'a, const M: usize, const P: usize> Generator<'a, M, P> {
             }
         };
         let workspace = workspace(scratch);
-        // The C contract requires a zeroed initial state. It contains integers
+        // SAFETY: The C contract requires a zeroed initial state. It contains integers
         // and raw pointers, for which zero is valid.
         let mut state = unsafe { core::mem::zeroed() };
+        // SAFETY: The state and workspace are exclusive and every output borrow survives generation.
         status(unsafe {
             sys::TC_RSA_keygen_init(
                 &mut state,
@@ -152,7 +153,7 @@ impl<'a, const M: usize, const P: usize> Generator<'a, M, P> {
         if !matches!(self.phase, Phase::Active) {
             return Err(Error::Argument);
         }
-        // Native code borrows the entropy and cancellation contexts for this call.
+        // SAFETY: Native code borrows the entropy and cancellation contexts for this call.
         let result = with_random(entropy, |random| unsafe {
             sys::TC_RSA_keygen_step(
                 &mut self.state,
@@ -187,14 +188,14 @@ impl<'a, const M: usize, const P: usize> Generator<'a, M, P> {
         }
         let output = self.output;
         drop(self);
-        // The caller-owned output is fully initialized and C has released it.
+        // SAFETY: The caller-owned output is fully initialized and C has released it.
         Ok(unsafe { output.as_ref() })
     }
 }
 
 impl<const M: usize, const P: usize> Drop for Generator<'_, M, P> {
     fn drop(&mut self) {
-        // The workspace is still exclusively borrowed until this destructor returns.
+        // SAFETY: The workspace is still exclusively borrowed until this destructor returns.
         unsafe { sys::TC_RSA_keygen_clear(&mut self.state) }
     }
 }

@@ -68,6 +68,7 @@ impl<'a, T: Transport> Channel<'a, T> {
             max_response_bytes: options.limits.response_bytes.map_or(0, NonZeroUsize::get),
         };
         let mut native = MaybeUninit::uninit();
+        // SAFETY: The channel keeps the exclusive scratch borrow and copies its options.
         status(unsafe {
             sys::TC_APDU_channel_init_manual(native.as_mut_ptr(), &raw_options, buffer(scratch))
         })?;
@@ -84,6 +85,7 @@ impl<'a, T: Transport> Channel<'a, T> {
         limits: CardLimits,
         get_response_class: GetResponseClass,
     ) -> Result<(), Error> {
+        // SAFETY: Only this channel can update its limits, and the new values are copied.
         status(unsafe {
             sys::TC_APDU_channel_restrict(
                 self.native.as_mut_ptr(),
@@ -96,6 +98,7 @@ impl<'a, T: Transport> Channel<'a, T> {
 
     /// Remaining transmissions, including chain fragments and procedure steps.
     pub fn exchanges_left(&self) -> usize {
+        // SAFETY: The shared borrow keeps the initialized channel live for the query.
         unsafe { sys::TC_APDU_channel_exchanges_left(self.native.as_ptr()) }
     }
 
@@ -151,6 +154,7 @@ impl<'a, T: Transport> Channel<'a, T> {
 
 impl<T: Transport> Drop for Channel<'_, T> {
     fn drop(&mut self) {
+        // SAFETY: The channel retains exclusive access to scratch through cleanup.
         unsafe { sys::TC_APDU_channel_clear(self.native.as_mut_ptr()) }
     }
 }

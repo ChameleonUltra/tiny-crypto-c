@@ -133,6 +133,7 @@ impl<const H: usize> Default for CrtComponents<H> {
 #[cfg(tc_rsa_derive_crt)]
 impl<const H: usize> Drop for CrtComponents<H> {
     fn drop(&mut self) {
+        // SAFETY: Drop owns all three CRT byte arrays and clears exactly this object.
         unsafe { sys::TC_secure_zero((self as *mut Self).cast(), core::mem::size_of::<Self>()) };
     }
 }
@@ -178,6 +179,7 @@ macro_rules! inspection {
                 attempts_per_factor: core::num::NonZeroUsize,
             ) -> Result<u32, crate::Error> {
                 let units =
+                    // SAFETY: The module supplies its configured modulus size and a nonzero attempt count.
                     unsafe { sys::TC_RSA_validation_work($bits, attempts_per_factor.get()) };
                 (units != 0).then_some(units).ok_or(crate::Error::Limit)
             }
@@ -197,6 +199,7 @@ macro_rules! inspection {
                     entropy,
                     attempts_per_factor.get(),
                     work,
+                    // SAFETY: The entropy context and trial scratch are exclusive for this validation.
                     |execution| unsafe {
                         sys::TC_RSA_validate_private_key(
                             &self.native(),
@@ -228,6 +231,7 @@ macro_rules! inspection {
                 scratch: &mut [super::WorkspaceWord],
                 work: &mut super::WorkBudget,
             ) -> Result<(), crate::Error> {
+                // SAFETY: The factors and CRT components stay readable outside the validation workspace.
                 crate::status(unsafe {
                     sys::TC_RSA_validate_crt(
                         &self.native(),
@@ -253,6 +257,7 @@ macro_rules! inspection {
                 scratch: &mut [super::WorkspaceWord],
                 work: &mut super::WorkBudget,
             ) -> Result<(), crate::Error> {
+                // SAFETY: The three CRT outputs are distinct arrays separate from input and scratch.
                 crate::status(unsafe {
                     sys::TC_RSA_derive_crt(
                         &self.native(),

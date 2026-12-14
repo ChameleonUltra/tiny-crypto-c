@@ -39,8 +39,9 @@ unsafe extern "C" fn fill<R: Entropy>(
     output: *mut u8,
     length: usize,
 ) -> sys::TC_status {
-    // C borrows this callback context and one disjoint output window for the call.
+    // SAFETY: C borrows this callback context and one disjoint output window for the call.
     let call = unsafe { &mut *context.cast::<EntropyCall<'_, R>>() };
+    // SAFETY: The callback supplies a writable window disjoint from the entropy source.
     let result = unsafe { fill_entropy(call.source, output, length) };
     call.failed |= result != sys::TC_result_TC_RESULT_OK;
     result
@@ -55,8 +56,9 @@ pub(crate) unsafe fn fill_entropy(
     if length == 0 {
         return sys::TC_result_TC_RESULT_OK;
     }
-    // Initialize native scratch before exposing it as a Rust byte slice.
+    // SAFETY: Initialize native scratch before exposing it as a Rust byte slice.
     unsafe { output.write_bytes(0, length) };
+    // SAFETY: The entire output range is initialized and exclusively lent by C.
     let bytes = unsafe { core::slice::from_raw_parts_mut(output, length) };
     if source.fill(bytes).is_err() {
         sys::TC_result_TC_RESULT_ENTROPY

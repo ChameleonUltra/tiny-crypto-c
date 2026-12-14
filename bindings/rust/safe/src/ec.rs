@@ -35,16 +35,16 @@ impl<const N: usize> PublicKey<N> {
     }
 }
 
-/// Big-endian elliptic-curve scalar bytes, cleared when dropped.
+/// Elliptic-curve scalar or point bytes, cleared when dropped.
 pub struct Secret<const N: usize>([u8; N]);
 
 impl<const N: usize> Secret<N> {
-    /// Store scalar bytes. Curve operations check whether the scalar is valid.
+    /// Store secret bytes. Curve operations validate inputs before use.
     pub fn from_bytes(bytes: [u8; N]) -> Self {
         Self(bytes)
     }
 
-    /// Borrow the scalar bytes for an operation that accepts this curve key.
+    /// Borrow the encoded secret.
     pub fn as_bytes(&self) -> &[u8; N] {
         &self.0
     }
@@ -52,7 +52,7 @@ impl<const N: usize> Secret<N> {
 
 impl<const N: usize> Drop for Secret<N> {
     fn drop(&mut self) {
-        // The array lives in this exclusive borrow for its full length.
+        // SAFETY: The array lives in this exclusive borrow for its full length.
         unsafe { sys::TC_secure_zero(self.0.as_mut_ptr().cast(), N) }
     }
 }
@@ -63,6 +63,8 @@ pub enum Operation {
     DerivePublicKey,
     ValidatePublicKey,
     Agree,
+    PointAdd,
+    PointMultiply,
     VerifyPrehashed,
     SignWithEntropy,
     SignDeterministic,
@@ -73,16 +75,18 @@ pub enum Operation {
     tc_ec_public,
     tc_ec_validate,
     tc_ec_ecdh,
+    tc_ec_point,
     tc_ec_generate,
     tc_piv_cvc_verify
 ))]
-/// Caller-owned scratch for public-key, ECDH, validation, and key-generation operations.
+/// Caller-owned scratch for point, public-key, ECDH, validation, and key-generation operations.
 pub struct KeyWorkspace(MaybeUninit<sys::TC_EC_workspace>);
 
 #[cfg(any(
     tc_ec_public,
     tc_ec_validate,
     tc_ec_ecdh,
+    tc_ec_point,
     tc_ec_generate,
     tc_piv_cvc_verify
 ))]
@@ -109,6 +113,7 @@ impl KeyWorkspace {
     tc_ec_public,
     tc_ec_validate,
     tc_ec_ecdh,
+    tc_ec_point,
     tc_ec_generate,
     tc_piv_cvc_verify
 ))]
@@ -154,6 +159,7 @@ impl Default for VerificationWorkspace {
 #[cfg(any(
     tc_ec_public,
     tc_ec_ecdh,
+    tc_ec_point,
     tc_ec_generate,
     tc_ec_sign_random,
     tc_ec_sign_rfc6979
@@ -189,7 +195,7 @@ impl Default for SigningWorkspace {
 
 #[cfg(tc_ec_sign_rfc6979)]
 macro_rules! deterministic_signing {
-    ($capability:literal, $function:ident, $algorithm:ident, $digest:literal, $sig:literal) => {
+    ($capability:literal, $function:ident, $algorithm:ident, $digest:literal) => {
         #[cfg(tc_capability = $capability)]
         /// Sign a precomputed digest deterministically as specified by RFC 6979.
         ///
@@ -201,13 +207,13 @@ macro_rules! deterministic_signing {
             attempts: usize,
             workspace: &mut SigningWorkspace,
             budget: &mut WorkBudget,
-        ) -> Result<[u8; $sig], Error> {
+        ) -> Result<[u8; SIGNATURE_BYTES], Error> {
             let options = sys::TC_ECDSA_sign_options {
                 hash: sys::$algorithm,
                 candidate_attempts: attempts,
             };
-            let mut signature = [0; $sig];
-            // Native signing borrows the disjoint key, digest, and output storage.
+            let mut signature = [0; SIGNATURE_BYTES];
+            // SAFETY: Native signing borrows the disjoint key, digest, and output storage.
             status(unsafe {
                 sys::TC_ECDSA_sign_digest(
                     CURVE,
@@ -226,25 +232,46 @@ macro_rules! deterministic_signing {
 }
 
 macro_rules! curve {
-    ($module:ident, $curve:ident, $scalar:literal, $point:literal, $sig:literal,
-     $public:literal, $validate:literal, $dh:literal, $verify:literal, $generate:literal,
+    ($module:ident, $curve:ident, $scalar:literal,
+     $public:literal, $validate:literal, $dh:literal, $points:literal, $verify:literal, $generate:literal,
      signing($sign:literal, $sha1:literal, $sha224:literal, $sha256:literal,
              $sha384:literal, $sha512:literal)) => {
         #[cfg(any(tc_capability = $public, tc_capability = $validate, tc_capability = $dh,
-                  tc_capability = $verify, tc_capability = $generate,
+                  tc_capability = $points, tc_capability = $verify, tc_capability = $generate,
                   tc_capability = $sign, tc_capability = $sha1, tc_capability = $sha224,
                   tc_capability = $sha256, tc_capability = $sha384, tc_capability = $sha512))]
         pub mod $module {
             use super::*;
             #[cfg(any(tc_capability = $public, tc_capability = $validate, tc_capability = $dh,
-                      tc_capability = $verify,
+                      tc_capability = $points, tc_capability = $verify,
                       tc_capability = $sign, tc_capability = $sha1, tc_capability = $sha224,
                       tc_capability = $sha256, tc_capability = $sha384, tc_capability = $sha512))]
             use crate::{span, status};
             const CURVE: sys::TC_EC_curve = sys::$curve;
-            pub type PublicKey = super::PublicKey<$point>;
+            /// Bytes in one big-endian coordinate or private scalar.
+            pub const COORDINATE_BYTES: usize = $scalar;
+            /// Bytes in an uncompressed SEC 1 point, including its prefix.
+            pub const PUBLIC_KEY_BYTES: usize = 1 + 2 * COORDINATE_BYTES;
+            /// Bytes in a fixed-width ECDSA `r || s` signature.
+            pub const SIGNATURE_BYTES: usize = 2 * COORDINATE_BYTES;
+
+            /// Uncompressed SEC 1 public point for this curve.
+            pub type PublicKey = super::PublicKey<PUBLIC_KEY_BYTES>;
             /// Private scalar type for this curve.
-            pub type PrivateKey = Secret<$scalar>;
+            pub type PrivateKey = Secret<COORDINATE_BYTES>;
+
+            #[test]
+            fn encoding_widths_match_native_curve() {
+                // SAFETY: CURVE is the native selector used by every operation in this module.
+                let width = unsafe { sys::TC_EC_coordinate_bytes(CURVE) };
+                assert_ne!(width, 0);
+                assert_eq!(COORDINATE_BYTES, width);
+                assert_eq!(PUBLIC_KEY_BYTES, 1 + 2 * width);
+                assert_eq!(SIGNATURE_BYTES, 2 * width);
+                for op in [Operation::PointAdd, Operation::PointMultiply] {
+                    assert_eq!(work_units(op).is_some(), cfg!(tc_capability = $points));
+                }
+            }
 
             /// Return the work-budget cost for an operation on this curve.
             ///
@@ -253,13 +280,15 @@ macro_rules! curve {
                 let operation = match operation {
                     Operation::DerivePublicKey => sys::TC_EC_operation_TC_EC_OPERATION_PUBLIC_KEY,
                     Operation::ValidatePublicKey => sys::TC_EC_operation_TC_EC_OPERATION_VALIDATE,
+                    Operation::PointAdd => sys::TC_EC_operation_TC_EC_OPERATION_POINT_ADD,
+                    Operation::PointMultiply => sys::TC_EC_operation_TC_EC_OPERATION_POINT_MULTIPLY,
                     Operation::Agree => sys::TC_EC_operation_TC_EC_OPERATION_ECDH,
                     Operation::VerifyPrehashed => sys::TC_EC_operation_TC_EC_OPERATION_VERIFY,
                     Operation::SignWithEntropy => sys::TC_EC_operation_TC_EC_OPERATION_SIGN_RANDOM,
                     Operation::SignDeterministic => sys::TC_EC_operation_TC_EC_OPERATION_SIGN_RFC6979,
                     Operation::Generate => sys::TC_EC_operation_TC_EC_OPERATION_GENERATE,
                 };
-                // Both enumerators come from the linked native headers.
+                // SAFETY: Both enumerators come from the linked native headers.
                 let units = unsafe { sys::TC_EC_operation_work(CURVE, operation) };
                 (units != 0).then_some(units)
             }
@@ -273,8 +302,8 @@ macro_rules! curve {
                 workspace: &mut KeyWorkspace,
                 budget: &mut WorkBudget,
             ) -> Result<PublicKey, Error> {
-                let mut point = [0; $point];
-                // Exclusive buffers, borrowed input, and target-sized scratch.
+                let mut point = [0; PUBLIC_KEY_BYTES];
+                // SAFETY: Exclusive buffers, borrowed input, and target-sized scratch.
                 status(unsafe {
                     sys::TC_EC_public_key(
                         CURVE,
@@ -294,7 +323,7 @@ macro_rules! curve {
                 workspace: &mut KeyWorkspace,
                 budget: &mut WorkBudget,
             ) -> Result<(), Error> {
-                // The key and both writable arguments are disjoint.
+                // SAFETY: The key and both writable arguments are disjoint.
                 status(unsafe {
                     sys::TC_EC_validate_public_key(
                         CURVE,
@@ -303,6 +332,46 @@ macro_rules! curve {
                         &mut budget.0,
                     )
                 })
+            }
+
+            #[cfg(tc_capability = $points)]
+            /// Add two uncompressed SEC 1 points. Invalid points and sums at
+            /// infinity return [`Error::Invalid`]. The result is cleared on drop.
+            pub fn point_add(
+                left: &[u8; PUBLIC_KEY_BYTES],
+                right: &[u8; PUBLIC_KEY_BYTES],
+                workspace: &mut KeyWorkspace,
+                budget: &mut WorkBudget,
+            ) -> Result<Secret<PUBLIC_KEY_BYTES>, Error> {
+                let mut sum = Secret([0; PUBLIC_KEY_BYTES]);
+                // SAFETY: Both inputs may alias. All writable storage is exclusive.
+                status(unsafe {
+                    sys::TC_EC_point_add(
+                        CURVE, span(left), span(right), buffer(&mut sum.0),
+                        workspace.0.as_mut_ptr(), &mut budget.0,
+                    )
+                })?;
+                Ok(sum)
+            }
+
+            #[cfg(tc_capability = $points)]
+            /// Multiply a finite uncompressed SEC 1 point by a scalar in 1..n.
+            /// Invalid inputs return [`Error::Invalid`]. The full point is cleared on drop.
+            pub fn point_multiply(
+                scalar: &PrivateKey,
+                base: &[u8; PUBLIC_KEY_BYTES],
+                workspace: &mut KeyWorkspace,
+                budget: &mut WorkBudget,
+            ) -> Result<Secret<PUBLIC_KEY_BYTES>, Error> {
+                let mut product = Secret([0; PUBLIC_KEY_BYTES]);
+                // SAFETY: Inputs remain live and disjoint from all writable storage.
+                status(unsafe {
+                    sys::TC_EC_point_multiply(
+                        CURVE, span(scalar.as_bytes()), span(base), buffer(&mut product.0),
+                        workspace.0.as_mut_ptr(), &mut budget.0,
+                    )
+                })?;
+                Ok(product)
             }
 
             #[cfg(tc_capability = $dh)]
@@ -314,9 +383,9 @@ macro_rules! curve {
                 peer: &PublicKey,
                 workspace: &mut KeyWorkspace,
                 budget: &mut WorkBudget,
-            ) -> Result<Secret<$scalar>, Error> {
-                let mut secret = Secret([0; $scalar]);
-                // The native call writes only to disjoint, caller-owned outputs.
+            ) -> Result<Secret<COORDINATE_BYTES>, Error> {
+                let mut secret = Secret([0; COORDINATE_BYTES]);
+                // SAFETY: The native call writes only to disjoint, caller-owned outputs.
                 status(unsafe {
                     sys::TC_ECDH(
                         CURVE,
@@ -337,11 +406,11 @@ macro_rules! curve {
             pub fn verify_prehashed(
                 key: &PublicKey,
                 digest: &[u8],
-                signature: &[u8; $sig],
+                signature: &[u8; SIGNATURE_BYTES],
                 workspace: &mut VerificationWorkspace,
                 budget: &mut WorkBudget,
             ) -> Result<(), Error> {
-                // Native verification checks point membership using disjoint scratch.
+                // SAFETY: Native verification checks point membership using disjoint scratch.
                 status(unsafe {
                     sys::TC_ECDSA_verify_digest(
                         CURVE,
@@ -363,9 +432,9 @@ macro_rules! curve {
                 entropy: &mut R, attempts: usize, workspace: &mut KeyWorkspace,
                 budget: &mut WorkBudget,
             ) -> Result<(PrivateKey, PublicKey), Error> {
-                let mut secret = Secret([0; $scalar]);
-                let mut point = [0; $point];
-                // The callback and writable buffers are disjoint and live until return.
+                let mut secret = Secret([0; COORDINATE_BYTES]);
+                let mut point = [0; PUBLIC_KEY_BYTES];
+                // SAFETY: The callback and writable buffers are disjoint and live until return.
                 with_entropy(entropy, attempts, budget, |execution| unsafe {
                     sys::TC_EC_generate_key_pair(CURVE, buffer(&mut secret.0), buffer(&mut point),
                         workspace.0.as_mut_ptr(), execution)
@@ -374,15 +443,15 @@ macro_rules! curve {
             }
 
             #[cfg(tc_ec_sign_rfc6979)]
-            deterministic_signing!($sha1, sign_rfc6979_sha1, TC_hash_algorithm_TC_HASH_SHA1, 20, $sig);
+            deterministic_signing!($sha1, sign_rfc6979_sha1, TC_hash_algorithm_TC_HASH_SHA1, 20);
             #[cfg(tc_ec_sign_rfc6979)]
-            deterministic_signing!($sha224, sign_rfc6979_sha224, TC_hash_algorithm_TC_HASH_SHA224, 28, $sig);
+            deterministic_signing!($sha224, sign_rfc6979_sha224, TC_hash_algorithm_TC_HASH_SHA224, 28);
             #[cfg(tc_ec_sign_rfc6979)]
-            deterministic_signing!($sha256, sign_rfc6979_sha256, TC_hash_algorithm_TC_HASH_SHA256, 32, $sig);
+            deterministic_signing!($sha256, sign_rfc6979_sha256, TC_hash_algorithm_TC_HASH_SHA256, 32);
             #[cfg(tc_ec_sign_rfc6979)]
-            deterministic_signing!($sha384, sign_rfc6979_sha384, TC_hash_algorithm_TC_HASH_SHA384, 48, $sig);
+            deterministic_signing!($sha384, sign_rfc6979_sha384, TC_hash_algorithm_TC_HASH_SHA384, 48);
             #[cfg(tc_ec_sign_rfc6979)]
-            deterministic_signing!($sha512, sign_rfc6979_sha512, TC_hash_algorithm_TC_HASH_SHA512, 64, $sig);
+            deterministic_signing!($sha512, sign_rfc6979_sha512, TC_hash_algorithm_TC_HASH_SHA512, 64);
 
             #[cfg(tc_capability = $sign)]
             /// Sign a precomputed digest using caller-provided entropy.
@@ -391,9 +460,9 @@ macro_rules! curve {
             pub fn sign_prehashed<R: Entropy>(
                 key: &PrivateKey, public_key: &PublicKey, digest: &[u8], entropy: &mut R,
                 attempts: usize, workspace: &mut SigningWorkspace, budget: &mut WorkBudget,
-            ) -> Result<[u8; $sig], Error> {
-                let mut signature = [0; $sig];
-                // The callback and writable buffers are disjoint and live until return.
+            ) -> Result<[u8; SIGNATURE_BYTES], Error> {
+                let mut signature = [0; SIGNATURE_BYTES];
+                // SAFETY: The callback and writable buffers are disjoint and live until return.
                 with_entropy(entropy, attempts, budget, |execution| unsafe {
                     sys::TC_ECDSA_sign_digest_external_random(CURVE, span(key.as_bytes()),
                         span(public_key.as_sec1()), span(digest), buffer(&mut signature),
@@ -409,11 +478,10 @@ curve!(
     p192,
     TC_EC_curve_TC_EC_P192,
     24,
-    49,
-    48,
     "p192-derive-public-key",
     "p192-validate-public-key",
     "p192-ecdh",
+    "p192-point-ops",
     "p192-ecdsa-verify-prehashed",
     "p192-keygen",
     signing(
@@ -429,11 +497,10 @@ curve!(
     p256,
     TC_EC_curve_TC_EC_P256,
     32,
-    65,
-    64,
     "p256-derive-public-key",
     "p256-validate-public-key",
     "p256-ecdh",
+    "p256-point-ops",
     "p256-ecdsa-verify-prehashed",
     "p256-keygen",
     signing(
@@ -449,11 +516,10 @@ curve!(
     p384,
     TC_EC_curve_TC_EC_P384,
     48,
-    97,
-    96,
     "p384-derive-public-key",
     "p384-validate-public-key",
     "p384-ecdh",
+    "p384-point-ops",
     "p384-ecdsa-verify-prehashed",
     "p384-keygen",
     signing(
@@ -469,11 +535,10 @@ curve!(
     p521,
     TC_EC_curve_TC_EC_P521,
     66,
-    133,
-    132,
     "p521-derive-public-key",
     "p521-validate-public-key",
     "p521-ecdh",
+    "p521-point-ops",
     "p521-ecdsa-verify-prehashed",
     "p521-keygen",
     signing(
@@ -489,11 +554,10 @@ curve!(
     brainpool_p256,
     TC_EC_curve_TC_EC_BRAINPOOL_P256,
     32,
-    65,
-    64,
     "brainpool-p256-derive-public-key",
     "brainpool-p256-validate-public-key",
     "brainpool-p256-ecdh",
+    "brainpool-p256-point-ops",
     "brainpool-p256-ecdsa-verify-prehashed",
     "brainpool-p256-keygen",
     signing(
@@ -509,11 +573,10 @@ curve!(
     brainpool_p384,
     TC_EC_curve_TC_EC_BRAINPOOL_P384,
     48,
-    97,
-    96,
     "brainpool-p384-derive-public-key",
     "brainpool-p384-validate-public-key",
     "brainpool-p384-ecdh",
+    "brainpool-p384-point-ops",
     "brainpool-p384-ecdsa-verify-prehashed",
     "brainpool-p384-keygen",
     signing(
@@ -529,11 +592,10 @@ curve!(
     brainpool_p512,
     TC_EC_curve_TC_EC_BRAINPOOL_P512,
     64,
-    129,
-    128,
     "brainpool-p512-derive-public-key",
     "brainpool-p512-validate-public-key",
     "brainpool-p512-ecdh",
+    "brainpool-p512-point-ops",
     "brainpool-p512-ecdsa-verify-prehashed",
     "brainpool-p512-keygen",
     signing(

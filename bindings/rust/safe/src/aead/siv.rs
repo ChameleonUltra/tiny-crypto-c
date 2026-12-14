@@ -63,7 +63,7 @@ fn seal(
 ) -> Result<Tag, Error> {
     validate_lengths(associated_data.len(), input.length, output.capacity)?;
     let mut tag = Tag::default();
-    // AssociatedData is transparent over TC_bytes. Its slice borrows the
+    // SAFETY: AssociatedData is transparent over TC_bytes. Its slice borrows the
     // immutable data for this call. Text buffers are disjoint or exactly in place.
     status(unsafe {
         sys::TC_AES_SIV_encrypt(
@@ -87,7 +87,7 @@ fn open(
     tag: &Tag,
 ) -> Result<(), Error> {
     validate_lengths(associated_data.len(), input.length, output.capacity)?;
-    // AssociatedData is transparent over TC_bytes. The descriptors, key and
+    // SAFETY: AssociatedData is transparent over TC_bytes. The descriptors, key and
     // tag are immutable. Text buffers are disjoint or exactly in place.
     status(unsafe {
         sys::TC_AES_SIV_decrypt(

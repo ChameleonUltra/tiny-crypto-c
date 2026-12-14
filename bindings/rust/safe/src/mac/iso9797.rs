@@ -93,23 +93,24 @@ impl Authenticator {
         key: &[u8],
     ) -> Result<Self, Error> {
         let mut state = core::mem::MaybeUninit::zeroed();
-        // The native initializer fills the state before returning success.
+        // SAFETY: The key remains readable and disjoint from the fresh context.
         status(unsafe {
             sys::TC_DES_ISO9797_init(state.as_mut_ptr(), algorithm, padding, span(key))
         })?;
+        // SAFETY: The selected mode initialized its context over zeroed storage.
         Ok(Self(unsafe { state.assume_init() }))
     }
 
     /// Absorb the next chunk of a message.
     pub fn update(&mut self, message: &[u8]) -> Result<(), Error> {
-        // The input slice cannot overlap the mutable state.
+        // SAFETY: The input slice cannot overlap the mutable state.
         status(unsafe { sys::TC_DES_ISO9797_update(&mut self.0, span(message)) })
     }
 
     /// Return the full tag and clear the state.
     pub fn finalize(mut self) -> Result<Tag, Error> {
         let mut tag = [0; 8];
-        // The tag buffer is disjoint from the state.
+        // SAFETY: The tag buffer is disjoint from the state.
         status(unsafe { sys::TC_DES_ISO9797_final(&mut self.0, buffer(&mut tag)) })?;
         Ok(tag)
     }
@@ -118,7 +119,7 @@ impl Authenticator {
 #[cfg(tc_iso9797_generate_stream)]
 impl Drop for Authenticator {
     fn drop(&mut self) {
-        // The authenticator owns the writable state.
+        // SAFETY: The authenticator owns the writable state.
         unsafe { sys::TC_DES_ISO9797_ctx_clear(&mut self.0) };
     }
 }
@@ -131,7 +132,7 @@ macro_rules! operations {
             /// Authenticate one message and return its full tag.
             pub fn authenticate(key: &[u8; $key_bytes], message: &[u8]) -> Result<Tag, Error> {
                 let mut tag = [0; 8];
-                // The key and message are borrowed and separate from the output array.
+                // SAFETY: The key and message are borrowed and separate from the output array.
                 status(unsafe {
                     sys::TC_DES_ISO9797_MAC(
                         sys::$algorithm,
@@ -152,7 +153,7 @@ macro_rules! operations {
                 tag: &mut [u8],
             ) -> Result<(), Error> {
                 check_short_tag(tag.len())?;
-                // The writable tag cannot overlap either input slice.
+                // SAFETY: The writable tag cannot overlap either input slice.
                 status(unsafe {
                     sys::TC_DES_ISO9797_MAC_short_tag(
                         sys::$algorithm,
@@ -173,7 +174,7 @@ macro_rules! operations {
             #[cfg(tc_capability = $verify)]
             /// Verify a full tag in constant time. A mismatch returns `Error::Invalid`.
             pub fn verify(key: &[u8; $key_bytes], message: &[u8], tag: &Tag) -> Result<(), Error> {
-                // The native verifier borrows each input for this call.
+                // SAFETY: The native verifier borrows each input for this call.
                 status(unsafe {
                     sys::TC_DES_ISO9797_verify(
                         sys::$algorithm,
@@ -193,7 +194,7 @@ macro_rules! operations {
                 tag: &[u8],
             ) -> Result<(), Error> {
                 check_short_tag(tag.len())?;
-                // The native verifier borrows each input for this call.
+                // SAFETY: The native verifier borrows each input for this call.
                 status(unsafe {
                     sys::TC_DES_ISO9797_verify_short_tag(
                         sys::$algorithm,

@@ -33,14 +33,14 @@ macro_rules! key_width {
             #[cfg(tc_capability = $encrypt)]
             /// Encrypt one complete block in place.
             pub fn encrypt_block(&self, block: &mut [u8; 16]) -> Result<(), Error> {
-                // The initialized key and exclusively borrowed block are disjoint.
+                // SAFETY: The initialized key and exclusively borrowed block are disjoint.
                 status(unsafe { sys::tc_aes_binding_encrypt_block(span(&self.0), buffer(block)) })
             }
 
             #[cfg(tc_capability = $decrypt)]
             /// Decrypt one complete block in place.
             pub fn decrypt_block(&self, block: &mut [u8; 16]) -> Result<(), Error> {
-                // The initialized key and exclusively borrowed block are disjoint.
+                // SAFETY: The initialized key and exclusively borrowed block are disjoint.
                 status(unsafe { sys::tc_aes_binding_decrypt_block(span(&self.0), buffer(block)) })
             }
         }

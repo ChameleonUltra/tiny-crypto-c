@@ -44,7 +44,7 @@ use tiny_crypto_c_sys as sys;
 
 macro_rules! hasher {
     ($(#[$attribute:meta])* $oneshot:literal, $stream:literal, $name:ident, $size:literal, $context:ident, $init:ident,
-     $update:ident, $final:ident, $digest:ident) => {
+     $update:ident, $final:ident, $clear:ident, $digest:ident) => {
         #[cfg(tc_capability = $stream)]
         $(#[$attribute])*
         /// Incremental digest state for the selected hash algorithm.
@@ -62,8 +62,9 @@ macro_rules! hasher {
             /// Create a new hasher with an empty message.
             pub fn new() -> Result<Self, Error> {
                 let mut context = MaybeUninit::<sys::$context>::zeroed();
-                // The native initializer writes the context before returning success.
+                // SAFETY: The output points to aligned storage of the selected hash type.
                 status(unsafe { sys::$init(context.as_mut_ptr()) })?;
+                // SAFETY: The selected hash initialized its full native context.
                 Ok(Self(unsafe { context.assume_init() }))
             }
 
@@ -72,7 +73,7 @@ macro_rules! hasher {
             /// Call this method in message order. Any number of chunks may be
             /// supplied before [`finalize`](Self::finalize).
             pub fn update(&mut self, input: &[u8]) -> Result<(), Error> {
-                // The byte slice cannot overlap the exclusively borrowed state.
+                // SAFETY: The byte slice cannot overlap the exclusively borrowed state.
                 status(unsafe { sys::$update(&mut self.0, span(input)) })
             }
 
@@ -81,7 +82,7 @@ macro_rules! hasher {
             /// This consumes the hasher, so it cannot accept more input.
             pub fn finalize(mut self) -> Result<[u8; $size], Error> {
                 let mut output = [0; $size];
-                // The output has the full digest size and is disjoint from the state.
+                // SAFETY: The output has the full digest size and is disjoint from the state.
                 status(unsafe { sys::$final(&mut self.0, output.as_mut_ptr()) })?;
                 Ok(output)
             }
@@ -92,7 +93,7 @@ macro_rules! hasher {
             /// Hash one complete message and return its digest.
             pub fn digest(input: &[u8]) -> Result<[u8; $size], Error> {
                 let mut output = [0; $size];
-                // The output has the full digest size and is disjoint from input.
+                // SAFETY: The output has the full digest size and is disjoint from input.
                 status(unsafe { sys::$digest(span(input), output.as_mut_ptr()) })?;
                 Ok(output)
             }
@@ -101,13 +102,8 @@ macro_rules! hasher {
         #[cfg(tc_capability = $stream)]
         impl Drop for $name {
             fn drop(&mut self) {
-                // The hasher owns the writable native context.
-                unsafe {
-                    sys::TC_secure_zero(
-                        (&mut self.0 as *mut sys::$context).cast(),
-                        core::mem::size_of::<sys::$context>(),
-                    )
-                }
+                // SAFETY: The hasher owns the writable native context.
+                unsafe { sys::$clear(&mut self.0) }
             }
         }
     };
@@ -124,6 +120,7 @@ hasher!(
     TC_MD5_init,
     TC_MD5_update,
     TC_MD5_final,
+    TC_MD5_ctx_clear,
     TC_MD5_digest
 );
 hasher!(
@@ -136,6 +133,7 @@ hasher!(
     TC_SHA1_init,
     TC_SHA1_update,
     TC_SHA1_final,
+    TC_SHA1_ctx_clear,
     TC_SHA1_digest
 );
 hasher!(
@@ -148,6 +146,7 @@ hasher!(
     TC_SHA224_init,
     TC_SHA224_update,
     TC_SHA224_final,
+    TC_SHA224_ctx_clear,
     TC_SHA224_digest
 );
 hasher!(
@@ -160,6 +159,7 @@ hasher!(
     TC_SHA256_init,
     TC_SHA256_update,
     TC_SHA256_final,
+    TC_SHA256_ctx_clear,
     TC_SHA256_digest
 );
 hasher!(
@@ -172,6 +172,7 @@ hasher!(
     TC_SHA384_init,
     TC_SHA384_update,
     TC_SHA384_final,
+    TC_SHA384_ctx_clear,
     TC_SHA384_digest
 );
 hasher!(
@@ -184,5 +185,6 @@ hasher!(
     TC_SHA512_init,
     TC_SHA512_update,
     TC_SHA512_final,
+    TC_SHA512_ctx_clear,
     TC_SHA512_digest
 );

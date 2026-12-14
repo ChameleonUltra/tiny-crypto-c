@@ -19,7 +19,7 @@ macro_rules! checksum {
             /// Call this in message order. The checksum can be updated with
             /// any number of chunks before [`finalize`](Self::finalize).
             pub fn update(&mut self, input: &[u8]) -> Result<(), Error> {
-                // The checksum register and input borrow are disjoint.
+                // SAFETY: The checksum register and input borrow are disjoint.
                 status(unsafe { tiny_crypto_c_sys::$update(&mut self.0, span(input)) })
             }
 

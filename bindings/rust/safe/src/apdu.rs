@@ -110,6 +110,7 @@ impl<'a> Command<'a> {
     /// Count the bytes required for this command and length format.
     pub fn encoded_len(&self, format: LengthFormat) -> Result<usize, Error> {
         let mut bytes = 0;
+        // SAFETY: All command spans remain live and the count is a separate output.
         status(unsafe { sys::TC_APDU_command_size(&self.native(), format.native(), &mut bytes) })?;
         Ok(bytes)
     }
@@ -122,6 +123,7 @@ impl<'a> Command<'a> {
         output: &'out mut [u8],
     ) -> Result<&'out mut [u8], Error> {
         let mut written = 0;
+        // SAFETY: The command cannot overlap the writable slice, whose full capacity is passed.
         status(unsafe {
             sys::TC_APDU_command_encode(
                 &self.native(),
@@ -141,6 +143,7 @@ impl<'a> Command<'a> {
         output: &'out mut [u8],
     ) -> Result<&'out mut [u8], Error> {
         let mut written = 0;
+        // SAFETY: The proprietary encoder borrows the command and writes only into output.
         status(unsafe {
             sys::TC_APDU_proprietary_command_encode(
                 &self.native(),
@@ -239,6 +242,7 @@ impl StatusWord {
     /// Classify this word using the interindustry status classes.
     #[cfg(tc_capability = "apdu-status")]
     pub fn classify(self) -> StatusClass {
+        // SAFETY: Every status word is a valid input to the classifier.
         match unsafe { sys::TC_APDU_status_classify(self.0) } {
             sys::TC_APDU_status_class_TC_APDU_SW_SUCCESS => StatusClass::Success,
             sys::TC_APDU_status_class_TC_APDU_SW_MORE_DATA => StatusClass::MoreData,
@@ -286,7 +290,9 @@ impl<'a> Response<'a> {
     /// Read one complete response and borrow its data.
     pub fn parse(encoded: &'a [u8]) -> Result<Self, Error> {
         let mut response = core::mem::MaybeUninit::uninit();
+        // SAFETY: The response descriptor and the immutable wire bytes are disjoint.
         status(unsafe { sys::TC_APDU_response_read(span(encoded), response.as_mut_ptr()) })?;
+        // SAFETY: A successful read filled both the borrowed data span and the status word.
         Self::from_native(encoded, unsafe { response.assume_init() })
     }
 

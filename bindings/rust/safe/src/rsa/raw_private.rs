@@ -42,17 +42,6 @@ impl<'a, const N: usize> RawPrivateKey<'a, N> {
         }
     }
 
-    /// Scratch limbs required for [Self::apply_raw].
-    pub const fn raw_workspace_words() -> usize {
-        match N {
-            128 => sys::tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_1024_WORDS as usize,
-            256 => sys::tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_2048_WORDS as usize,
-            384 => sys::tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_3072_WORDS as usize,
-            512 => sys::tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_4096_WORDS as usize,
-            _ => unreachable!(),
-        }
-    }
-
     /// Work units covering all permitted blinding attempts.
     pub fn raw_work(&self, attempts: NonZeroUsize) -> Result<u32, Error> {
         let key = sys::TC_RSA_private_key {
@@ -62,6 +51,7 @@ impl<'a, const N: usize> RawPrivateKey<'a, N> {
             q: span(&[]),
             crt: core::ptr::null(),
         };
+        // SAFETY: The key fields stay live for this work query with a nonzero attempt count.
         let units = unsafe { sys::TC_RSA_private_work(&key, attempts.get()) };
         (units != 0).then_some(units).ok_or(Error::Limit)
     }
@@ -81,6 +71,7 @@ impl<'a, const N: usize> RawPrivateKey<'a, N> {
         attempts: NonZeroUsize,
         entropy: &mut impl Entropy,
     ) -> Result<(), Error> {
+        // SAFETY: Private output, scratch and the entropy callback have separate exclusive borrows.
         with_entropy(entropy, attempts.get(), work, |execution| unsafe {
             sys::TC_RSA_raw_private(
                 &self.native(),

@@ -13,7 +13,7 @@ pub struct Key<const N: usize>([u8; N]);
 
 impl<const N: usize> Drop for Key<N> {
     fn drop(&mut self) {
-        // This object owns the writable key bytes.
+        // SAFETY: This object owns the writable key bytes.
         unsafe { sys::TC_secure_zero(self.0.as_mut_ptr().cast(), N) }
     }
 }
@@ -50,7 +50,7 @@ fn wrap(
     if output.capacity < required {
         return Err(Error::Limit);
     }
-    // The caller lends two disjoint slices or one in-place buffer. The C
+    // SAFETY: The caller lends two disjoint slices or one in-place buffer. The C
     // operation reads the input before overwriting any overlapping bytes.
     status(unsafe { operation(span(key), input, output) })?;
     Ok(required)
@@ -76,7 +76,7 @@ fn unwrap_capacity(length: usize, capacity: usize, padded: bool) -> Result<usize
 #[cfg(tc_aes_kw_unwrap)]
 fn unwrap(key: &[u8], input: sys::TC_bytes, output: sys::TC_buffer) -> Result<usize, Error> {
     let length = unwrap_capacity(input.length, output.capacity, false)?;
-    // KW accepts the disjoint and in-place layouts used by the callers.
+    // SAFETY: KW accepts the disjoint and in-place layouts used by the callers.
     status(unsafe { sys::TC_AES_KW_unwrap(span(key), input, output) })?;
     Ok(length)
 }
@@ -85,7 +85,7 @@ fn unwrap(key: &[u8], input: sys::TC_bytes, output: sys::TC_buffer) -> Result<us
 fn unwrap_padded(key: &[u8], input: sys::TC_bytes, output: sys::TC_buffer) -> Result<usize, Error> {
     unwrap_capacity(input.length, output.capacity, true)?;
     let mut length = 0;
-    // The output length has its own storage. KWP accepts exact in-place
+    // SAFETY: The output length has its own storage. KWP accepts exact in-place
     // input/output aliasing and publishes the length only after verification.
     status(unsafe { sys::TC_AES_KWP_unwrap(span(key), input, output, &mut length) })?;
     Ok(length)

@@ -37,6 +37,7 @@ macro_rules! define_tag_length {
             type Error = crate::Error;
 
             fn try_from(length: usize) -> Result<Self, Self::Error> {
+                // SAFETY: The classifier takes a byte count by value, including invalid lengths.
                 let class = unsafe { tiny_crypto_c_sys::$classify(length) };
                 if class < 0 {
                     return Err(crate::Error::Argument);
@@ -69,7 +70,7 @@ impl<const N: usize> KeyMaterial<N> {
 
 impl<const N: usize> Drop for KeyMaterial<N> {
     fn drop(&mut self) {
-        // This object owns its writable key bytes.
+        // SAFETY: This object owns its writable key bytes.
         unsafe { tiny_crypto_c_sys::TC_secure_zero(self.0.as_mut_ptr().cast(), N) }
     }
 }

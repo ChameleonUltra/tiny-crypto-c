@@ -126,7 +126,7 @@ pub fn authenticate_into(
     tag: &mut [u8],
 ) -> Result<(), Error> {
     check_tag_length(tag.len(), false)?;
-    // All inputs are readable and separate from the writable tag.
+    // SAFETY: All inputs are readable and separate from the writable tag.
     status(unsafe {
         sys::TC_KMAC256_digest(span(key), span(message), span(customization), buffer(tag))
     })
@@ -142,7 +142,7 @@ pub fn authenticate_short_tag(
     tag: &mut [u8],
 ) -> Result<(), Error> {
     check_tag_length(tag.len(), true)?;
-    // All inputs are readable and separate from the writable tag.
+    // SAFETY: All inputs are readable and separate from the writable tag.
     status(unsafe {
         sys::TC_KMAC256_digest_short_tag(span(key), span(message), span(customization), buffer(tag))
     })
@@ -152,7 +152,7 @@ pub fn authenticate_short_tag(
 /// Verify a tag in constant time. A mismatch returns `Error::Invalid`.
 pub fn verify(key: &[u8], message: &[u8], customization: &[u8], tag: &[u8]) -> Result<(), Error> {
     check_tag_length(tag.len(), false)?;
-    // All spans borrow readable inputs for this call.
+    // SAFETY: All spans borrow readable inputs for this call.
     status(unsafe {
         sys::TC_KMAC256_verify(span(key), span(message), span(customization), span(tag))
     })
@@ -167,7 +167,7 @@ pub fn verify_short_tag(
     tag: &[u8],
 ) -> Result<(), Error> {
     check_tag_length(tag.len(), true)?;
-    // All spans borrow readable inputs for this call.
+    // SAFETY: All spans borrow readable inputs for this call.
     status(unsafe {
         sys::TC_KMAC256_verify_short_tag(span(key), span(message), span(customization), span(tag))
     })
@@ -185,31 +185,31 @@ impl Authenticator {
     /// Absorb the key and customization string and start a message.
     pub fn new(key: &[u8], customization: &[u8]) -> Result<Self, Error> {
         let mut state = core::mem::MaybeUninit::zeroed();
-        // The context is initialized on success. The input slices are borrowed
-        // only during this call.
+        // SAFETY: C borrows the key and customization only during this call.
         status(unsafe {
             sys::TC_KMAC256_init(state.as_mut_ptr(), span(key), span(customization))
         })?;
+        // SAFETY: The initialized sponge now owns all state needed for streaming.
         Ok(Self(unsafe { state.assume_init() }))
     }
 
     /// Absorb a chunk of message bytes.
     pub fn update(&mut self, chunk: &[u8]) -> Result<(), Error> {
-        // The readable chunk is separate from the exclusive context.
+        // SAFETY: The readable chunk is separate from the exclusive context.
         status(unsafe { sys::TC_KMAC256_update(&mut self.0, span(chunk)) })
     }
 
     /// Consume the state and write a tag of the length of the output slice.
     pub fn finalize_into(mut self, tag: &mut [u8]) -> Result<(), Error> {
         check_tag_length(tag.len(), false)?;
-        // The output slice is separate from the exclusive context.
+        // SAFETY: The output slice is separate from the exclusive context.
         status(unsafe { sys::TC_KMAC256_final(&mut self.0, buffer(tag)) })
     }
 
     /// Consume the state and write a tag shorter than the regular minimum.
     pub fn finalize_short_tag(mut self, tag: &mut [u8]) -> Result<(), Error> {
         check_tag_length(tag.len(), true)?;
-        // The output slice is separate from the exclusive context.
+        // SAFETY: The output slice is separate from the exclusive context.
         status(unsafe { sys::TC_KMAC256_final_short_tag(&mut self.0, buffer(tag)) })
     }
 }
@@ -217,7 +217,7 @@ impl Authenticator {
 #[cfg(tc_capability = "kmac256-generate-stream")]
 impl Drop for Authenticator {
     fn drop(&mut self) {
-        // The authenticator owns this writable context.
+        // SAFETY: The authenticator owns this writable context.
         unsafe { sys::TC_KMAC256_ctx_clear(&mut self.0) }
     }
 }

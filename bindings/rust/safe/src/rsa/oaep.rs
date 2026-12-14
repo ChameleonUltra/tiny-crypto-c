@@ -77,6 +77,13 @@ pub use super::padding_hash::{Sha1, Sha224, Sha256, Sha384, Sha512};
 /// `H` identifies the message hash and `M` identifies the MGF1 hash.
 pub struct Oaep<const N: usize, H, M>(PhantomData<(H, M)>);
 
+fn checked_work(cost: u32) -> Result<u32, Error> {
+    match cost {
+        0 => Err(Error::Limit),
+        cost => Ok(cost),
+    }
+}
+
 /// Protocol label and blinding parameters for one decryption.
 #[cfg(tc_rsa_decrypt_oaep)]
 pub struct DecryptionOptions<'label, 'entropy, R> {
@@ -103,6 +110,7 @@ fn decrypt_with_native_key<'out>(
     blinding: Blinding<'_, impl Entropy>,
 ) -> Result<&'out mut [u8], Error> {
     let mut written = 0;
+    // SAFETY: The synchronous blinding callback and writable output have disjoint storage.
     blinding.execute(work, |execution| unsafe {
         sys::TC_RSA_decrypt_oaep(
             key,
@@ -118,7 +126,7 @@ fn decrypt_with_native_key<'out>(
 }
 
 macro_rules! oaep_operation {
-    (encrypt, $module:ident, $width:literal, $words:ident) => {
+    (encrypt, $module:ident, $width:ident, $words:ident) => {
         /// Scratch limbs required for encryption.
         pub const fn encrypt_workspace_words() -> usize {
             sys::$words as usize
@@ -129,10 +137,10 @@ macro_rules! oaep_operation {
             key: &super::$module::PublicKey<'_>,
             label: &[u8],
         ) -> Result<u32, Error> {
-            match unsafe { sys::TC_RSA_encrypt_oaep_work(&key.native(), &Self::options(label)) } {
-                0 => Err(Error::Limit),
-                cost => Ok(cost),
-            }
+            // SAFETY: The public key and label spans stay borrowed during this sizing query.
+            checked_work(unsafe {
+                sys::TC_RSA_encrypt_oaep_work(&key.native(), &Self::options(label))
+            })
         }
 
         /// Encrypt a message of up to [Self::MAX_MESSAGE_BYTES] bytes.
@@ -140,12 +148,13 @@ macro_rules! oaep_operation {
             key: &super::$module::PublicKey<'_>,
             plaintext: &[u8],
             label: &[u8],
-            ciphertext: &mut [u8; $width],
+            ciphertext: &mut [u8; sys::$width as usize],
             scratch: &mut [WorkspaceWord],
             work: &mut WorkBudget,
             entropy: &mut impl Entropy,
         ) -> Result<(), Error> {
             let options = Self::options(label);
+            // SAFETY: The callback outlives encryption and the ciphertext cannot alias its inputs.
             crate::execution::with_entropy(entropy, 1, work, |execution| unsafe {
                 sys::TC_RSA_encrypt_oaep(
                     &key.native(),
@@ -158,7 +167,7 @@ macro_rules! oaep_operation {
             })
         }
     };
-    (decrypt, $module:ident, $width:literal, $words:ident) => {
+    (decrypt, $module:ident, $width:ident, $words:ident) => {
         /// Budget for full-width decryption and all allowed blinding attempts.
         pub fn decrypt_work(
             key: &super::$module::PrivateKeyComponents<'_>,
@@ -173,7 +182,7 @@ macro_rules! oaep_operation {
         /// The plaintext buffer must have room for [Self::MAX_MESSAGE_BYTES].
         pub fn decrypt<'out>(
             key: &super::$module::PrivateKeyComponents<'_>,
-            ciphertext: &[u8; $width],
+            ciphertext: &[u8; sys::$width as usize],
             plaintext: &'out mut [u8],
             scratch: &mut [WorkspaceWord],
             work: &mut WorkBudget,
@@ -190,7 +199,7 @@ macro_rules! oaep_operation {
             )
         }
     };
-    (decrypt_crt, $module:ident, $width:literal, $words:ident) => {
+    (decrypt_crt, $module:ident, $width:ident, $words:ident) => {
         /// Budget for CRT decryption and all allowed blinding attempts.
         pub fn decrypt_crt_work(
             key: &super::$module::PrivateKeyComponents<'_>,
@@ -207,7 +216,7 @@ macro_rules! oaep_operation {
         pub fn decrypt_with_crt<'out>(
             key: &super::$module::PrivateKeyComponents<'_>,
             crt: super::CrtValues<'_>,
-            ciphertext: &[u8; $width],
+            ciphertext: &[u8; sys::$width as usize],
             plaintext: &'out mut [u8],
             scratch: &mut [WorkspaceWord],
             work: &mut WorkBudget,
@@ -229,12 +238,22 @@ macro_rules! oaep_operation {
 }
 
 macro_rules! oaep_profiles {
-    ($(($test:ident, $module:ident, $width:literal, $hash:ident, $overhead:ident, $mgf:ident,
+    ($(($test:ident, $module:ident, $width:ident, $hash:ident, $overhead:ident, $mgf:ident,
        $words:ident, [$($operation:ident),+], [$($private:ident)?])),+ $(,)?) => {
         $(
-            impl Oaep<$width, $hash, $mgf> {
+            impl Oaep<{ sys::$width as usize }, $hash, $mgf> {
                 /// Largest plaintext that fits the modulus and message hash.
-                pub const MAX_MESSAGE_BYTES: usize = $width - sys::$overhead as usize;
+                pub const MAX_MESSAGE_BYTES: usize = sys::$width as usize - sys::$overhead as usize;
+
+                /// Work for OAEP encoding or decoding, including both masks and the label.
+                /// The encryption and decryption budgets already include this cost.
+                /// Returns `Error::Limit` if the cost exceeds the work counter.
+                pub fn padding_work(label: &[u8]) -> Result<u32, Error> {
+                    // SAFETY: The label remains readable and the width is the selected modulus size.
+                    checked_work(unsafe {
+                        sys::TC_RSA_oaep_work(&Self::options(label), sys::$width as usize)
+                    })
+                }
 
                 fn options(label: &[u8]) -> sys::TC_RSA_oaep_options {
                     sys::TC_RSA_oaep_options {
@@ -255,12 +274,10 @@ macro_rules! oaep_profiles {
                         label: &[u8],
                         attempts: NonZeroUsize,
                     ) -> Result<u32, Error> {
-                        match unsafe {
+                        // SAFETY: The key and label descriptors are borrowed only while computing work.
+                        checked_work(unsafe {
                             sys::TC_RSA_decrypt_oaep_work(key, &Self::options(label), attempts.get())
-                        } {
-                            0 => Err(Error::Limit),
-                            cost => Ok(cost),
-                        }
+                        })
                     }
                 )?
 

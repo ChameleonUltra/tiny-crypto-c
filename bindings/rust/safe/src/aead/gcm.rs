@@ -92,7 +92,7 @@ fn seal(
     } else {
         sys::TC_AES_GCM_encrypt
     };
-    // Callers below supply disjoint slices or one exact in-place range. The
+    // SAFETY: Callers below supply disjoint slices or one exact in-place range. The
     // detached tag occupies its own storage in either case.
     status(unsafe { operation(span(key), span(nonce.0), span(aad), input, output, tag_out) })?;
     Ok(tag)
@@ -115,7 +115,7 @@ fn open(
     } else {
         sys::TC_AES_GCM_decrypt
     };
-    // Native open authenticates first and wipes the output range on failure.
+    // SAFETY: Native open authenticates first and wipes the output range on failure.
     // The Rust callers provide disjoint slices or one exact in-place range.
     status(unsafe {
         operation(
@@ -149,9 +149,10 @@ impl Sealer {
         } else {
             sys::TC_AES_GCM_init
         };
-        // The native initializer writes the key schedule and all state before success.
+        // SAFETY: The nonce and key stay readable and separate from the stream.
         status(unsafe { init(state.as_mut_ptr(), span(key), span(nonce.0), length.bytes()) })?;
         Ok(Self {
+            // SAFETY: Both initializer variants fill the keyed state on success.
             state: unsafe { state.assume_init() },
             length,
         })
@@ -159,13 +160,13 @@ impl Sealer {
 
     /// Add associated data before the first plaintext update.
     pub fn update_aad(&mut self, aad: &[u8]) -> Result<(), Error> {
-        // The borrowed bytes are disjoint from the exclusive state.
+        // SAFETY: The borrowed bytes are disjoint from the exclusive state.
         status(unsafe { sys::TC_AES_GCM_aad_update(&mut self.state, span(aad)) })
     }
 
     /// Encrypt the next plaintext bytes in place.
     pub fn update(&mut self, plaintext: &mut [u8]) -> Result<(), Error> {
-        // Both mutable ranges are exclusive and separate.
+        // SAFETY: Both mutable ranges are exclusive and separate.
         status(unsafe { sys::TC_AES_GCM_encrypt_update(&mut self.state, buffer(plaintext)) })
     }
 
@@ -175,7 +176,7 @@ impl Sealer {
             bytes: [0; 16],
             length: self.length,
         };
-        // The tag output has the size negotiated at initialization.
+        // SAFETY: The tag output has the size negotiated at initialization.
         status(unsafe {
             sys::TC_AES_GCM_encrypt_finish(
                 &mut self.state,
@@ -189,7 +190,7 @@ impl Sealer {
 #[cfg(tc_aes_gcm_seal_stream)]
 impl Drop for Sealer {
     fn drop(&mut self) {
-        // This object owns the native state.
+        // SAFETY: This object owns the native state.
         unsafe { sys::TC_AES_GCM_ctx_clear(&mut self.state) }
     }
 }

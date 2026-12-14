@@ -126,7 +126,7 @@ cfg_items! {
         tc_capability = "eac-cvc-read",
         tc_x509_certificate,
         tc_piv_certificate_identity,
-        tc_x509_crl_prepare,
+        tc_x509_crl_target,
         tc_capability = "x509-crl-read",
         tc_capability = "x509-crl-extensions",
         tc_capability = "x509-crl-index",
@@ -157,7 +157,7 @@ cfg_items! {
         tc_lds,
         tc_x509_certificate,
         tc_piv_certificate_identity,
-        tc_x509_crl_prepare,
+        tc_x509_crl_target,
         tc_capability = "x509-crl-read",
         tc_capability = "x509-crl-extensions",
         tc_capability = "x509-crl-index",
@@ -329,7 +329,7 @@ fn read_header(
     limits: Limits,
 ) -> Result<Header, Error> {
     let mut output = MaybeUninit::uninit();
-    // The native reader borrows input and initializes output on success.
+    // SAFETY: The native reader borrows input and initializes output on success.
     unsafe {
         read_status(ffi::TC_TLV_header_read(
             span(input),
@@ -344,7 +344,7 @@ fn read_header(
 #[cfg(tc_tlv_read)]
 fn read(input: &[u8], profile: ffi::TC_TLV_profile, limits: Limits) -> Result<Element<'_>, Error> {
     let mut output = MaybeUninit::uninit();
-    // Both native result spans borrow input. Check their bounds before slicing.
+    // SAFETY: Both native result spans borrow input. Check their bounds before slicing.
     unsafe {
         read_status(ffi::TC_TLV_read(
             span(input),
@@ -422,7 +422,7 @@ macro_rules! encoding {
             #[cfg(tc_capability = $encode)]
             pub fn encoded_len(tag: &[u8], value_len: usize) -> Result<usize, Error> {
                 let mut size = 0;
-                // The native encoder checks the tag and sets the size on success.
+                // SAFETY: The native encoder checks the tag and sets the size on success.
                 unsafe {
                     status(ffi::TC_TLV_encoded_size(
                         span(tag),
@@ -443,7 +443,7 @@ macro_rules! encoding {
                 output: &'output mut [u8],
             ) -> Result<&'output [u8], Error> {
                 let mut written = 0;
-                // The mutable borrow gives C disjoint writable storage for this call.
+                // SAFETY: The mutable borrow gives C disjoint writable storage for this call.
                 unsafe {
                     status(ffi::TC_TLV_encode(
                         span(tag),

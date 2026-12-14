@@ -100,27 +100,27 @@ impl<const KEY_BYTES: usize, const ROUND_KEYS: usize> DesKey<KEY_BYTES, ROUND_KE
     pub const SCHEDULE_BYTES: usize = core::mem::size_of::<Self>();
 
     fn prepare(key: &[u8; KEY_BYTES]) -> Result<Self, Error> {
-        // Every field is an integer or an array of integers.
+        // SAFETY: Every field is an integer or an array of integers.
         let mut prepared: Self = unsafe { core::mem::zeroed() };
-        // The C layout puts the tag directly after the aligned schedule. Tail
+        // SAFETY: The C layout puts the tag directly after the aligned schedule. Tail
         // padding is outside the span.
         let storage = unsafe {
             core::slice::from_raw_parts_mut((&mut prepared as *mut Self).cast(), Self::NATIVE_BYTES)
         };
-        // The schedule storage is writable and disjoint from the input key.
+        // SAFETY: The schedule storage is writable and disjoint from the input key.
         status(unsafe { sys::tc_des_binding_key_init(buffer(storage), span(key)) })?;
         Ok(prepared)
     }
 
     fn prepared(&self) -> &[u8] {
-        // The initialized bytes end with the width tag, before any padding.
+        // SAFETY: The initialized bytes end with the width tag, before any padding.
         unsafe { core::slice::from_raw_parts((self as *const Self).cast(), Self::NATIVE_BYTES) }
     }
 }
 
 impl<const KEY_BYTES: usize, const ROUND_KEYS: usize> Drop for DesKey<KEY_BYTES, ROUND_KEYS> {
     fn drop(&mut self) {
-        // The key owns the writable schedule and its width tag.
+        // SAFETY: The key owns the writable schedule and its width tag.
         unsafe { sys::TC_secure_zero((self as *mut Self).cast(), core::mem::size_of::<Self>()) };
     }
 }
@@ -148,7 +148,7 @@ impl<'a, State, Apply> Stream<'a, State, Apply> {
 #[cfg(tc_des_stream)]
 impl<State, Apply> Drop for Stream<'_, State, Apply> {
     fn drop(&mut self) {
-        // The session owns writable native state.
+        // SAFETY: The session owns writable native state.
         unsafe {
             sys::TC_secure_zero(
                 self.state.as_mut_ptr().cast(),
@@ -167,7 +167,7 @@ type ByteStream<'a, State> = Stream<'a, State, ByteOperation<State>>;
 #[cfg(tc_des_byte_stream)]
 impl<State> ByteStream<'_, State> {
     fn process(&mut self, bytes: &mut [u8]) -> Result<(), Error> {
-        // Rust keeps the borrowed schedule, native state and mutable bytes disjoint.
+        // SAFETY: Rust keeps the borrowed schedule, native state and mutable bytes disjoint.
         status(unsafe { (self.apply)(span(self.schedule), self.state.as_mut_ptr(), buffer(bytes)) })
     }
 }
@@ -252,7 +252,7 @@ impl<const ENCRYPTING: bool> Cfb1Session<'_, ENCRYPTING> {
     /// at the first bit of its input slice, packing chunks as needed.
     pub fn process_bits_in_place(&mut self, data: &mut [u8], bits: usize) -> Result<(), Error> {
         let stream = &mut self.0;
-        // The native call checks the packed length before using the buffer.
+        // SAFETY: The native call checks the packed length before using the buffer.
         status(unsafe {
             (stream.apply)(
                 span(stream.schedule),
@@ -334,7 +334,7 @@ macro_rules! des_key {
             #[cfg(tc_capability = $encrypt)]
             /// Encrypt one complete block in place.
             pub fn encrypt_block(&self, block: &mut [u8; 8]) -> Result<(), Error> {
-                // The initialized schedule and the mutable block are disjoint.
+                // SAFETY: The initialized schedule and the mutable block are disjoint.
                 status(unsafe {
                     sys::tc_des_binding_encrypt_block(span(self.prepared()), buffer(block))
                 })
@@ -343,7 +343,7 @@ macro_rules! des_key {
             #[cfg(tc_capability = $decrypt)]
             /// Decrypt one complete block in place.
             pub fn decrypt_block(&self, block: &mut [u8; 8]) -> Result<(), Error> {
-                // The initialized schedule and the mutable block are disjoint.
+                // SAFETY: The initialized schedule and the mutable block are disjoint.
                 status(unsafe {
                     sys::tc_des_binding_decrypt_block(span(self.prepared()), buffer(block))
                 })

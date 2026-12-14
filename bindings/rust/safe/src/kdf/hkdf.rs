@@ -63,7 +63,7 @@ impl<const N: usize> Prk<N> {
 #[cfg(tc_hkdf_extract)]
 impl<const N: usize> Drop for Prk<N> {
     fn drop(&mut self) {
-        // This object owns its writable secret bytes.
+        // SAFETY: This object owns its writable secret bytes.
         unsafe { sys::TC_secure_zero(self.0.as_mut_ptr().cast(), N) }
     }
 }
@@ -106,7 +106,7 @@ macro_rules! algorithm {
                 secret: &[InputPart<'_>],
             ) -> Result<Prk<$digest_bytes>, Error> {
                 let mut prk = Prk([0; $digest_bytes]);
-                // Span descriptors and inputs remain readable during the call.
+                // SAFETY: Span descriptors and inputs remain readable during the call.
                 // The writable PRK is separate and exactly one digest long.
                 status(unsafe {
                     sys::$extract(
@@ -127,7 +127,7 @@ macro_rules! algorithm {
                 if prk.len() < Self::PRK_BYTES {
                     return Err(Error::Argument);
                 }
-                // The output is writable and disjoint from the readable inputs.
+                // SAFETY: The output is writable and disjoint from the readable inputs.
                 status(unsafe { sys::$expand(span(prk), span(info), buffer(output)) })
             }
 
@@ -153,7 +153,7 @@ macro_rules! algorithm {
                 output: &mut [u8],
             ) -> Result<(), Error> {
                 check_output(output.len(), Self::MAX_OUTPUT_BYTES)?;
-                // Span descriptors and inputs are readable and disjoint from output.
+                // SAFETY: Span descriptors and inputs are readable and disjoint from output.
                 status(unsafe {
                     sys::$derive(
                         span(salt),

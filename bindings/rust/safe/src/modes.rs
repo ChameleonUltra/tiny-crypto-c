@@ -62,7 +62,7 @@ pub struct CbcEncryptor<'key> {
 impl CbcEncryptor<'_> {
     /// Encrypt one or more complete blocks. The caller handles any padding.
     pub fn encrypt_in_place(&mut self, blocks: &mut [u8]) -> Result<(), Error> {
-        // Rust lends distinct, live storage for the schedule, IV and payload.
+        // SAFETY: Rust lends distinct, live storage for the schedule, IV and payload.
         status(unsafe {
             sys::tc_aes_iv_cbc_encrypt(span(self.schedule), &mut self.stream, buffer(blocks))
         })
@@ -80,7 +80,7 @@ pub struct CbcDecryptor<'key> {
 impl CbcDecryptor<'_> {
     /// Decrypt one or more complete blocks. The caller handles any padding.
     pub fn decrypt_in_place(&mut self, blocks: &mut [u8]) -> Result<(), Error> {
-        // Rust lends distinct, live storage for the schedule, IV and payload.
+        // SAFETY: Rust lends distinct, live storage for the schedule, IV and payload.
         status(unsafe {
             sys::tc_aes_iv_cbc_decrypt(span(self.schedule), &mut self.stream, buffer(blocks))
         })
@@ -101,7 +101,7 @@ impl Ctr<'_> {
     /// An operation that would wrap beyond the last counter returns
     /// `Error::Limit` and preserves the payload and stream.
     pub fn apply_keystream(&mut self, payload: &mut [u8]) -> Result<(), Error> {
-        // The schedule and mutable stream and payload are separate live regions.
+        // SAFETY: The schedule and mutable stream and payload are separate live regions.
         status(unsafe {
             sys::tc_aes_iv_ctr_apply(span(self.schedule), &mut self.stream, buffer(payload))
         })
@@ -119,7 +119,7 @@ pub struct Ofb<'key> {
 impl Ofb<'_> {
     /// XOR the next bytes of keystream with the payload in place.
     pub fn apply_keystream(&mut self, payload: &mut [u8]) -> Result<(), Error> {
-        // The schedule and mutable stream and payload are separate live regions.
+        // SAFETY: The schedule and mutable stream and payload are separate live regions.
         status(unsafe {
             sys::tc_aes_iv_ofb_apply(span(self.schedule), &mut self.stream, buffer(payload))
         })
@@ -131,7 +131,7 @@ macro_rules! wipe_stream {
         #[cfg($capability)]
         impl Drop for $session<'_> {
             fn drop(&mut self) {
-                // The stream owns its mutable native state. The borrowed key
+                // SAFETY: The stream owns its mutable native state. The borrowed key
                 // outlives it and is cleared by its own Drop implementation.
                 unsafe {
                     sys::TC_secure_zero(
@@ -143,6 +143,8 @@ macro_rules! wipe_stream {
         }
     };
 }
+wipe_stream!(tc_aes_cbc_encrypt, CbcEncryptor, sys::tc_aes_cbc_stream);
+wipe_stream!(tc_aes_cbc_decrypt, CbcDecryptor, sys::tc_aes_cbc_stream);
 wipe_stream!(tc_aes_ctr, Ctr, sys::tc_aes_ctr_stream);
 wipe_stream!(tc_aes_ofb, Ofb, sys::tc_aes_ofb_stream);
 
