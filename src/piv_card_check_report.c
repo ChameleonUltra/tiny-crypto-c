@@ -6,6 +6,7 @@
 #include <tiny_crypto/piv_card_check.h>
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_card_check_internal.h"
+#include "twic_card_check_internal.h"
 #include <string.h>
 
 TC_PIV_check tc_piv_check_make(uint8_t kind, uint16_t container, uint8_t key_reference)
@@ -104,9 +105,8 @@ void tc_piv_check_unread(const tc_piv_check_run* run, TC_PIV_check* check,
     break;
   case TC_PIV_OBJECT_DENIED:
     reason = TC_PIV_REASON_DENIED;
-    /* TWIC Part 2 v5 4.2: the PIV application of a TWIC card makes its
-     * objects Never on contactless, so a denial there proves nothing. */
-    missing = !(run->twic_piv && run->request->inventory->link.interface == TC_PIV_CONTACTLESS);
+    missing =
+        !tc_twic_piv_read_denial_expected(run->twic_piv, run->request->inventory->link.interface);
     break;
   case TC_PIV_OBJECT_RESTRICTED:
     reason = TC_PIV_REASON_RESTRICTED;
@@ -144,6 +144,9 @@ const TC_PIV_object* tc_piv_check_object(const TC_PIV_inventory* inventory, uint
   return NULL;
 }
 
+#endif
+
+#if TC_PIV_NEEDS_CARD_REPORT
 static int requirement_matches(const TC_PIV_check_requirement* requirement,
                                const TC_PIV_check* check)
 {

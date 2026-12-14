@@ -87,5 +87,11 @@ TEST_CASE("PIV key proof on a PIVLink")
   request.key_reference = 0x9d;
   CHECK(tiny_crypto::piv_key_prove(link, request, {recorded_digest, nullptr}, provider, workspace,
                                    work) == TC_PIV_ARGUMENT);
+  const tiny_crypto::twic_nexgen_proof_request nexgen = {
+      nullptr, TC_TWIC_NEXGEN_PROOF_PIV_ALTERNATE, TC_TWIC_NEXGEN_PROOF_RSA_2048_PKCS1_V15};
+  const uint32_t remaining = work.remaining;
+  CHECK(tiny_crypto::twic_nexgen_key_prove(link, nexgen, {recorded_digest, nullptr}, provider,
+                                           workspace, work) == TC_PIV_ARGUMENT);
+  CHECK(work.remaining == remaining);
   CHECK(card.violations == 0);
 }

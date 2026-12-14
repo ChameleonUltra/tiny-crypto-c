@@ -5,7 +5,6 @@
  * digests, the biometric objects, the printed expiration and the Discovery
  * Object consistency. */
 #include <tiny_crypto/piv_card_check.h>
-#include "tlv_internal.h"
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_card_check_internal.h"
 #include "credential_policy_internal.h"
@@ -101,9 +100,10 @@ static void digest_check(tc_piv_check_run* run, uint16_t container, unsigned gro
   tc_piv_check_add(run, &check);
 }
 
-/* One SECURITY_DIGEST per record of the mapping, dependent unless the map
- * was authenticated. A mapping that does not read gets one dependent entry
- * without a container. */
+/* Report one SECURITY_DIGEST per mapping record in card order, including a
+ * mapped CHUID. The live Rust workflow checks the CHUID digest before issuing
+ * additional mapped-object reads. An unauthenticated map yields dependency
+ * rows. If it cannot be parsed, report one dependency row without a container. */
 static void digest_checks(tc_piv_check_run* run, const TC_PIV_object* object, int authenticated)
 {
   TC_PIV_security_object parsed;
@@ -163,19 +163,6 @@ void tc_piv_check_security(tc_piv_check_run* run)
   tc_piv_check_add(run, &check);
   tc_piv_check_add(run, &revocation);
   digest_checks(run, object, report->has_security);
-}
-
-TC_TLV_result tc_piv_check_biometric_value(TC_bytes value, const TC_TLV_limits* limits,
-                                           TC_bytes* out)
-{
-  TC_TLV_element element;
-  TC_TLV_result status = tc_tlv_read_definite(value, TC_TLV_ISO7816, limits, &element);
-  if (status != TC_TLV_OK)
-    return status;
-  if (element.header.tag_length != 1 || element.header.tag[0] != 0xbc || !element.value.length)
-    return TC_TLV_INVALID;
-  *out = element.value;
-  return TC_TLV_OK;
 }
 
 static void biometric_check(tc_piv_check_run* run, uint8_t kind, TC_PIV_CBEFF_format format)

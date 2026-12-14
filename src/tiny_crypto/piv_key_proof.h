@@ -5,7 +5,8 @@
  * validated certificate. The key policy selects the algorithm identifier
  * and the challenge encoding.
  * Standards: NIST SP 800-73-5 Part 1 Table 5, Part 2 3.2.4 and Appendix
- * A.4, NIST SP 800-78-5 section 3.1, Tables 9 and 10, TWIC Part 2 v5 5.3,
+ * A.4, NIST SP 800-78-5 section 3.1, Tables 9 and 10, TWIC Part 2 v11 3.3.4,
+ * 4.3, 5.3 and Appendix H,
  * TWIC Part 3 v4 4.4.4.
  * Configuration: TC_ENABLE_PIV_KEY_PROOF (requires TC_ENABLE_PIV_COMMAND,
  * TC_ENABLE_KEY_CHALLENGE and the X.509 certificate reader).
@@ -78,8 +79,8 @@ typedef struct {
  *   1024 bits (06) needs TC_TWIC_LEGACY_CARD and allow_rsa1024.
  * - ECDSA: P-256 (11) with SHA-256 or P-384 (14) with SHA-384, as an
  *   uncompressed point.
- * - TC_TWIC_NEXGEN_CARD accepts only RSA-2048, the 9E07 key of TWIC Part 2
- *   v5 4.5 and 5.3.
+ * - TC_TWIC_NEXGEN_CARD accepts RSA-2048 with SHA-256 or ECDSA P-384 with
+ *   SHA-384 for card authentication (TWIC Part 2 v11 sections 4.3 and 8.10).
  * - RSA challenges use SHA-256 with the policy padding. The combination of
  *   padding and modulus width must be selected by TC_PIV_KEY_PROOF_ALGORITHMS.
  *   The same option selects the ECDSA curves.
@@ -120,7 +121,7 @@ typedef struct {
  *                stay unchanged during the call.
  * policy         the key policy.
  * key_reference  9A, 9C or 9E on the PIV application, 9E on the TWIC
- *                application (TWIC Part 2 v5 5.3 syntax table). */
+ *                application (TWIC Part 2 v11 5.3 syntax table). */
 typedef struct {
   const TC_X509_certificate* certificate;
   TC_PIV_key_policy policy;
@@ -139,7 +140,7 @@ typedef struct {
  * TC_key_challenge_verify checks the signature.
  *
  * The TWIC application takes the profile of its SELECT and offers the proof
- * on NEXGEN cards only (TWIC Part 2 v5 5.3). The PIV application takes
+ * on NEXGEN cards only (TWIC Part 2 v11 5.3). The PIV application takes
  * TC_PIV_CARD, or a TWIC profile on a TWIC card's PIV application.
  * 9C needs a PIN verified immediately before the proof (PIN Always, Part 1
  * Table 5). The card enforces the PIN, and a missing PIN returns
@@ -185,15 +186,22 @@ typedef enum {
   TC_TWIC_NEXGEN_PROOF_PIV_ALTERNATE
 } TC_TWIC_nexgen_proof_route;
 
+typedef enum {
+  TC_TWIC_NEXGEN_PROOF_ECDSA_P384,
+  TC_TWIC_NEXGEN_PROOF_RSA_2048_PKCS1_V15,
+  TC_TWIC_NEXGEN_PROOF_RSA_2048_PSS
+} TC_TWIC_nexgen_proof_algorithm;
+
 typedef struct {
   const TC_X509_certificate* certificate;
   TC_TWIC_nexgen_proof_route route;
-  TC_PIV_rsa_padding rsa_padding;
+  TC_TWIC_nexgen_proof_algorithm algorithm;
 } TC_TWIC_nexgen_proof_request;
 
-/* TWIC Part 3 v4 section 4.4.4: draw a fresh 127-byte random message,
- * hash it with SHA-256 and send its RSA-2048 encoding to key 9E07
- * (TWIC Part 2 v5 section 5.3). PSS draws a separate 32-byte salt.
+/* Draw a fresh 127-byte random message and prove key 9E. RSA-2048 hashes
+ * with SHA-256 and sends the selected encoding. PSS draws a separate
+ * 32-byte salt (TWIC Part 3 v4 section 4.4.4). ECDSA P-384 sends the
+ * SHA-384 digest (TWIC Part 2 v11 sections 3.3.4, 4.3 and 8.10).
  * The selected application must match route. Use PIV_ALTERNATE only
  * after validating TSA issuance and the card's TWIC identifiers.
  * certificate must be the validated card authentication certificate.

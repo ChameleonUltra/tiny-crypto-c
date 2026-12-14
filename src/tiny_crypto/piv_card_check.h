@@ -9,7 +9,13 @@
  * section 6, RFC 6960, TWIC Part 2 v5 sections 4.2, 4.5 and 6.
  * Configuration: TC_ENABLE_PIV_CARD_CHECK (requires TC_ENABLE_CREDENTIAL,
  * TC_ENABLE_PIV_CATALOG, TC_ENABLE_X509_PATH, TC_ENABLE_X509_REVOCATION and
- * TC_ENABLE_GZIP). OCSP evidence needs TC_ENABLE_X509_OCSP, key proofs
+ * TC_ENABLE_GZIP). TC_ENABLE_PIV_CARD_CERTIFICATE_VALIDATION selects
+ * retained certificate checks with PIV certificate identity, CMS validation
+ * and X.509 paths. TC_ENABLE_PIV_CARD_CRL_TARGETS selects only the target
+ * reader with its inventory and object readers. TC_ENABLE_PIV_CARD_REPORT
+ * selects retained report lookup and acceptance. With TC_ENABLE_PIV_CHUID
+ * it also selects the application-to-CHUID profile helper. OCSP evidence needs
+ * TC_ENABLE_X509_OCSP, key proofs
  * TC_ENABLE_PIV_KEY_PROOF and the SM_CVC check TC_ENABLE_PIV_CVC.
  * Limitations: iris records, TWIC Privacy Key decryption and the TWIC
  * cancelled card list belong to the application. A report states what was
@@ -27,11 +33,13 @@
 #if TC_ENABLE_PIV_KEY_PROOF
 #include <tiny_crypto/piv_key_proof.h>
 #endif
-#if TC_ENABLE_PIV_CARD_CHECK
+#if TC_PIV_NEEDS_CARD_REPORT || TC_PIV_NEEDS_CARD_CRL_TARGETS ||                                   \
+    TC_PIV_NEEDS_CARD_CERTIFICATE_VALIDATION
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+#if TC_PIV_NEEDS_CARD_REPORT
 typedef enum {
   TC_PIV_CHECK_PASSED,
   TC_PIV_CHECK_FAILED,
@@ -178,6 +186,44 @@ typedef struct {
   uint8_t certificate_valid[TC_PIV_CARD_CERTIFICATES];
 } TC_PIV_card_report;
 
+/* A requirement on a report: kind, and the key reference and container when
+ * nonzero. */
+typedef struct {
+  uint8_t kind, key_reference;
+  uint16_t container;
+} TC_PIV_check_requirement;
+
+/* The first entry of report that matches requirement, or NULL. NULL
+ * arguments return NULL. */
+const TC_PIV_check* TC_PIV_card_report_find(const TC_PIV_card_report* report,
+                                            const TC_PIV_check_requirement* requirement);
+
+/* 1 when every requirement matches at least one entry and every matching
+ * entry PASSED, else 0. NOT_CHECKABLE never passes. A NULL report, NULL
+ * required or a zero count returns 0. */
+int TC_PIV_card_report_accepts(const TC_PIV_card_report* report,
+                               const TC_PIV_check_requirement* required, size_t count);
+
+#endif
+
+#if TC_PIV_NEEDS_CARD_CHUID_PROFILE
+/* Select the CHUID encoding rules for an application and credential profile.
+ * The PIV application of a PIV card uses piv_card_chuid:
+ * TC_CHUID_PROFILE_PIV (SP 800-73-5 Part 1 Table 10) or
+ * TC_CHUID_PROFILE_PIV_SP800_73_4, which also accepts the Buffer Length,
+ * Organizational Identifier and DUNS fields of SP 800-73-4 Part 1 Table 9,
+ * the Authentication Key Map of SP 800-73-2 and a GUID of any RFC 4122
+ * version. The PIV application of a TWIC card uses
+ * TC_CHUID_PROFILE_PIV_SP800_73_4 and the TWIC application
+ * TC_CHUID_PROFILE_TWIC_SIGNED, whatever piv_card_chuid holds. Invalid
+ * combinations and another piv_card_chuid return ARGUMENT. */
+TC_TLV_result TC_PIV_card_chuid_profile(TC_PIV_application_id application,
+                                        TC_PIV_card_profile profile,
+                                        TC_PIV_CHUID_profile piv_card_chuid,
+                                        TC_PIV_CHUID_profile* out);
+#endif
+
+#if TC_ENABLE_PIV_CARD_CHECK
 /* OCSP evidence for the card certificates: one DER OCSPResponse per slot,
  * or an empty span. Each response covers its end-entity certificate and is
  * verified against the issuer and time of the card context
@@ -228,36 +274,22 @@ typedef struct {
   TC_PIV_CHUID_profile piv_card_chuid;
 } TC_PIV_card_check_request;
 
-/* Select the CHUID encoding rules for an application and credential profile.
- * The PIV application of a PIV card uses piv_card_chuid:
- * TC_CHUID_PROFILE_PIV (SP 800-73-5 Part 1 Table 10) or
- * TC_CHUID_PROFILE_PIV_SP800_73_4, which also accepts the Buffer Length,
- * Organizational Identifier and DUNS fields of SP 800-73-4 Part 1 Table 9,
- * the Authentication Key Map of SP 800-73-2 and a GUID of any RFC 4122
- * version. The PIV application of a TWIC card uses
- * TC_CHUID_PROFILE_PIV_SP800_73_4 and the TWIC application
- * TC_CHUID_PROFILE_TWIC_SIGNED, whatever piv_card_chuid holds. Invalid
- * combinations and another piv_card_chuid return ARGUMENT. */
-TC_TLV_result TC_PIV_card_chuid_profile(TC_PIV_application_id application,
-                                        TC_PIV_card_profile profile,
-                                        TC_PIV_CHUID_profile piv_card_chuid,
-                                        TC_PIV_CHUID_profile* out);
+/* Decoding and CVC point checks use the same storage at separate times. */
+typedef union {
+  TC_GZIP_workspace gzip;
+#if TC_ENABLE_PIV_CVC
+  TC_EC_workspace point;
+#endif
+} TC_PIV_card_check_scratch;
 
 /* Scratch and output storage of one card check.
- * scratch.gzip  GZIP decoder scratch for compressed certificates.
- * scratch.point EC scratch for CVC point checks (disjoint lifetime from gzip).
  * certificates  receives decoded GZIP certificates, one after another. The
  *               report keeps views of them. 16 KiB holds five certificates
  *               of the SD 33 cards.
  * lds_content   receives the decoded LDS content of the Security Object
  *               (TC_PIV_security_authenticate). 4 KiB covers 16 groups. */
 typedef struct {
-  union {
-    TC_GZIP_workspace gzip;
-#if TC_ENABLE_PIV_CVC
-    TC_EC_workspace point;
-#endif
-  } scratch;
+  TC_PIV_card_check_scratch scratch;
   TC_buffer certificates;
   TC_buffer lds_content;
 } TC_PIV_card_check_workspace;
@@ -330,24 +362,9 @@ TC_PIV_result TC_PIV_card_check(const TC_PIV_card_check_request* request,
                                 TC_PIV_card_check_workspace* workspace, size_t* work,
                                 TC_PIV_card_report* out);
 
-/* A requirement on a report: kind, and the key reference and container when
- * nonzero. */
-typedef struct {
-  uint8_t kind, key_reference;
-  uint16_t container;
-} TC_PIV_check_requirement;
+#endif
 
-/* The first entry of report that matches requirement, or NULL. NULL
- * arguments return NULL. */
-const TC_PIV_check* TC_PIV_card_report_find(const TC_PIV_card_report* report,
-                                            const TC_PIV_check_requirement* requirement);
-
-/* 1 when every requirement matches at least one entry and every matching
- * entry PASSED, else 0. NOT_CHECKABLE never passes. A NULL report, NULL
- * required or a zero count returns 0. */
-int TC_PIV_card_report_accepts(const TC_PIV_card_report* report,
-                               const TC_PIV_check_requirement* required, size_t count);
-
+#if TC_PIV_NEEDS_CARD_CRL_TARGETS
 /* Scratch of TC_PIV_card_crl_targets. Zero-initialize before setting fields
  * (or set include_retired explicitly to 0 or 1).
  * gzip            GZIP decoder scratch for compressed certificates.
@@ -356,8 +373,8 @@ int TC_PIV_card_report_accepts(const TC_PIV_card_report* report,
  * parsing         frames and extension OID slots for one certificate or CMS
  *                 object.
  * include_retired 0 (default) lists only the four active card certificate
- *                 slots (9A, 9C, 9D, 9E) checked by TC_PIV_card_check; 1 opts
- *                 in to retired key management certificates (5FC10D..5FC120).
+ *                 slots (9A, 9C, 9D, 9E) checked by TC_PIV_card_check. Set 1
+ *                 to include retired key management certificates (5FC10D..5FC120).
  *                 Values above 1 return TC_PIV_ARGUMENT. */
 typedef struct {
   TC_GZIP_workspace gzip;
@@ -397,13 +414,16 @@ TC_PIV_result TC_PIV_card_crl_targets(const TC_PIV_inventory* inventory,
                                       TC_PIV_crl_target_workspace* workspace, size_t* work,
                                       TC_X509_crl_target* targets, size_t capacity, size_t* count);
 
+#endif
+
+#if TC_PIV_NEEDS_CARD_CERTIFICATE_VALIDATION
 /* Certificate check of one retained card certificate.
  * encoded             the DER certificate.
  * profile             the credential profile.
  * key_reference       9E (Card Authentication) or 9A (PIV Authentication,
- *                     TC_PIV_CARD only).
- * twic_reader_policy  1 applies TWIC reader identifier rules to 9A (TWIC
- *                     Part 3 v4 4.4.4), else 0.
+ *                     PIV, PIV-I or CIV).
+ * twic_reader_policy  1 applies TWIC reader identifier rules to 9A under
+ *                     TC_PIV_CARD only (TWIC Part 3 v4 4.4.4), else 0.
  * card_guid           for 9A, the 16-byte GUID of the card's CHUID. */
 typedef struct {
   TC_bytes encoded;
@@ -478,6 +498,9 @@ TC_credential_status TC_PIV_card_certificate_validate_with_ocsp(
     const TC_PIV_card_certificate_ocsp* ocsp, size_t* work, TC_PIV_card_certificate_report* out);
 #endif
 
+#endif
+
+#if TC_ENABLE_PIV_CARD_CHECK
 #if TC_ENABLE_PIV_KEY_PROOF
 /* TC_PIV_card_proof_request.keys bits. */
 enum {
@@ -524,6 +547,7 @@ typedef struct {
 TC_PIV_result TC_PIV_card_prove_keys(TC_PIV_link* link, const TC_PIV_card_proof_request* request,
                                      TC_PIV_key_proof_workspace* workspace, TC_work_budget* work,
                                      TC_PIV_card_report* report);
+#endif
 #endif
 
 #ifdef __cplusplus

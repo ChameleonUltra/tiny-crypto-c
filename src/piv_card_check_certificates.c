@@ -5,15 +5,16 @@
  * evidence, and the subjectAltName identifiers, for the card check and for
  * retained certificates. */
 #include <tiny_crypto/piv_card_check.h>
-#if TC_ENABLE_PIV_CARD_CHECK
+#if TC_PIV_NEEDS_CARD_CERTIFICATE_VALIDATION
 #include "pki_internal.h"
 #include "internal.h"
 #include "piv_card_check_internal.h"
+#if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_certificate_internal.h"
-#include "piv_certificate_identity_internal.h"
 #include "piv_identifiers_internal.h"
 #include "twic_card_check_internal.h"
-#include "twic_profile_internal.h"
+#endif
+#include "piv_certificate_identity_internal.h"
 #include "validation_internal.h"
 #include <string.h>
 
@@ -27,12 +28,20 @@ enum {
   KEY_CARD_AUTHENTICATION = 0x9e
 };
 
-static const uint8_t san_oid[] = {0x55, 0x1d, 17};
-
-static int oid_equal(TC_bytes oid, const uint8_t* expected, size_t length)
+/* A retained certificate may use TWIC rules independently of the card transport. */
+#define CARD_TWIC_RULES                                                                            \
+  (TC_PIV_NEEDS_TWIC_IDENTIFIERS && (TC_ENABLE_TWIC || TC_ENABLE_PIV_CARD_CERTIFICATE_VALIDATION))
+static int twic_certificate_profile(TC_PIV_card_profile profile)
 {
-  return oid.length == length && !memcmp(oid.data, expected, length);
+#if CARD_TWIC_RULES
+  return profile == TC_TWIC_LEGACY_CARD || profile == TC_TWIC_NEXGEN_CARD;
+#else
+  (void)profile;
+  return 0;
+#endif
 }
+
+static const uint8_t san_oid[] = {0x55, 0x1d, 17};
 
 /* A context purpose is empty or names card authentication for profile. */
 static int context_purpose_valid(const TC_validation_options* options, TC_PIV_card_profile profile)
@@ -51,7 +60,7 @@ static TC_TLV_result card_authentication_purpose(TC_bytes encoded, TC_PIV_card_p
                                                  const TC_validation_context* context, size_t* work,
                                                  TC_validation_options* options)
 {
-  if (tc_twic_card_profile(profile))
+  if (twic_certificate_profile(profile))
     options->certificate.purpose = (TC_bytes){NULL, 0};
   if (!options->certificate.purpose.length) {
     const TC_X509_path_workspace* storage = &context->workspace->path->validation;
@@ -102,24 +111,6 @@ static TC_TLV_result key_policy(uint8_t key, TC_bytes encoded, TC_PIV_card_profi
  * card identifier rules of profile, 9A the PIV Authentication rules against
  * card_guid (SP 800-73-5 Part 1 sections 3.1.3, 3.1.4 and 3.4). Charges the
  * extension bytes, then the reader. */
-/* The SAN identifiers under the request's profile and reader policy. */
-static TC_TLV_result identifiers_read(TC_bytes subject_alt_name,
-                                      const TC_PIV_card_certificate_request* request,
-                                      const TC_TLV_limits* limits, TC_TLV_frames frames,
-                                      size_t* work, TC_PIV_card_identifiers* out)
-{
-#if TC_ENABLE_TWIC
-  if (request->twic_reader_policy || tc_twic_card_profile(request->profile))
-    return tc_twic_certificate_identifiers_read(subject_alt_name, request, limits, frames, work,
-                                                out);
-#endif
-  if (request->key_reference == KEY_PIV_AUTHENTICATION)
-    return tc_piv_authentication_identifiers_read_profile(
-        subject_alt_name, request->profile, request->card_guid, limits, frames, work, out);
-  return TC_PIV_card_identifiers_read(subject_alt_name, request->profile, limits, frames, work,
-                                      out);
-}
-
 static TC_TLV_result san_identifiers(const TC_X509_certificate* certificate,
                                      const TC_PIV_card_certificate_request* request,
                                      const TC_validation_context* context, size_t* work,
@@ -136,11 +127,13 @@ static TC_TLV_result san_identifiers(const TC_X509_certificate* certificate,
   int found = 0;
   while (status == TC_TLV_OK &&
          (status = tc_x509_extension_next(&extensions, &extension)) == TC_TLV_OK) {
-    if (!oid_equal(extension.oid, san_oid, sizeof san_oid))
+    if (!tc_pki_equal(extension.oid, (TC_bytes){san_oid, sizeof san_oid}))
       continue;
     if (found)
       return TC_TLV_INVALID;
-    status = identifiers_read(extension.value, request, limits, frames, work, out);
+    status = tc_piv_certificate_identifiers_read(
+        extension.value, request->profile, request->key_reference == KEY_PIV_AUTHENTICATION,
+        request->twic_reader_policy, request->card_guid, limits, frames, work, out);
     found = 1;
   }
   if (status == TC_TLV_END)
@@ -150,25 +143,23 @@ static TC_TLV_result san_identifiers(const TC_X509_certificate* certificate,
 
 static int profile_known(TC_PIV_card_profile profile)
 {
-#if TC_ENABLE_TWIC
-  if (tc_twic_card_profile(profile))
+  if (twic_certificate_profile(profile))
     return 1;
-#endif
   return profile == TC_PIV_CARD || profile == TC_PIVI_CARD || profile == TC_CIV_CARD;
 }
 
-/* twic_reader_policy is 0, or 1 in builds with TWIC support. */
-static int request_valid(const TC_PIV_card_certificate_request* request)
+/* The 9A reader policy applies only to the PIV application of a TWIC card. */
+int tc_piv_card_certificate_request_valid(const TC_PIV_card_certificate_request* request)
 {
   const uint8_t key = request->key_reference;
   if (!request->encoded.data || !request->encoded.length || !profile_known(request->profile) ||
-      request->twic_reader_policy > TC_ENABLE_TWIC)
+      request->twic_reader_policy > CARD_TWIC_RULES)
     return 0;
   if (key == KEY_CARD_AUTHENTICATION)
     return !request->twic_reader_policy;
   if (request->twic_reader_policy && request->profile != TC_PIV_CARD)
     return 0;
-  return key == KEY_PIV_AUTHENTICATION && !tc_twic_card_profile(request->profile) &&
+  return key == KEY_PIV_AUTHENTICATION && !twic_certificate_profile(request->profile) &&
          request->card_guid.data && request->card_guid.length == GUID_BYTES;
 }
 
@@ -177,7 +168,7 @@ static TC_credential_status validate_card_certificate(
     const TC_PIV_card_certificate_ocsp* ocsp, size_t* work, TC_PIV_card_certificate_report* out)
 {
   if (!request || !work || !out || !context || !context->options || !context->workspace ||
-      !context->workspace->path || !request_valid(request) ||
+      !context->workspace->path || !tc_piv_card_certificate_request_valid(request) ||
       !context_purpose_valid(context->options, request->profile) ||
       !tc_internal_ranges_disjoint(out, sizeof *out, request, sizeof *request) ||
       !tc_internal_ranges_disjoint(out, sizeof *out, request->encoded.data,
@@ -247,6 +238,7 @@ TC_credential_status TC_PIV_card_certificate_validate_with_ocsp(
 }
 #endif
 
+#if TC_ENABLE_PIV_CARD_CHECK
 /* ---- Card check phases ---- */
 
 static const struct {
@@ -425,10 +417,12 @@ static void slot_check(tc_piv_check_run* run, size_t slot)
       covered || (status == TC_CREDENTIAL_VALID &&
                   context->options->revocation == TC_VALIDATION_REVOCATION_WHEN_AVAILABLE);
   if (usable) {
-    run->report->certificates[slot] = validated.certificate;
-    run->report->certificate_valid[slot] = 1;
     if (checks.with_identifiers)
       slot_identifiers(run, slot, &validated, &checks.identifiers);
+    if (!checks.with_identifiers || checks.identifiers.outcome == TC_PIV_CHECK_PASSED) {
+      run->report->certificates[slot] = validated.certificate;
+      run->report->certificate_valid[slot] = 1;
+    }
   } else
     tc_piv_check_not_checkable(&checks.identifiers, TC_PIV_REASON_DEPENDENCY);
   slot_add(run, &checks);
@@ -451,4 +445,5 @@ int tc_piv_check_card_purpose_valid(const TC_validation_options* options,
 {
   return context_purpose_valid(options, profile);
 }
+#endif
 #endif

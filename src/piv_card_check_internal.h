@@ -9,6 +9,12 @@
 #define TC_PIV_CARD_CHECK_INTERNAL_H_
 #include <tiny_crypto/piv_card_check.h>
 
+#if TC_PIV_NEEDS_CARD_CERTIFICATE_VALIDATION
+/* Check a non-null request before parsing trust records or charging work. */
+int tc_piv_card_certificate_request_valid(const TC_PIV_card_certificate_request* request);
+#endif
+
+#if TC_ENABLE_PIV_CARD_CHECK
 typedef struct {
   const TC_PIV_card_check_request* request;
   TC_PIV_card_check_workspace* workspace;
@@ -80,10 +86,6 @@ void tc_piv_check_secure_messaging(tc_piv_check_run* run);
 int tc_piv_check_card_purpose_valid(const TC_validation_options* options,
                                     TC_PIV_card_profile profile);
 
-/* The value of the BC element of a biometric container value (SP 800-73-5
- * Part 1 Tables 13 and 14). */
-TC_TLV_result tc_piv_check_biometric_value(TC_bytes value, const TC_TLV_limits* limits,
-                                           TC_bytes* out);
 /* Decode the certificate container object with profile into the next free
  * workspace certificate bytes and parse it with the context's parsing
  * limits. Returns the TLV result. */
@@ -91,4 +93,5 @@ TC_TLV_result tc_piv_check_certificate_decode(tc_piv_check_run* run, const TC_PI
                                               TC_PIV_certificate_profile profile,
                                               const TC_validation_context* context,
                                               TC_PIV_certificate* container);
+#endif
 #endif
