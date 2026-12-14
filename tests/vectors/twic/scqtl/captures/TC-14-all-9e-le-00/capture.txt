@@ -1,0 +1,12 @@
+schema=1
+label=TC-14
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796756835
+physical_label=CSC MISSING OID
+identification=operator-confirmed
+chuid_cms_exit=0
+chuid_signer_eku=No extensions in certificate

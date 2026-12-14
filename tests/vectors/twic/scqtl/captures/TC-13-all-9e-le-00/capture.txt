@@ -1,0 +1,12 @@
+schema=1
+label=TC-13
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796756735
+physical_label=BIOMETRICS INVALID SIGNATURE
+identification=operator-confirmed
+fingerprint_check=decrypted; CBEFF has one trailing byte past declared length; declared CMS incomplete
+face_check=decrypted; signer signature verified; detached content digest verification failed

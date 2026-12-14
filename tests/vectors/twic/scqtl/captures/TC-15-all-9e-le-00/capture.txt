@@ -1,0 +1,16 @@
+schema=1
+label=TC-15
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796756968
+physical_label=CHUID BIOMETRICS MISMATCHED FASC-N
+identification=operator-confirmed
+fascn_check=unsigned-chuid FASC-N DIFFERS from TWIC signed CHUID
+fascn_check=piv-signed-chuid FASC-N matches TWIC signed CHUID
+fascn_check=TWIC 9E certificate FASC-N DIFFERS from CHUID
+fascn_check=PIV 9E certificate FASC-N DIFFERS from CHUID
+fascn_check=fingerprint: decrypted, CBEFF parsed, inner record parsed, embedded FASC-N DIFFERS from CHUID
+fascn_check=face: decrypted, CBEFF parsed, inner record rejected, embedded FASC-N DIFFERS from CHUID

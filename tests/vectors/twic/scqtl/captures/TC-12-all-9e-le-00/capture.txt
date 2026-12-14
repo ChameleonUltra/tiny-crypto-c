@@ -1,0 +1,11 @@
+schema=1
+label=TC-12
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796756623
+physical_label=TPK Invalid
+identification=operator-confirmed
+tpk_check=chip key parses; fingerprint and face decryption failed

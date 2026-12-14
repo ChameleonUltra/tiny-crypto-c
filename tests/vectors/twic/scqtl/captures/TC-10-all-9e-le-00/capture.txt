@@ -1,0 +1,13 @@
+schema=1
+label=TC-10
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796756495
+physical_label=Card Auth Untrusted CA
+identification=operator-confirmed
+twic_9e_issuer=CN=SC QTL Test CA4,OU=TSA Certification Authorities,O=U.S. Government,C=US
+piv_9e_issuer=CN=SC QTL Test CA4,OU=TSA Certification Authorities,O=U.S. Government,C=US
+certificate_trust=not evaluated
