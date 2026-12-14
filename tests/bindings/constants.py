@@ -9,6 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests'))
+from bindings.constant_docs import describe  # noqa: E402
 from bindings.generate_rust_ffi import enum_items  # noqa: E402
 from null_guard import generate  # noqa: E402
 
@@ -150,14 +151,16 @@ def render():
             if pascal in used or not pascal.isidentifier() or not short.isidentifier():
                 raise ValueError(name)
             used.add(pascal)
-            py.append(f"    {short} = {value}")
+            description = describe(name)
+            py.extend([f"    {short} = {value}", f'    """{description}"""'])
             kind = "int" if value < 2**31 else "uint" if value < 2**32 else "ulong"
-            cs.extend([f"    /// <summary>Value of <c>{name}</c>.</summary>",
+            cs.extend([f"    /// <summary>{description} See <c>{name}</c>.</summary>",
                        f"    public const {kind} {pascal} = {value};"])
             if group == "Native":
                 rtype = {"int": "i32", "uint": "u32", "ulong": "u64"}[kind]
                 if short.endswith(("_BYTES", "_BLOCKLEN", "_DIGESTLEN", "_KEYLEN")) and 0 <= value <= 65535:
                     rtype = "usize"
+                rust.append(f"/// {description}")
                 rust.append(f"pub const {short}: {rtype} = {value};")
         py.extend(["", ""])
         cs.extend(["}", ""])

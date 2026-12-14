@@ -1,6 +1,15 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Hashing, key derivation, MACs, encryption and signature verification on the host ABI."""
+"""Use Tiny-Crypto-Python with a separately installed ABI 3 native library.
+
+Start with Crypto and the path to the trusted library. Algorithms are selected
+when building that library. Check the appropriate size or capability method
+before offering an operation to callers.
+
+Pass bytes for encoded inputs and exclusive bytearray objects for destinations.
+A memoryview into a message keeps the message alive. Copy a field with bytes()
+if you need it after a context manager releases its native storage.
+"""
 
 import ctypes as ffi
 import operator
@@ -26,13 +35,23 @@ from _tiny_crypto_session import (
 
 
 class ParseLimits(NamedTuple):
-    """Inclusive input and value bytes, element count, nesting depth and work per call."""
+    """Bound input bytes, value bytes, elements, nesting depth and work per call.
+
+    Choose limits from the largest message your application accepts.
+    Work is measured in native operation units. Each call starts with
+    the supplied allowance.
+    """
 
     max_input: int
+    """Maximum total input length in bytes."""
     max_value: int
+    """Maximum length in bytes of a single encoded value."""
     max_elements: int
+    """Upper bound on the number of elements inspected."""
     max_depth: int
+    """Maximum nesting depth of constructed values."""
     work: int
+    """Per-call allowance for the parser's native work counter."""
 
     def _native(self):
         values = [_unsigned(n, ffi.c_size_t(-1).value) for n in self]
@@ -46,10 +65,14 @@ class TlvProfile(IntEnum):
     ISO7816 = _Host.TLV_ISO7816
     BER = _Host.TLV_BER
     ISO7816_PAD_ZERO = _Host.TLV_ISO7816_PAD_ZERO
+    """Accept zero-byte padding when reading ISO 7816 data."""
     ISO7816_PAD_ZERO_FF = _Host.TLV_ISO7816_PAD_ZERO_FF
+    """Accept 00 and FF padding when reading ISO 7816 data."""
 
 
 class TlvTagClass(IntEnum):
+    """Meaning of the tag's class bits. Interpret the tag number within this class."""
+
     UNIVERSAL = _Host.TLV_CLASS_UNIVERSAL
     APPLICATION = _Host.TLV_CLASS_APPLICATION
     CONTEXT_SPECIFIC = _Host.TLV_CLASS_CONTEXT_SPECIFIC
@@ -60,12 +83,16 @@ class TlvHeader(NamedTuple):
     """The tag borrows the input. Indefinite BER declares no value length."""
 
     tag: memoryview
+    """Original tag octets, including any high-tag-number continuations."""
     number: int
+    """Decoded numeric part of the tag, interpreted within tag_class."""
     tag_class: TlvTagClass
     constructed: bool
     indefinite: bool
     header_length: int
+    """Length of the tag and length fields together, in bytes."""
     value_length: Optional[int]
+    """Declared byte count or None for an indefinite BER length."""
 
 
 class TlvElement(NamedTuple):
@@ -73,10 +100,14 @@ class TlvElement(NamedTuple):
 
     header: TlvHeader
     encoded: memoryview
+    """The complete element, including its tag, length and any end marker."""
     value: memoryview
+    """Only the payload bytes, excluding any BER end-of-contents marker."""
 
 
 class TlvEventKind(IntEnum):
+    """BEGIN supplies the header, VALUE delivers a chunk, and CLOSE ends the element."""
+
     BEGIN = _Host.TLV_BEGIN
     VALUE = _Host.TLV_VALUE
     CLOSE = _Host.TLV_CLOSE
@@ -87,27 +118,39 @@ class TlvEvent(NamedTuple):
 
     kind: TlvEventKind
     offset: int
+    """Byte position in the entire input, including earlier chunks."""
     depth: int
+    """Number of enclosing elements. Root elements have depth zero."""
     data: memoryview
     header: Optional[TlvHeader]
+    """Available on BEGIN only."""
 
 
 class DrbgMechanism(IntEnum):
+    """Generator construction. HASH and HMAC take a digest. CTR takes an AES key size."""
+
     HASH = 1
     HMAC = 2
     CTR = 3
 
 
 class Digest(IntEnum):
+    """Digest selector. Check support for each operation. Reserve MD5 and SHA-1 for legacy uses."""
+
     SHA1 = 1
     SHA224 = 2
     SHA256 = 3
+    """SHA-256 with a 32-byte digest."""
     SHA384 = 4
+    """SHA-384 with a 48-byte digest."""
     SHA512 = 5
+    """SHA-512 with a 64-byte digest."""
     MD5 = 6  # Legacy checksums only.
 
 
 class Blake2Algorithm(IntEnum):
+    """BLAKE2b permits up to 64 output bytes and BLAKE2s up to 32."""
+
     BLAKE2B = 7
     BLAKE2S = 8
 
@@ -119,8 +162,12 @@ def _digest_id(algorithm):
 
 
 class KeyWrap(IntEnum):
+    """KW takes at least two 64-bit blocks. KWP accepts arbitrary nonempty key material."""
+
     KW = 1
+    """RFC 3394 key wrap for multiples of eight bytes, with a minimum of 16 bytes."""
     KWP = 2
+    """RFC 5649 padded key wrap for nonempty inputs."""
 
 
 class An10922Algorithm(IntEnum):
@@ -132,52 +179,70 @@ class An10922Algorithm(IntEnum):
 
 
 class HkdfOperation(IntEnum):
+    """HKDF stage to query. DERIVE combines extraction and expansion."""
+
     EXTRACT = 1
     EXPAND = 2
     DERIVE = 3
 
 
 class Aead(IntEnum):
+    """Authenticated encryption mode agreed by both peers. EAX_PRIME is a separate profile."""
+
     GCM = 1
     CCM = 2
     EAX = 3
     EAX_PRIME = 4
+    """EAX prime profile with a four-byte tag. Distinct from conventional EAX."""
 
 
 class StreamCipherAlgorithm(IntEnum):
+    """Select ChaCha20 or Salsa20/20. These streams supply confidentiality only."""
+
     CHACHA20 = 1
     SALSA20 = 2
 
 
 class CipherMode(IntEnum):
+    """Block operation, chaining mode and feedback width. CFB suffixes count bits."""
+
     AES_ECB = 1
     AES_CBC = 2
     AES_CTR = 3
     AES_OFB = 4
     AES_DYNAMIC_BLOCK = 5
+    """Encrypt or decrypt a single block with the selected runtime key width."""
     AES_DYNAMIC_CBC = 6
     DES_ECB = 7
     DES_CBC = 8
     DES_CBC_INVERSE = 9
+    """CBC with the underlying block operation reversed."""
     DES_CTR = 10
     DES_OFB = 11
     DES_CFB1 = 12
+    """One-bit feedback. Pass bit_length for an incomplete final byte."""
     DES_CFB8 = 13
     DES_CFB64 = 14
 
 
 class CipherDirection(IntEnum):
+    """Select the operation on the message, including for modes that reuse one block primitive."""
+
     ENCRYPT = 1
     DECRYPT = 2
 
 
 class KbkdfMode(IntEnum):
+    """SP 800-108 iteration rule. Select the mode required by the consuming protocol."""
+
     COUNTER = 1
     FEEDBACK = 2
     PIPELINE = 3
 
 
 class CounterLocation(IntEnum):
+    """Position of the optional counter relative to the iteration value and fixed input."""
+
     NONE = 0
     BEFORE_ITERATION = 1
     AFTER_ITERATION = 2
@@ -185,6 +250,8 @@ class CounterLocation(IntEnum):
 
 
 class Mac(IntEnum):
+    """MAC primitive and key family. Query generation and verification support separately."""
+
     HMAC_SHA1 = 1
     HMAC_SHA224 = 2
     HMAC_SHA256 = 3
@@ -202,24 +269,32 @@ def _mac_id(algorithm):
 
 
 class MacOperation(IntEnum):
+    """Select one-shot generation, one-shot verification or incremental processing."""
+
     GENERATE = 1
     VERIFY = 2
     STREAM = 3
 
 
 class Iso9797Algorithm(IntEnum):
+    """Choose CBC-MAC, retail MAC or its three-key extension as specified by the protocol."""
+
     ALG1 = 1
     ALG3 = 3
     ALG3_3KEY_EXTENSION = 0x103
 
 
 class Iso9797Padding(IntEnum):
+    """Block completion rule. PAD1 uses zero bits. PAD2 starts with a set bit."""
+
     NONE = 0
     PAD1 = 1
     PAD2 = 2
 
 
 class Curve(IntEnum):
+    """Named curve for point arithmetic, ECDSA or ECDH. Use ec_point_size() to size outputs."""
+
     P192 = 192
     P256 = 256
     P384 = 384
@@ -241,6 +316,8 @@ def _input_span(value: _BytesInput) -> _Span:
 
 
 class EcPointOperation(IntEnum):
+    """Select a point operation for Crypto.ec_point_work() before allocating a WorkBudget."""
+
     ADD = _Host.EC_POINT_ADD
     MULTIPLY = _Host.EC_POINT_MULTIPLY
     PUBLIC_KEY = _Host.EC_PUBLIC_KEY
@@ -276,7 +353,11 @@ class _WorkCounter:
 
 
 class WorkBudget(_WorkCounter):
-    """Shared, nonnegative work counter for a sequence of EC point operations."""
+    """Share a 32-bit work allowance across operations.
+
+    Read remaining after the call returns. A callback must not inspect or reuse
+    the same in-flight budget. Reentry raises RuntimeError.
+    """
 
     def __init__(self, remaining: int):
         super().__init__(remaining, ffi.c_uint32)
@@ -290,8 +371,11 @@ class GzipBudget(_WorkCounter):
 
 
 GZIP_CODE_BITS = 15
+"""Maximum DEFLATE Huffman code length in bits."""
 GZIP_LITERAL_CODES = 288
+"""Number of slots for DEFLATE literal and length symbols."""
 GZIP_DISTANCE_CODES = 32
+"""Number of slots for DEFLATE distance symbols."""
 
 
 _INPUT = (ffi.c_void_p, ffi.c_size_t)
@@ -301,6 +385,7 @@ _TLV_INPUT = (ffi.c_uint32, *_INPUT)
 _KDF_INPUT = (ffi.c_uint32, *_INPUT, *_INPUT)
 _KDF_PARTS = (ffi.c_uint32, *_INPUT, ffi.POINTER(_Span), ffi.c_size_t)
 KDF_MAX_PARTS = _Host.KDF_MAX_PARTS
+"""Maximum number of ordered fragments accepted by the KDF parts methods."""
 _MAC_INPUT = (ffi.c_uint32, ffi.c_uint32, *_INPUT, *_INPUT)
 _KMAC_INPUT = (ffi.c_uint32, *_INPUT, *_INPUT, *_INPUT)
 _ISO9797_INPUT = (ffi.c_uint32, *_MAC_INPUT)
@@ -1034,7 +1119,13 @@ class _Cipher(_NativeContext):
 
 
 class GcmSealer(_Cipher):
-    """Encrypt one AES-GCM message. Use a unique nonce per key and message."""
+    """Encrypt one GCM message with a fresh nonce.
+
+    Supply all associated data with update_aad() before encrypting plaintext
+    with update() or update_in_place(). Call finish() for the detached tag.
+    Discard partial ciphertext if the operation fails. A with block releases
+    the native workspace even when processing stops early.
+    """
 
     _prefix = "gcm"
     _protocol = "AES-GCM"
@@ -1263,8 +1354,11 @@ class Kmac256Stream(_Stream):
 
 
 FASCN_BYTES = 25
+"""Encoded FASC-N length, including parity and check bits."""
 TWIC_UUID_BYTES = 16
+"""Storage required for a binary TWIC NEXGEN UUID."""
 TWIC_TPK_BYTES = 16
+"""Length in bytes of a decoded TWIC privacy key."""
 _CHUID_LAYOUT_ENTRIES = 16
 
 
@@ -1347,6 +1441,7 @@ def _ordered_parts(values, maximum):
 
 _LDS_LAYOUT_ENTRIES = 10
 LDS_MAX_PARTS = 128
+"""Maximum number of segments for one logical data group digest check."""
 
 
 class LdsSecurityObject(NamedTuple):
@@ -1372,16 +1467,22 @@ def _lds_status(status):
 
 
 class ApduFormat(IntEnum):
+    """Select short or extended command length fields supported by the card and transport."""
+
     SHORT = 0
     EXTENDED = 1
 
 
 class ApduKind(IntEnum):
+    """Select the command framing rules for standard or proprietary APDUs."""
+
     STANDARD = 0
     PROPRIETARY = 1
 
 
 class ApduStatusClass(IntEnum):
+    """Response category for deciding whether to finish, request more bytes or correct Le."""
+
     SUCCESS = 0
     MORE_DATA = 1
     WARNING = 2
@@ -1393,8 +1494,11 @@ class ApduStatusClass(IntEnum):
 
 
 class ApduResponse(NamedTuple):
+    """Response data view and integer status word (SW1 followed by SW2)."""
+
     data: memoryview
     status_word: int
+    """Integer formed from SW1 in the high byte and SW2 in the low byte."""
 
 
 def _apdu_args(command, ne, format, kind):
@@ -1408,10 +1512,16 @@ class ApduTransmission(NamedTuple):
     """Send command once and return up to capacity bytes including SW1 SW2."""
     command: bytes
     capacity: int
+    """Maximum complete response length in bytes, including SW1 and SW2."""
 
 
 class ApduChannel(_NativeSession):
-    """One exclusive, bounded channel. Use as a context manager to wipe storage."""
+    """Manage one command and its follow-up exchanges at a time.
+
+    Pass the first transmission from begin() to the card. Supply the response
+    including SW1 and SW2 to resume(). Repeat while it returns ApduTransmission.
+    Call abort() on transport failure and use a with block to clear storage.
+    """
 
     _protocol = "APDU"
     _clear_operation = "apdu_channel_clear"
@@ -1442,6 +1552,7 @@ class ApduChannel(_NativeSession):
 
     @property
     def exchanges_left(self) -> int:
+        """Return the remaining transmission budget, including any follow-up commands."""
         left = ffi.c_size_t()
         self._call("apdu_channel_exchanges_left", ffi.byref(left))
         return left.value
@@ -1481,7 +1592,12 @@ class ApduChannel(_NativeSession):
 
     def transceive(self, command: ApduCommand, transmit: Callable[[bytes, int], bytes], *,
                    ne: int = 0, kind: ApduKind = ApduKind.STANDARD) -> ApduResponse:
-        """Drive each transmission through transmit(command_bytes, response_capacity)."""
+        """Run a complete command exchange over a synchronous transport.
+
+        For each frame, transmit(command_bytes, response_capacity) must return
+        bytes including the status word, within the requested capacity. If the
+        transport raises, this method aborts the exchange and propagates the error.
+        """
         with self._lock:
             step = self.begin(command, ne=ne, kind=kind)
             try:
@@ -1521,23 +1637,36 @@ class _DerOperation(IntEnum):
 
 
 class DerInteger(NamedTuple):
+    """Borrowed two's-complement bytes including any sign octet, with the decoded sign."""
+
     twos_complement: memoryview
     negative: bool
 
 
 class DerBitString(NamedTuple):
+    """Borrowed payload and the count of unused low bits in its final byte."""
+
     bits: memoryview
     unused: int
+    """Count of low-order padding bits in the final byte of bits."""
 
 
 class DerAlgorithmIdentifier(NamedTuple):
-    """OID contents and optional encoded parameters."""
+    """OID contents and the complete encoded parameters, if present.
+
+    An omitted parameter gives None. An explicit ASN.1 NULL gives a two-byte
+    view equal to bytes.fromhex("05 00"). Keep this distinction when applying
+    an algorithm profile or checking a signature.
+    """
 
     oid: memoryview
     parameters: Optional[memoryview]
+    """Complete parameter encoding, or None if the parameters were omitted."""
 
 
 class DerSubjectPublicKey(NamedTuple):
+    """Parsed SubjectPublicKeyInfo with a borrowed, byte-aligned BIT STRING payload."""
+
     algorithm: DerAlgorithmIdentifier
     key: memoryview
 
@@ -1553,6 +1682,8 @@ class DerPrivateKeyInfo:
 
 
 class DerRsaPublicKey(NamedTuple):
+    """Unsigned big-endian modulus and exponent borrowed from a PKCS #1 public key."""
+
     modulus: memoryview
     exponent: memoryview
 
@@ -1570,9 +1701,12 @@ class DerRsaPrivateKey:
     exponent2: memoryview
     coefficient: memoryview
     pss_only: bool = False
+    """True when the enclosing algorithm restricts use to RSASSA-PSS."""
 
 
 class DerSignaturePair(NamedTuple):
+    """Borrowed unsigned r and s magnitudes. Left-pad each to the curve width for P1363."""
+
     r: memoryview
     s: memoryview
 
@@ -1583,7 +1717,9 @@ class CmsSignedData(NamedTuple):
     version: int
     digest_algorithms: memoryview
     content_type: memoryview
+    """Object identifier contents, excluding the ASN.1 tag and length."""
     content: Optional[memoryview]
+    """Complete OCTET STRING or None when content must be supplied separately."""
     certificates: Optional[memoryview]
     revocations: Optional[memoryview]
     signers: memoryview
@@ -1603,6 +1739,7 @@ class CmsSignerInfo(NamedTuple):
     signed_attributes: Optional[memoryview]
     unsigned_attributes: Optional[memoryview]
     signature: memoryview
+    """Encoded OCTET STRING, including its tag and length."""
 
 
 class CmsAttributeEncoding(IntEnum):
@@ -1613,9 +1750,14 @@ class CmsAttributeEncoding(IntEnum):
 
 
 class CmsInput(IntEnum):
+    """Supply original content, a complete encoded OCTET STRING or a precomputed digest."""
+
     RAW = _Host.CMS_INPUT_RAW
+    """Original content bytes, such as a detached payload."""
     OCTETS = _Host.CMS_INPUT_OCTETS
+    """Complete encoded OCTET STRING, including the tag and length."""
     DIGEST = _Host.CMS_INPUT_DIGEST
+    """Precomputed digest of the content bytes."""
 
 
 class CmsPath(NamedTuple):
@@ -1627,12 +1769,16 @@ class CmsPath(NamedTuple):
 
 
 class CmsAttributeOids(IntEnum):
+    """Select which attribute OIDs to recognize when processing signed CMS attributes."""
+
     CMS = 0
     PIV = 1
     PIV_TWIC = 2
 
 
 class CmsOtherAttributes(IntEnum):
+    """Reject additional attributes, skip a listed subset or skip all unhandled attributes."""
+
     SKIP_LISTED = 0
     REJECT = 1
     SKIP_ALL = 2
@@ -1647,7 +1793,9 @@ class CmsSignedAttributes(NamedTuple):
     content_type: memoryview
     message_digest: memoryview
     signature_input: tuple[bytes, memoryview]
+    """Hash both fragments in order to preserve the bytes covered by the signature."""
     signing_time: Optional[datetime] = None
+    """Time claimed by the signer, independent of the validation clock."""
     smime_capabilities: Optional[memoryview] = None
     signer_name: Optional[memoryview] = None
     fascn_oid: Optional[memoryview] = None
@@ -1703,6 +1851,8 @@ def _borrowed_fields(encoded, row, offset=0):
 
 
 class PivCmsKind(IntEnum):
+    """Signed object profile that determines the required CMS attributes and identifiers."""
+
     CHUID = _Native.PIV_CMS_CHUID
     BIOMETRIC = _Native.PIV_CMS_BIOMETRIC
     BIOMETRIC_FIPS201_1 = _Native.PIV_CMS_BIOMETRIC_FIPS201_1
@@ -1733,9 +1883,13 @@ def _cms_signer(encoded, row):
 
 
 VALIDATION_MAX_ANCHORS = _Host.VALIDATION_MAX_ANCHORS
+"""Maximum number of supplied trust anchors."""
 VALIDATION_MAX_CANDIDATES = _Host.VALIDATION_MAX_CANDIDATES
+"""Maximum number of candidate certificates supplied for path discovery."""
 VALIDATION_MAX_CRLS = _Host.VALIDATION_MAX_CRLS
+"""Maximum number of CRLs in one set of trust records."""
 VALIDATION_MAX_PARTS = _Host.VALIDATION_MAX_PARTS
+"""Upper bound on a validation input sequence, including path members."""
 
 
 def _validation_inputs(values, maximum):
@@ -1783,6 +1937,7 @@ class X509AuthorityKeyIdentifier(NamedTuple):
 
     @property
     def has_key_identifier(self) -> bool:
+        """Return True when the field was encoded, including an explicitly empty identifier."""
         return self.key_identifier is not None
 
     @classmethod
@@ -1826,24 +1981,33 @@ class CrlScanLimits(NamedTuple):
 
     parsing: ParseLimits
     max_read_bytes: int
+    """Total source byte allowance across all reads, including repeated reads."""
     max_reads: int
+    """Maximum number of source callback invocations during preparation."""
     max_entries: int
+    """Maximum number of revoked certificate entries to inspect."""
 
 
 class CrlTarget(NamedTuple):
     """A certificate serial (INTEGER contents) and complete issuer Name DER."""
 
     serial: bytes
+    """Complete INTEGER contents, including any sign octet."""
     issuer: bytes
+    """Complete DER Name from the certificate's issuer field."""
 
 
 class CrlMatch(NamedTuple):
+    """Revocation reason and time, plus the optional date when the certificate became invalid."""
+
     reason: int
     revoked_at: datetime
     invalidity_date: Optional[datetime]
 
 
 class PreparedCrlInfo(NamedTuple):
+    """Copied CRL metadata and signed-data digest. Verify the signature before using matches."""
+
     issuer: bytes
     signature: bytes
     algorithm_oid: bytes
@@ -1975,6 +2139,7 @@ class X509Crl(NamedTuple):
 
     encoded: memoryview
     tbs: memoryview
+    """Exact signed TBSCertList bytes. Preserve the original encoding."""
     issuer: memoryview
     signature: memoryview
     revoked: Optional[memoryview]
@@ -1982,11 +2147,13 @@ class X509Crl(NamedTuple):
     signature_algorithm: DerAlgorithmIdentifier
     this_update: datetime
     next_update: Optional[datetime]
+    """UTC date of the expected next issue or None if omitted."""
     version: int
     remaining: int
 
     @property
     def has_next_update(self) -> bool:
+        """Return True when the issuer included a nextUpdate time in this CRL."""
         return self.next_update is not None
 
 
@@ -2019,6 +2186,7 @@ class X509CrlExtensions(NamedTuple):
     freshest: Optional[memoryview]
     issuer_alt: Optional[memoryview]
     unknown_critical_oid: Optional[memoryview]
+    """Check for unsupported critical extensions before relying on the list."""
     authority: X509AuthorityKeyIdentifier
     distribution: X509CrlDistribution
     present: int
@@ -2075,6 +2243,7 @@ class X509TrustAnchor(NamedTuple):
     replaced_controls: int
     path_len: Optional[int]
     x509_unusable: bool
+    """A parsed key can lack the information required to anchor an X.509 path."""
 
     @classmethod
     def _from_layout(cls, encoded, row):
@@ -2123,6 +2292,8 @@ class X509PolicyMapping(NamedTuple):
 
 
 class X509GeneralNameType(IntEnum):
+    """GeneralName choice. Interpret the encoded value according to its tag."""
+
     OTHER_NAME = _Host.X509_NAME_OTHER_NAME
     RFC822_NAME = _Host.X509_NAME_RFC822_NAME
     DNS_NAME = _Host.X509_NAME_DNS_NAME
@@ -2232,18 +2403,33 @@ def _revocation_layout(operation, encoded, limits, entries, *options):
 
 
 class Revocation(IntEnum):
+    """Require status evidence or check it when available. Inspect revocation_checked on success."""
+
     REQUIRED = 0
+    """Require applicable revocation evidence for validation."""
     WHEN_AVAILABLE = 1
+    """Check evidence when supplied and inspect revocation_checked in the report."""
 
 
 class ValidationCompatibility(IntFlag):
-    """Opt-in exceptions for one call. Only CRL_THIS_UPDATE applies outside CMS."""
+    """Opt in to individual compatibility rules for a single validation call.
+
+    STRICT is zero. Combine flags with |. CRL_THIS_UPDATE orders unnumbered
+    CRLs by timestamp. CMS_BER_ENVELOPE and CMS_BER_ATTRIBUTES apply separately
+    to framing and signed attributes. CMS_ABSENT_RSA_PARAMETERS permits absent
+    rsaEncryption parameters. Only CRL_THIS_UPDATE applies outside CMS.
+    """
 
     STRICT = 0
+    """Require standard encodings and CRL numbering."""
     CRL_THIS_UPDATE = 1
+    """Permit ordering unnumbered CRLs by their thisUpdate times."""
     CMS_BER_ENVELOPE = 2
+    """Accept BER framing for the outer CMS message."""
     CMS_BER_ATTRIBUTES = 4
+    """Allow definite-length signed attributes in their received order."""
     CMS_ABSENT_RSA_PARAMETERS = 8
+    """Allow omission of the rsaEncryption NULL parameters in CMS."""
 
     @classmethod
     def _missing_(cls, value):
@@ -2260,7 +2446,11 @@ _CMS_COMPATIBILITY = (ValidationCompatibility.CRL_THIS_UPDATE
 
 
 class ValidationError(ValueError):
-    """Native validation rejection. Status 16 means revoked, 17 missing evidence."""
+    """Validation failed. Inspect status to distinguish rejection from missing evidence.
+
+    Compare the numeric result with Status.REVOKED or Status.UNAVAILABLE.
+    A lack of evidence cannot establish that a certificate is unrevoked.
+    """
 
     def __init__(self, status: int):
         self.status = status
@@ -2269,11 +2459,19 @@ class ValidationError(ValueError):
 
 @dataclass(frozen=True)
 class TrustRecords:
-    """Immutable DER records for publication. Lists may be empty independently."""
+    """Immutable DER inputs for a trust publication.
+
+    Use anchors for locally trusted roots, candidates for untrusted issuers
+    and CRL signers, and crls for revocation evidence. Construction copies each
+    sequence into a tuple. Empty sequences are allowed when staging a store.
+    """
 
     anchors: Sequence[bytes] = ()
+    """DER roots explicitly selected by the local trust policy."""
     candidates: Sequence[bytes] = ()
+    """Untrusted DER path-building candidates, including potential CRL signers."""
     crls: Sequence[bytes] = ()
+    """DER revocation lists to check against the selected issuers."""
 
     def __post_init__(self):
         for name, limit in (("anchors", VALIDATION_MAX_ANCHORS),
@@ -2293,7 +2491,11 @@ class TrustRecords:
 
 @dataclass(frozen=True)
 class Trust(TrustRecords):
-    """Validation requires at least one trust anchor. Include CRL signers in candidates."""
+    """Configure certificate validation with at least one locally trusted anchor.
+
+    Supply DER certificates and CRLs as bytes. Place supporting certificates,
+    including CRL signers, in candidates. An empty anchor list raises ValueError.
+    """
 
     anchors: Sequence[bytes] = field()
 
@@ -2317,6 +2519,8 @@ class Trust(TrustRecords):
 
 
 class DeltaPolicy(IntEnum):
+    """Control whether a complete CRL stands alone or must be combined with a delta CRL."""
+
     COMPLETE_ONLY = _Native.X509_CRL_COMPLETE_ONLY
     IF_AVAILABLE = _Native.X509_CRL_DELTA_IF_AVAILABLE
     REQUIRED = _Native.X509_CRL_DELTA_REQUIRED
@@ -2352,11 +2556,14 @@ class PathPolicy:
     """Require the given usage and purpose. Zero skew means exact validation time."""
 
     at: datetime
+    """Timezone-aware validation time with no fractional seconds."""
     limits: ParseLimits
     purpose: bytes = b""
+    """Required extended key usage OID contents, excluding tag and length."""
     key_usage: int = 0
     flags: int = 0
     skew_seconds: int = 0
+    """Allowed clock difference in seconds. Zero uses the exact time."""
     initial_policies: Sequence[bytes] = ()
 
 
@@ -2365,6 +2572,7 @@ class PathReport(NamedTuple):
 
     anchor_index: int
     intermediate_indices: tuple[int, ...]
+    """Indices into the provided candidates, ordered from the anchor toward the target."""
     policies: tuple[bytes, ...]
     work_used: int
 
@@ -2380,6 +2588,7 @@ class VerifiedOcsp(NamedTuple):
     reason: Optional[int]
     responder: Optional[bytes]
     responder_nocheck: bool
+    """Inspect this flag before deciding whether to check a delegate's revocation."""
     remaining: int
 
 
@@ -2509,6 +2718,8 @@ class StaleCclError(RuntimeError):
 
 
 class TwicCclRecord(NamedTuple):
+    """A binary FASC-N and its listing date from one TWIC cancellation record."""
+
     fascn: bytes
     listed_on: date
 
@@ -2636,6 +2847,7 @@ class PreparedCcl(_CclLease):
     """Publish once. Leaving the block discards an unpublished update."""
 
     def publish(self, expected_revision: int) -> None:
+        """Activate this update at the expected revision. A stale revision raises StaleCclError."""
         with self._store._lock:
             if self._slot is None:
                 raise RuntimeError("CCL update already published or discarded")
@@ -2648,6 +2860,7 @@ class TwicCclReader(_CclLease):
 
     @property
     def slot(self) -> int:
+        """Return the pinned storage slot. Access after release raises RuntimeError."""
         with self._store._lock:
             if self._slot is None:
                 raise RuntimeError("CCL reader released")
@@ -2655,17 +2868,21 @@ class TwicCclReader(_CclLease):
 
     @property
     def revision(self) -> int:
+        """Return the publication revision to compare when replacing this list."""
         return self._revision.value
 
     @property
     def published_at(self) -> int:
+        """Return the publication time supplied with this image, in Unix seconds."""
         return self._published.value
 
     @property
     def received_at(self) -> int:
+        """Return the local receipt time supplied with this image, in Unix seconds."""
         return self._received.value
 
     def contains(self, fascn: bytes, max_reads: int) -> bool:
+        """Look up a binary FASC-N within max_reads. Reacquire on StaleCclError."""
         with self._store._lock:
             if self._slot is None:
                 raise RuntimeError("CCL reader released")
@@ -2683,6 +2900,9 @@ class TwicCclStore(_CclWorkspace):
         self._call("twic_ccl_store_init", slots, capacity)
 
     def close(self) -> None:
+        """Clear the store. Release all readers and prepared updates first or RuntimeError is
+        raised.
+        """
         with self._lock:
             if self._active:
                 raise RuntimeError("release CCL readers and updates before closing")
@@ -2764,6 +2984,7 @@ class TrustReader(_StoreBound):
 
     @property
     def revision(self) -> int:
+        """Return the revision pinned by acquire(), for use as the next expected_revision."""
         return self._revision.value
 
     def _owned_records(self) -> TrustRecords:
@@ -2858,17 +3079,23 @@ class X509Store(_StoreBound):
 
 
 class CmsReport(NamedTuple):
+    """CMS validation result. Check revocation_checked when policy allows missing evidence."""
+
     revocation_checked: bool
     remaining: int
 
 
 class CertificateReport(NamedTuple):
+    """Trust anchor index, revocation coverage and work left after path validation."""
+
     anchor_index: int
     revocation_checked: bool
     remaining: int
 
 
 class CardProfile(IntEnum):
+    """Select PIV, TWIC, PIV-I or CIV object and authentication rules for this card."""
+
     PIV = _Host.CARD_PIV
     TWIC_LEGACY = _Host.CARD_TWIC_LEGACY
     TWIC_NEXGEN = _Host.CARD_TWIC_NEXGEN
@@ -2877,6 +3104,8 @@ class CardProfile(IntEnum):
 
 
 class PivRsaPadding(IntEnum):
+    """RSA signature encoding used for a card proof. Select it from the card's profile."""
+
     PKCS1_V15 = _Native.PIV_RSA_PKCS1_V15
     PSS = _Native.PIV_RSA_PSS
 
@@ -2899,23 +3128,31 @@ class PivKeyPolicy:
 
 
 class PivProofKey(IntEnum):
+    """Single key slot whose possession the live card will prove."""
+
     PIV_AUTHENTICATION = _Native.PIV_KEY_PIV_AUTHENTICATION
     DIGITAL_SIGNATURE = _Native.PIV_KEY_DIGITAL_SIGNATURE
     CARD_AUTHENTICATION = _Native.PIV_KEY_CARD_AUTHENTICATION
 
 
 class NexgenProofRoute(IntEnum):
+    """Select the TWIC application or the PIV alternate after validating the TWIC identity."""
+
     TWIC_APPLICATION = _Native.TWIC_NEXGEN_PROOF_TWIC_APPLICATION
     PIV_ALTERNATE = _Native.TWIC_NEXGEN_PROOF_PIV_ALTERNATE
 
 
 class NexgenProofAlgorithm(IntEnum):
+    """Card Authentication signature scheme agreed for a TWIC NEXGEN proof."""
+
     ECDSA_P384 = _Native.TWIC_NEXGEN_PROOF_ECDSA_P384
     RSA_2048_PKCS1_V15 = _Native.TWIC_NEXGEN_PROOF_RSA_2048_PKCS1_V15
     RSA_2048_PSS = _Native.TWIC_NEXGEN_PROOF_RSA_2048_PSS
 
 
 class PivKeyParameters(NamedTuple):
+    """Selected proof scheme and digest. For PSS, salt_length is in bytes."""
+
     algorithm: int
     scheme: "ChallengeScheme"
     digest: Digest
@@ -2950,6 +3187,8 @@ class _PivProofMixin:
 
 
 class PivApplication(IntEnum):
+    """Application selected on the current link. NONE means no application is selected."""
+
     NONE = _Native.PIV_APPLICATION_NONE
     PIV = _Native.PIV_APPLICATION_PIV
     TWIC = _Native.PIV_APPLICATION_TWIC
@@ -2961,6 +3200,7 @@ class PivCheckKind(IntEnum):
     MANDATORY_OBJECT = _Native.PIV_CHECK_MANDATORY_OBJECT
     CERTIFICATE_PATH = _Native.PIV_CHECK_CERTIFICATE_PATH
     REVOCATION = _Native.PIV_CHECK_REVOCATION
+    """Determine certificate status from the configured evidence."""
     CERTIFICATE_IDENTIFIERS = _Native.PIV_CHECK_CERTIFICATE_IDENTIFIERS
     CHUID = _Native.PIV_CHECK_CHUID
     SECURITY_SIGNATURE = _Native.PIV_CHECK_SECURITY_SIGNATURE
@@ -3004,7 +3244,9 @@ class PivResponse(NamedTuple):
 
     container: int
     data: bytes
+    """Captured GET DATA response bytes with SW1 and SW2 removed."""
     status: int = 0x9000
+    """Combined status word from the same response."""
 
 
 class PivRequirementCheck(NamedTuple):
@@ -3016,25 +3258,33 @@ class PivRequirementCheck(NamedTuple):
 
 
 class PivCheck(NamedTuple):
+    """Result for one requirement. Use PivCardReport.accepted for the overall decision."""
+
     kind: PivCheckKind
     key_reference: int
     container: int
     outcome: PivCheckOutcome
     reason: PivCheckReason
     status: Status
+    """Native operation status, separate from the card's status word."""
     card_status: int
+    """Status word reported by the card for this check."""
 
 
 class PivCardReport(NamedTuple):
     """First matches follow requirement order. Only accepted is the policy decision."""
 
     accepted: bool
+    """Overall result of applying the requested policy to this inventory."""
     remaining: int
     checks: tuple[PivCheck, ...]
     first_matches: tuple[Optional[PivCheck], ...]
+    """One result per requested requirement, or None where no entry matched."""
 
 
 class PivCommand(IntEnum):
+    """Command context for interpreting the card's status word."""
+
     SELECT = _Native.PIV_COMMAND_SELECT
     GET_DATA = _Native.PIV_COMMAND_GET_DATA
     VERIFY = _Native.PIV_COMMAND_VERIFY
@@ -3042,6 +3292,8 @@ class PivCommand(IntEnum):
 
 
 class PivStatus(IntEnum):
+    """Decoded card status. OTHER preserves the distinction from a known success or failure."""
+
     SUCCESS = _Native.PIV_SW_SUCCESS
     END_OF_OBJECT = _Native.PIV_SW_END_OF_OBJECT
     VERIFY_FAILED = _Native.PIV_SW_VERIFY_FAILED
@@ -3060,11 +3312,15 @@ class PivStatus(IntEnum):
 
 
 class PivCommandStatus(NamedTuple):
+    """Decoded status with optional retries. None means no count was reported, zero means none left."""
+
     status: PivStatus
     retries: Optional[int]
 
 
 class PivApplicationInfo(NamedTuple):
+    """Borrowed SELECT fields, command and response byte limits, and the advertised card profile."""
+
     aid: memoryview
     label: Optional[memoryview]
     url: Optional[memoryview]
@@ -3103,6 +3359,8 @@ def _twic_reader_flag(value):
 
 
 class PivObjectKind(IntEnum):
+    """Catalog object category. Several key slots can have the same certificate object kind."""
+
     CCC = _Native.PIV_KIND_CCC
     CHUID = _Native.PIV_KIND_CHUID
     UNSIGNED_CHUID = _Native.PIV_KIND_UNSIGNED_CHUID
@@ -3123,6 +3381,8 @@ class PivObjectKind(IntEnum):
 
 
 class PivAccess(IntEnum):
+    """Access condition for a card object, including PIN, biometric and virtual contact rules."""
+
     ALWAYS = _Native.PIV_ACCESS_ALWAYS
     PIN = _Native.PIV_ACCESS_PIN
     PIN_OR_OCC = _Native.PIV_ACCESS_PIN_OR_OCC
@@ -3133,6 +3393,8 @@ class PivAccess(IntEnum):
 
 
 class PivRequirement(IntEnum):
+    """Presence requirement for this object within the selected card profile."""
+
     MANDATORY = _Native.PIV_MANDATORY
     CONDITIONAL = _Native.PIV_CONDITIONAL
     OPTIONAL = _Native.PIV_OPTIONAL
@@ -3231,12 +3493,16 @@ class PivOid(IntEnum):
 
 
 class PivCertificateProfile(IntEnum):
+    """Select the certificate container rules for a slot, TWIC object or secure messaging signer."""
+
     SLOT = _Native.PIV_CERTIFICATE_SLOT
     TWIC = _Native.PIV_CERTIFICATE_TWIC
     SM_SIGNER = _Native.PIV_CERTIFICATE_SM_SIGNER
 
 
 class PivCertificateCompression(IntEnum):
+    """Indicates whether the certificate bytes need GZIP decoding before X.509 parsing."""
+
     PLAIN = _Native.PIV_CERTIFICATE_PLAIN
     GZIP = _Native.PIV_CERTIFICATE_GZIP
 
@@ -3275,6 +3541,10 @@ class PivObjectProfile(IntEnum):
 
 
 class PivPinPolicy(IntFlag):
+    """Card-advertised verification options. Authenticate the discovery object before relying on
+    them.
+    """
+
     PIV_PIN = _Native.PIV_POLICY_PIV_PIN
     GLOBAL_PIN = _Native.PIV_POLICY_GLOBAL_PIN
     OCC = _Native.PIV_POLICY_OCC
@@ -3283,6 +3553,8 @@ class PivPinPolicy(IntFlag):
 
 
 class PivPinPreference(IntEnum):
+    """Preferred PIN reference advertised by the discovery object, if any."""
+
     NONE = _Native.PIV_PREFERENCE_NONE
     PIV = _Native.PIV_PREFERENCE_PIV_PIN
     GLOBAL = _Native.PIV_PREFERENCE_GLOBAL_PIN
@@ -3324,6 +3596,8 @@ def _piv_object_profile(profile):
 
 
 class PivCbeffFormat(IntEnum):
+    """Biometric record format inferred from CBEFF identifiers. UNKNOWN requires separate handling."""
+
     UNKNOWN = _Native.PIV_CBEFF_FORMAT_UNKNOWN
     FINGERPRINT_IMAGE = _Native.PIV_CBEFF_FINGERPRINT_IMAGE
     FINGERPRINT_TEMPLATE = _Native.PIV_CBEFF_FINGERPRINT_TEMPLATE
@@ -3432,6 +3706,7 @@ class PivBitGroup(NamedTuple):
 
     @property
     def fingers(self) -> int:
+        """Count the biometric information templates present in the group."""
         return len(self.templates)
 
 
@@ -3442,6 +3717,8 @@ def _piv_object(operation, encoded, entries, *options):
 
 
 class EacAlgorithm(IntEnum):
+    """Interpret an EAC public key as a signature or key agreement key according to its OID."""
+
     RSA_V15 = _Native.EAC_RSA_V15
     RSA_PSS = _Native.EAC_RSA_PSS
     ECDSA = _Native.EAC_ECDSA
@@ -3449,6 +3726,8 @@ class EacAlgorithm(IntEnum):
 
 
 class EacRole(IntEnum):
+    """Position in the EAC chain, from the country authority through a verifier to a terminal."""
+
     TERMINAL = _Native.EAC_TERMINAL
     DV_FOREIGN = _Native.EAC_DV_FOREIGN
     DV_DOMESTIC = _Native.EAC_DV_DOMESTIC
@@ -3456,6 +3735,8 @@ class EacRole(IntEnum):
 
 
 class EacTerminalType(IntEnum):
+    """Terminal category that determines how to interpret the certificate's access rights."""
+
     IS = _Native.EAC_IS
     AT = _Native.EAC_AT
     ST = _Native.EAC_ST
@@ -3509,6 +3790,8 @@ class EacCvcExtension(NamedTuple):
 
 
 class PivCvcRole(IntEnum):
+    """Identify the card application certificate or its intermediate in the PIV CVC chain."""
+
     CARD_APPLICATION = _Native.PIV_CVC_CARD_APPLICATION
     INTERMEDIATE = _Native.PIV_CVC_INTERMEDIATE
 
@@ -3535,6 +3818,10 @@ class PivCvc(NamedTuple):
 
 
 class PivCvcReport(NamedTuple):
+    """Validated card certificate and remaining work units. Keep the original certificate bytes
+    stable.
+    """
+
     card: PivCvc
     remaining: int
 
@@ -3554,6 +3841,10 @@ def _check_validation(status):
 
 
 class CardKey(IntEnum):
+    """PIV certificate slot to validate. Use 9A for PIV Authentication and 9E for Card
+    Authentication.
+    """
+
     PIV_AUTHENTICATION = 0x9a
     CARD_AUTHENTICATION = 0x9e
 
@@ -3608,16 +3899,23 @@ def _piv_report(row, count):
 
 
 class PivObjectState(IntEnum):
+    """Read outcome for one container. Distinguish an empty object from a denied or absent object."""
+
     PRESENT = _Native.PIV_OBJECT_PRESENT
     EMPTY = _Native.PIV_OBJECT_EMPTY
+    """The card returned an object with no payload."""
     ABSENT = _Native.PIV_OBJECT_ABSENT
+    """The requested object was missing."""
     RESTRICTED = _Native.PIV_OBJECT_RESTRICTED
     DENIED = _Native.PIV_OBJECT_DENIED
     OVERSIZED = _Native.PIV_OBJECT_OVERSIZED
+    """The object exceeded the inventory's configured capacity."""
     SKIPPED = _Native.PIV_OBJECT_SKIPPED
 
 
 class PivProofKeys(IntFlag):
+    """Combine flags with | to request proofs for multiple card keys."""
+
     DIGITAL_SIGNATURE = _Native.PIV_CARD_PROVE_DIGITAL_SIGNATURE
     PIV_AUTHENTICATION = _Native.PIV_CARD_PROVE_PIV_AUTHENTICATION
     CARD_AUTHENTICATION = _Native.PIV_CARD_PROVE_CARD_AUTHENTICATION
@@ -3628,18 +3926,30 @@ class PivInventoryEntry(NamedTuple):
 
     container: int
     state: PivObjectState
+    """Check this before attempting to read the borrowed buffers."""
     status: int
     secured: bool
     encoded: Optional[memoryview]
+    """View of the object in the temporary inventory pool."""
     value: Optional[memoryview]
 
 
 class PivInventory(NamedTuple):
+    """Entries, remaining work and pool bytes used. Borrowed views expire on leaving the
+    inventory block.
+    """
+
     entries: tuple[PivInventoryEntry, ...]
     remaining: int
     used: int
+    """Number of bytes occupied in the inventory pool."""
 
     def find(self, container: int) -> Optional[PivInventoryEntry]:
+        """Return the first entry for this container ID, or None if the catalog has no entry.
+
+        Check the entry's state before reading value. Copy any bytes needed later
+        before leaving the inventory context.
+        """
         return next((entry for entry in self.entries if entry.container == container), None)
 
 
@@ -3696,15 +4006,20 @@ class _PivInventoryMixin:
 
 
 class PivSmSuite(IntEnum):
+    """Secure messaging cipher suite negotiated for this PIV connection."""
+
     CS2 = _Host.PIV_SM_CS2
     CS7 = _Host.PIV_SM_CS7
 
 
 class PivSmState(IntEnum):
+    """Session phase. A PENDING session expects a response to its last protected command."""
+
     IDLE = _Host.PIV_SM_IDLE
     ESTABLISHING = _Host.PIV_SM_ESTABLISHING
     READY = _Host.PIV_SM_READY
     PENDING = _Host.PIV_SM_PENDING
+    """Complete the outstanding protected exchange before starting another command."""
 
 
 class PivSmAuthenticationError(ValueError):
@@ -3721,6 +4036,8 @@ class PivSmPeer(NamedTuple):
 
 
 class PivLinkDiscovery(NamedTuple):
+    """Discovery fields and whether the exchange used secure messaging."""
+
     aid: bytes
     policy: PivPinPolicy
     preference: PivPinPreference
@@ -3728,6 +4045,8 @@ class PivLinkDiscovery(NamedTuple):
 
 
 class PivVciMode(IntEnum):
+    """Select paired access or the card's explicitly supported pairing-free virtual contact mode."""
+
     PAIRED = _Native.PIV_VCI_PAIRED
     WITHOUT_PAIRING = _Native.PIV_VCI_WITHOUT_PAIRING
 
@@ -3784,6 +4103,8 @@ class _PivSecureMixin:
 
 
 class PivSmMessage(NamedTuple):
+    """Protected data and its detached authentication tag for one secure messaging exchange."""
+
     ciphertext: bytes
     tag: bytes
 
@@ -3818,6 +4139,7 @@ class PivSmSession(_NativeSession):
 
     @property
     def state(self) -> PivSmState:
+        """Read the current session phase before continuing the exchange."""
         value = ffi.c_uint32()
         self._call("piv_sm_get_state", ffi.byref(value))
         return PivSmState(value.value)
@@ -3927,6 +4249,8 @@ def _pss_options(mgf_hash, salt_length):
 
 
 class RsaOperation(IntEnum):
+    """RSA operation for rsa_cost() and rsa_execute(). Use the same options for both calls."""
+
     VALIDATE = _Host.RSA_VALIDATE
     VALIDATE_CRT = _Host.RSA_VALIDATE_CRT
     DERIVE_CRT = _Host.RSA_DERIVE_CRT
@@ -3945,8 +4269,11 @@ class RsaOptions:
     operation: RsaOperation
     hash: Optional[Digest] = None
     mgf: Optional[Digest] = None
+    """Digest used by MGF1, which can differ from the message digest."""
     salt_length: int = 0
+    """Exact salt length in bytes for PSS."""
     label: bytes = b""
+    """OAEP label bytes. Use the same label during encryption and decryption."""
     attempts: int = 256
     any_odd: bool = False
 
@@ -4054,6 +4381,8 @@ class PreparedRsaPublicKey(_NativeSession):
 
 
 class ChallengeScheme(IntEnum):
+    """Signature encoding expected for the proof of key possession."""
+
     ECDSA = _Native.SIGNATURE_ECDSA
     RSA_V15 = _Native.SIGNATURE_RSA_V15
     RSA_PSS = _Native.SIGNATURE_RSA_PSS
@@ -4131,6 +4460,8 @@ def _application_info(encoded, row):
 
 
 class PivLinkInfo(NamedTuple):
+    """Snapshot of the selected application, last status and security state on a PIV link."""
+
     contactless: bool
     application: PivApplication
     profile: CardProfile
@@ -4143,9 +4474,14 @@ class PivLinkInfo(NamedTuple):
 
 
 class PivReference(NamedTuple):
+    """Verification outcome. Check submitted before interpreting retries as a result of this
+    attempt.
+    """
+
     verified: bool
     submitted: bool
     retries: Optional[int]
+    """None if the card supplied no count. Zero means the count is exhausted."""
 
 
 class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSession):
@@ -4199,6 +4535,7 @@ class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSessio
 
     @property
     def info(self) -> PivLinkInfo:
+        """Read the link's current state, including loss of the connection and PIN verification."""
         row = (ffi.c_size_t * 9)()
         self._call("piv_link_info", row, len(row))
         return PivLinkInfo(bool(row[0]), PivApplication(row[1]), CardProfile(row[2]),
@@ -4241,7 +4578,25 @@ class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSessio
 
 
 class Crypto:
-    """Load a trusted ABI 3 library. Each call owns its temporary storage."""
+    """Open the native library and check the ABI version and shared record layouts.
+
+    Args:
+        path: Absolute path to the trusted shared library, as a string or path-like object.
+
+    Raises:
+        OSError: The dynamic loader cannot open the library or a dependency.
+        RuntimeError: The ABI version or a record layout is incompatible.
+
+    Example:
+        With SHA-256 enabled, hash the exact bytes of a message::
+
+            crypto = Crypto(library_path)
+            fingerprint = crypto.digest(Digest.SHA256, b"sample")
+            assert len(fingerprint) == 32
+
+    Use each stateful object in a with block to release its workspace on error.
+    Closing a native workspace leaves Python-owned copies of keys intact.
+    """
 
     def __init__(self, path):
         bind = _bind_library(path)
@@ -4275,7 +4630,15 @@ class Crypto:
              aes_key_bytes: Optional[int] = None, derivation_function: Optional[bool] = None,
              prediction_resistance: bool = False, entropy_bytes: int = 0, reseed_interval: int = 0,
              nonce: bytes = b"", personalization: bytes = b"", entropy=os.urandom) -> Drbg:
-        """Use OS entropy by default. A custom provider must return exactly the requested bytes."""
+        """Create a deterministic random bit generator seeded from the OS by default.
+
+        HASH and HMAC default to SHA-256. CTR defaults to a 32-byte AES key with
+        the derivation function enabled. Supplying AES settings for a hash
+        construction or a digest for CTR raises ValueError.
+
+        A custom entropy(count) provider must return exactly count fresh bytes.
+        Keep the provider alive for reseeds and close the generator after use.
+        """
         if not isinstance(mechanism, DrbgMechanism) or type(prediction_resistance) is not bool:
             raise TypeError("expected a DRBG mechanism and boolean prediction_resistance")
         if mechanism == DrbgMechanism.CTR:
@@ -4663,7 +5026,12 @@ class Crypto:
     def piv_link(self, transmit, *, exchanges: int, format: ApduFormat = ApduFormat.SHORT,
                  contactless: bool = False, plain_cla: bool = False, command_max: int = 0,
                  response_max: int = 0, ne: int = 0) -> PivLink:
-        """Supply transmit(command, capacity) returning response bytes including SW1 and SW2."""
+        """Open a card link over a synchronous transmit(command, capacity) callback.
+
+        Return response bytes including SW1 and SW2 within the supplied byte
+        capacity. Keep the transport open for the entire with block. Let the
+        link manage follow-up exchanges and its remaining command budget.
+        """
         return PivLink(self, transmit, exchanges, format, contactless, plain_cla,
                        command_max, response_max, ne)
 
@@ -4859,7 +5227,12 @@ class Crypto:
                                             _unsigned(bytes_per_slot, sys.maxsize))
 
     def x509_store(self, slots: int, bytes_per_slot: int) -> X509Store:
-        """Allocate aligned storage for a bounded number of trust publications."""
+        """Allocate a bounded trust store with independent publication slots.
+
+        Stage a TrustRecords snapshot with prepare(), then publish it through
+        the returned PreparedTrust handle. Each acquire() block pins one revision
+        until the reader leaves its context.
+        """
         return X509Store(self, slots, bytes_per_slot)
 
     def _prepare_validation(self, operation, trust, at, revocation, purpose, key_usage, work, compatibility):
@@ -4912,7 +5285,12 @@ class Crypto:
 
     def x509_ocsp_response(self, encoded: Union[bytes, memoryview], limits: ParseLimits, *,
                            max_responses: int) -> X509OcspResponse:
-        """Read a complete OCSPResponse. Verify the signer, certificate ID and times separately."""
+        """Decode one complete OCSP response.
+
+        Check code before reading optional fields. Even a SUCCESSFUL status
+        requires verification of the signer, certificate ID and response times
+        before the reply can establish certificate status.
+        """
         if not _unsigned(max_responses, ffi.c_size_t(-1).value):
             raise ValueError("expected a positive response count limit")
         row, remaining = _revocation_layout(self._ops["x509_ocsp_response_read"], encoded, limits,
@@ -5253,7 +5631,17 @@ class Crypto:
                              purpose: bytes = b"", key_usage: int = 0,
                              compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                              work: int = 200_000_000) -> CertificateReport:
-        """Validate a DER path at an explicit time. Supply EKU as OID value bytes."""
+        """Validate the target DER certificate against trust at an explicit time.
+
+        Pass a timezone-aware datetime with whole-second precision. Supply purpose
+        as the required extended key usage OID contents, without its tag or length.
+        The default policy requires revocation evidence. When using WHEN_AVAILABLE,
+        inspect the returned CertificateReport.revocation_checked.
+
+        Raises:
+            ValidationError: Native validation rejected the path or its evidence.
+            OverflowError: Validation exceeded the supplied work limit.
+        """
         report = self._validate("x509_validate", (_Span.borrow(encoded),), trust, at,
                                 revocation, purpose, key_usage, work, compatibility)
         return CertificateReport(report.anchor_index, bool(report.revocation_checked), report.remaining)
@@ -5267,8 +5655,12 @@ class Crypto:
                                   purpose: bytes = b"", key_usage: int = 0,
                                   compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                                   work: int = 200_000_000) -> CardCertificateReport:
-        """Validate 9E or 9A (supply its CHUID GUID). For leaf OCSP set max_responses
-        and a delegate candidate limit. Issuer revocation still uses CRLs.
+        """Validate a 9E or 9A certificate and its card identifiers.
+
+        For 9A, pass the GUID from the authenticated CHUID as card_guid.
+        To supply a leaf OCSP response, also bound the responses and delegated
+        responder certificates with max_responses and max_certificates.
+        Issuer revocation still uses CRLs. Native rejection raises ValidationError.
         """
         if not isinstance(profile, CardProfile) or not isinstance(key_reference, CardKey):
             raise TypeError("expected a CardProfile and CardKey")
@@ -5337,7 +5729,15 @@ class Crypto:
                      compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                      attribute_oids: CmsAttributeOids = CmsAttributeOids.CMS,
                      other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED) -> CmsReport:
-        """Validate a signer and its path for a required content type. Supply OID value bytes."""
+        """Verify a CMS signer, its certificate path and the expected content type.
+
+        Pass only OID value bytes for expected_type. Supply detached content as
+        an ordered sequence of byte strings. Give at as a timezone-aware datetime
+        with whole-second precision. The default requires DER and revocation evidence.
+
+        A rejected validation raises ValidationError. If revocation is optional,
+        check the returned CmsReport.revocation_checked before relying on it.
+        """
         request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other)
         report = self._validate("cms_validate", (_Span.borrow(encoded), ffi.byref(request)),
                                 trust, at, revocation, purpose, key_usage, work, compatibility)
@@ -5451,7 +5851,13 @@ class Crypto:
         revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
     ) -> PivCardReport:
-        """Check captured objects. Inspect accepted before relying on any requirement."""
+        """Check a captured inventory against explicit card requirements.
+
+        Select application and profile separately. Pass each GET DATA response
+        with its status word separate from the payload. Inspect the report's
+        accepted flag before relying on the card. Its first_matches tuple follows
+        the order of required and can contain None for unmatched requirements.
+        """
         if type(contactless) is not bool or type(piv_legacy) is not bool:
             raise TypeError("expected boolean interface and legacy selections")
         policy, count, row = _piv_requirements(required)
@@ -5625,7 +6031,11 @@ class Crypto:
         return self._der_span(_DerOperation.SET, encoded)
 
     def der_algorithm_identifier(self, encoded: bytes) -> DerAlgorithmIdentifier:
-        """Borrow the OID contents and optional complete parameter encoding."""
+        """Decode a complete DER AlgorithmIdentifier and borrow its fields.
+
+        The oid contains only the OID value bytes. The parameters field retains
+        its tag and length when present. An omitted field gives None.
+        """
         return DerAlgorithmIdentifier(*self._der_read(_DerOperation.ALGORITHM_IDENTIFIER, encoded, 2)[1])
 
     def der_subject_public_key(self, encoded: bytes) -> DerSubjectPublicKey:
@@ -5668,7 +6078,12 @@ class Crypto:
 
     def cms_signed_data(self, encoded: bytes, limits: ParseLimits,
                         profile: TlvProfile = TlvProfile.DER) -> CmsSignedData:
-        """Parse one ContentInfo without verifying signatures. Select BER explicitly."""
+        """Decode a CMS ContentInfo and borrow the original signed-data fields.
+
+        Select BER only when the consuming profile allows it. A detached message
+        has content set to None. Use validate_cms() with the required content type
+        and trust records before accepting the message.
+        """
         row = _cms_read(self._ops["cms_signed_data_read"], encoded, limits, profile,
                         _CMS_SIGNED_DATA_ENTRIES)
         return CmsSignedData(row[0], *_borrowed_fields(encoded, row, 2))
@@ -5829,7 +6244,11 @@ class Crypto:
         return self._digest_size("digest_size", algorithm)
 
     def digest(self, algorithm: Digest, data: bytes) -> bytes:
-        """Return the complete digest, including for empty input."""
+        """Return the complete digest of data, including for empty input.
+
+        Use digest_size() to check availability. For chunked input, open a hash()
+        stream instead of joining the chunks.
+        """
         _bytes(data)
         size = self.digest_size(algorithm)
         if not size:
@@ -5847,7 +6266,18 @@ class Crypto:
         return self._digest_size("hash_workspace_size", algorithm)
 
     def hash(self, algorithm: Digest) -> Hash:
-        """Start an independent stream. Use a with block for cleanup on early exit."""
+        """Start a digest stream. A with block clears its workspace on exit.
+
+        Example:
+            With a binary input stream named source::
+
+                with crypto.hash(Digest.SHA256) as stream:
+                    for chunk in iter(lambda: source.read(65536), b""):
+                        stream.update(chunk)
+                    fingerprint = stream.digest()
+
+        Finalization consumes the stream. Start a new stream for the next message.
+        """
         return Hash(self, algorithm)
 
     def blake2_workspace_size(self, algorithm: Blake2Algorithm) -> int:
@@ -5892,7 +6322,16 @@ class Crypto:
 
     def pbkdf2_into(self, algorithm: Digest, password: bytes, salt: bytes, iterations: int,
                     max_hmac_calls: int, output: bytearray) -> None:
-        """Fill output or raise OverflowError before writing if the HMAC limit is exceeded."""
+        """Derive len(output) bytes using PBKDF2-HMAC.
+
+        The cost is iterations times the number of digest-sized output blocks,
+        rounded up to include a partial final block. For example, SHA-256 with
+        a 48-byte output consumes two HMAC calls per iteration.
+
+        Raises:
+            OverflowError: The required work exceeds max_hmac_calls. Output is unchanged.
+            ValueError: The iteration count or output length is invalid.
+        """
         buffer = _destination(output, allow_empty=True)
         status = self._ops["pbkdf2_derive_bounded"](
             _digest_id(algorithm), *_span(password), *_span(salt), _uint32(iterations),
@@ -6008,11 +6447,24 @@ class Crypto:
             return _output_bytes(output, written.value)
 
     def wrap_key(self, mode: KeyWrap, kek: bytes, data: bytes) -> bytes:
-        """Protect key material using AES-KW or padded AES-KWP."""
+        """Wrap key material with an AES key-encryption key.
+
+        KW takes at least 16 bytes in multiples of eight. KWP accepts a nonempty
+        input and includes padding. The receiving side must select the same mode.
+
+        Raises:
+            ValueError: The selected mode cannot wrap the input length.
+            NotImplementedError: This build lacks the mode or key width.
+        """
         return self._key_operation(mode, "wrap", kek, data)
 
     def unwrap_key(self, mode: KeyWrap, kek: bytes, wrapped: bytes) -> bytes:
-        """Return verified key bytes. Reject malformed or unauthenticated wrapped keys."""
+        """Return key bytes only after the wrapper's integrity checks pass.
+
+        Use the original wrapping mode and key-encryption key. Invalid lengths
+        and failed integrity checks raise ValueError. The returned bytes are
+        immutable and remain in Python-managed memory.
+        """
         return self._key_operation(mode, "unwrap", kek, wrapped)
 
     def gcm_workspace_size(self, key_length: int) -> int:
@@ -6021,8 +6473,12 @@ class Crypto:
 
     def gcm_sealer(self, key: bytes, nonce: bytes, *, tag_length: int = 16,
                    short_tag: bool = False) -> GcmSealer:
-        """Use a fresh nonce. Choose 12–16 tag bytes or explicitly request 4 or 8
-        under the packet and key-use limits of SP 800-38D Appendix C."""
+        """Begin incremental GCM encryption with a fresh nonce.
+
+        Choose a 12–16 byte tag. The shorter 4- and 8-byte tags require explicit
+        short_tag selection and the packet and key-use limits of SP 800-38D
+        Appendix C. Call finish() once after the final plaintext chunk.
+        """
         return GcmSealer(self, key, nonce, tag_length=tag_length, short_tag=short_tag)
 
     def stream_cipher_workspace_size(self, algorithm: StreamCipherAlgorithm) -> int:
@@ -6053,7 +6509,12 @@ class Crypto:
 
     def cipher(self, mode: CipherMode, direction: CipherDirection, key: bytes, *,
                iv: Optional[bytes] = None) -> Cipher:
-        """Create a cipher. Supply an IV here or call set_iv before using an IV mode."""
+        """Create a stateful cipher for one direction and key.
+
+        For IV modes, supply iv here or call set_iv() before processing data.
+        Each update continues the current message. ECB and CBC require whole
+        blocks. For authenticated messages use seal() and open() with an AEAD mode.
+        """
         return Cipher(self, mode, direction, key, iv=iv)
 
     def _can(self, direction, mode, key_length):
@@ -6083,7 +6544,18 @@ class Crypto:
 
     def seal(self, mode: Aead, key: bytes, nonce: bytes, aad: bytes, plaintext: bytes,
              *, tag_length: int = 16, short_tag: bool = False) -> tuple[bytes, bytes]:
-        """Return ciphertext and tag. Use a unique nonce for every message under this key."""
+        """Return a pair of bytes objects containing the ciphertext and detached tag.
+
+        Use a unique nonce per message under the key. Additional authenticated
+        data (aad) is authenticated but stays outside the ciphertext. Supply
+        identical aad to open(). Tag length is in bytes and depends on the mode.
+
+        Example:
+            For a fresh AES-GCM key and an unused nonce::
+
+                ciphertext, tag = crypto.seal(Aead.GCM, key, nonce, header, message)
+                assert crypto.open(Aead.GCM, key, nonce, header, ciphertext, tag) == message
+        """
         args = self._packet("seal", mode, key, nonce, aad, plaintext, short_tag)
         if type(tag_length) is not int:
             raise TypeError("expected an integer tag length")
@@ -6093,7 +6565,12 @@ class Crypto:
 
     def open(self, mode: Aead, key: bytes, nonce: bytes, aad: bytes, ciphertext: bytes,
              tag: bytes, *, short_tag: bool = False) -> bytes:
-        """Check the protocol tag length first. Authentication failure raises ValueError."""
+        """Authenticate the ciphertext and associated data, then return the plaintext.
+
+        Enforce the protocol's expected tag length before this call. Pass the
+        detached tag separately from ciphertext. A failed check raises ValueError.
+        An unsupported mode or key width raises NotImplementedError.
+        """
         args = self._packet("open", mode, key, nonce, aad, ciphertext, short_tag)
         return self._open_packet("aead_open", args, tag)
 
@@ -6347,7 +6824,13 @@ class Crypto:
 
     def ec_generate_key_pair_into(self, curve: Curve, private: bytearray, public: bytearray, *,
                                   work: WorkBudget, attempts: int = 64, entropy=os.urandom):
-        """Write a scalar and uncompressed SEC 1 point. Wipe the scalar after use."""
+        """Write a big-endian private scalar and an uncompressed SEC 1 point.
+
+        Use separate bytearrays for private and public. For an enabled curve,
+        the point occupies ec_point_size(curve) bytes and the scalar occupies
+        half that length rounded down. Keep both buffers exclusively owned
+        during the call and clear the scalar after use.
+        """
         if not callable(entropy):
             raise TypeError("expected a callable entropy source")
         scalar, point = _destination(private), _destination(public)
@@ -6484,7 +6967,13 @@ class Crypto:
 
     def verify_ecdsa(self, curve: Curve, public_key: bytes, digest: bytes,
                      signature: bytes) -> bool:
-        """Verify a digest using an uncompressed SEC 1 key and fixed-width r || s."""
+        """Verify a precomputed digest against an uncompressed SEC 1 public key.
+
+        Supply fixed-width big-endian r followed by s. For a DER signature,
+        decode it with der_ecdsa_signature() and left-pad each magnitude to the
+        curve width. An invalid key or signature returns False. Establish trust
+        in the supplied public key separately.
+        """
         if not isinstance(curve, Curve):
             raise TypeError("expected a Curve")
         return self._verify_digest("ecdsa_verify", self._ops["ecdsa_workspace_size"](curve),
@@ -6492,7 +6981,12 @@ class Crypto:
                                    public_key, digest, signature)
 
     def begin_rsa_keygen(self, bits: int, *, candidates: int, requests: int) -> RsaKeyGeneration:
-        """Bound total prime candidates and entropy requests across every step."""
+        """Start a resumable RSA generator for a modulus width in bits.
+
+        The candidate and entropy request limits span the entire operation.
+        Call step() with a work allowance and check for None before consuming the
+        key components. Use a with block to clear unfinished state.
+        """
         return RsaKeyGeneration(self, bits, candidates, requests)
 
     def rsa_cost(self, options: RsaOptions, key: Sequence[bytes]) -> int:
@@ -6503,7 +6997,16 @@ class Crypto:
 
     def rsa_execute(self, options: RsaOptions, key: Sequence[bytes], data: bytes,
                     work: WorkBudget, *, entropy=os.urandom) -> bytes:
-        """Pass n,e then d,p,q for private operations and optional validated dP,dQ,qInv."""
+        """Run the selected RSA operation against a shared work allowance.
+
+        Pass unsigned big-endian components in n, e order for public operations.
+        For private keys append d, p, q and, when required, dP, dQ, qInv. Size
+        the work allowance with rsa_cost() using the same options and components.
+
+        Validation returns empty bytes on success. DERIVE_CRT returns the three
+        fixed-width CRT components concatenated in order. Invalid encodings raise
+        ValueError and a work limit raises OverflowError.
+        """
         args = options._arguments(key)
         width = args[1][0].length if args[2] else 0
         if width > 512:

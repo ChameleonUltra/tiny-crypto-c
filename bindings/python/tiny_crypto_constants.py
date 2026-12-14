@@ -8,952 +8,1897 @@ class Native:
     """Native constants from the installed interface."""
 
     AES_BLOCKLEN = 16
+    """Block size in bytes for AES."""
     AES_CMAC_TAG_MAX = 16
+    """Maximum AES-CMAC tag length in bytes."""
     AES_EAX_PRIME_TAG_LEN = 4
+    """Length in bytes of the EAX prime authentication tag."""
     AES_GCM_MAX_AAD_BYTES = 2305843009213693951
+    """Maximum size in bytes for AES GCM AAD."""
     AES_GCM_MAX_IV_BYTES = 2305843009213693951
+    """Maximum size in bytes for AES GCM IV."""
     AES_GCM_MAX_PLAINTEXT_BYTES = 68719476704
+    """Maximum size in bytes for AES GCM plaintext."""
     AES_GCM_SHORT_TAG4_MAX_PACKET = 1024
+    """Maximum combined ciphertext and associated data bytes for a four-byte GCM tag."""
     AES_GCM_SHORT_TAG8_MAX_PACKET = 33554432
+    """Maximum combined ciphertext and associated data bytes for an eight-byte GCM tag."""
     AES_KWP_MAX_KEY_DATA_BYTES = 4294967288
+    """Maximum size in bytes for AES KWP key data."""
     AES_KWP_MAX_WRAPPED_BYTES = 4294967296
+    """Maximum wrapped output length in bytes for AES-KWP, including padding and overhead."""
     AES_KW_MAX_KEY_DATA_BYTES = 144115188075855864
+    """Maximum size in bytes for AES KW key data."""
     AES_KW_MAX_WRAPPED_BYTES = 144115188075855872
+    """Maximum wrapped output length in bytes for AES-KW, including the integrity check."""
     AES_SIV_MAX_AD = 126
+    """Maximum number of separate associated data strings for one SIV operation."""
     AES_SIV_V_LEN = 16
+    """Size in bytes of the synthetic initialization vector."""
     AN10922_AES128 = 1
+    """Diversify the master key using AN10922 with AES-128."""
     AN10922_AES128_INPUT_MAX = 31
+    """Maximum diversification input length in bytes for AN10922 AES-128."""
     AN10922_AES128_KEYLEN = 16
+    """Key length in bytes for AN10922 AES-128."""
     AN10922_TDEA_2KEY = 2
+    """Diversify the master key using AN10922 with two-key TDEA."""
     AN10922_TDEA_2KEY_KEYLEN = 16
+    """Key length in bytes for AN10922 two-key TDEA."""
     AN10922_TDEA_3KEY = 3
+    """Diversify the master key using AN10922 with three-key TDEA."""
     AN10922_TDEA_3KEY_KEYLEN = 24
+    """Key length in bytes for AN10922 three-key TDEA."""
     AN10922_TDEA_INPUT_MAX = 15
+    """Maximum diversification input length in bytes for either AN10922 TDEA variant."""
     APDU_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     APDU_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     APDU_EXTENDED = 1
+    """Encode APDU length fields in extended form."""
     APDU_GET_RESPONSE_PLAIN_CLA = 1
+    """Keep only the logical channel bits in the GET RESPONSE class byte."""
     APDU_HEADER_BYTES = 4
+    """Byte count for APDU header."""
     APDU_INVALID = -1
+    """The input failed validation under the selected rules."""
     APDU_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     APDU_MAX_NC = 65535
+    """Maximum number of command data bytes."""
     APDU_MAX_NE = 65536
+    """Maximum expected response data length in bytes."""
     APDU_OK = 0
+    """The operation completed successfully."""
     APDU_SHORT = 0
+    """Encode APDU length fields in short form."""
     APDU_SHORT_COMMAND_MAX_BYTES = 261
+    """Maximum encoded short command length in bytes including the header and Le."""
     APDU_SHORT_MAX_NC = 255
+    """Maximum data bytes in a short command."""
     APDU_SHORT_MAX_NE = 256
+    """Maximum response bytes requested with a short Le field."""
     APDU_STATUS_BYTES = 2
+    """Byte count for APDU status."""
     APDU_SW_CHECKING = 5
+    """The card rejected a command check (67xx through 6Fxx except 6Cxx)."""
     APDU_SW_EXECUTION = 3
+    """Command execution failed (64xx through 66xx)."""
     APDU_SW_INVALID = 7
+    """Status is 60xx or outside the 6xxx and 9xxx ranges."""
     APDU_SW_MORE_DATA = 1
+    """The card has more response bytes available (61xx)."""
     APDU_SW_PROPRIETARY = 6
+    """The card reported a proprietary status (9xxx except 9000)."""
     APDU_SW_SUCCESS = 0
+    """The card reported success (9000)."""
     APDU_SW_WARNING = 2
+    """The card reported a warning (62xx or 63xx)."""
     APDU_SW_WRONG_LE = 4
+    """The low status byte gives the corrected response length (6Cxx)."""
     APDU_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     BLAKE2B_BLOCKLEN = 128
+    """Block size in bytes for BLAKE2b."""
     BLAKE2B_MAX_DIGESTLEN = 64
+    """Maximum digest length in bytes for BLAKE2b."""
     BLAKE2B_MAX_KEYLEN = 64
+    """Maximum key length in bytes for BLAKE2b."""
     BLAKE2S_BLOCKLEN = 64
+    """Block size in bytes for BLAKE2s."""
     BLAKE2S_MAX_DIGESTLEN = 32
+    """Maximum digest length in bytes for BLAKE2s."""
     BLAKE2S_MAX_KEYLEN = 32
+    """Maximum key length in bytes for BLAKE2s."""
     CHUID_PROFILE_PIV = 0
+    """Read the PIV cardholder unique identifier under SP 800-73-5 Part 1 Table 10."""
     CHUID_PROFILE_PIV_SP800_73_4 = 3
+    """Read the legacy PIV CHUID allowing Buffer Length, Organizational Identifier and DUNS."""
     CHUID_PROFILE_TWIC_SIGNED = 1
+    """Read a TWIC CHUID with a signature for subsequent verification."""
     CHUID_PROFILE_TWIC_UNSIGNED = 2
+    """Read an unsigned TWIC CHUID with no signed content spans."""
     CIV_CARD = 4
+    """Apply the CIV card validation profile."""
     CMS_ATTRIBUTES_BER_DEFINITE_ORDER = 1
+    """Preserve received length octets and member order for definite-length signed attributes."""
     CMS_ATTRIBUTES_DER = 0
+    """Require DER signed attributes including canonical SET OF order."""
     CMS_ATTRIBUTE_OIDS_CMS = 0
+    """Interpret standard CMS attributes including contentType, messageDigest and signingTime."""
     CMS_ATTRIBUTE_OIDS_PIV = 1
+    """Also interpret pivSigner-DN and pivFASC-N as signed attributes."""
     CMS_ATTRIBUTE_OIDS_PIV_TWIC = 2
+    """Interpret CMS and PIV signed attributes plus twicFASC-N."""
     CMS_CONTENT_BER_OCTETS = 1
+    """Hash the value bytes of a BER OCTET STRING, joining fragments in order."""
     CMS_CONTENT_RAW = 0
+    """Hash the supplied content bytes directly."""
     CMS_ENVELOPE_BER = 1
+    """Accept BER framing for the CMS envelope."""
     CMS_ENVELOPE_DER = 0
+    """Require DER framing for the CMS envelope. This is the default."""
     CMS_OTHER_ATTRIBUTES_REJECT = 1
+    """Report any attribute outside the selected identifier set as unsupported."""
     CMS_OTHER_ATTRIBUTES_SKIP_ALL = 2
+    """Skip other structurally valid attributes while retaining them in the signed bytes."""
     CMS_OTHER_ATTRIBUTES_SKIP_LISTED = 0
+    """Skip only cmsAlgorithmProtection, signingCertificate and signingCertificateV2 beyond the selected identifiers."""
     CMS_RSA_PARAMETERS_ALLOW_ABSENT = 1
+    """Accept rsaEncryption signatures with omitted parameters as well as explicit NULL."""
     CMS_RSA_PARAMETERS_NULL = 0
+    """Require explicit NULL parameters for rsaEncryption signatures."""
     CMS_SIGNED_DIGEST_BYTES = 64
+    """Minimum scratch buffer size in bytes for the CMS signed digest."""
     COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
+    """Accept an omitted rsaEncryption signature parameter in CMS."""
     COMPAT_CMS_BER_ATTRIBUTES = 4
+    """Verify definite-length CMS signed attributes in their received order."""
     COMPAT_CMS_BER_ENVELOPE = 2
+    """Allow a BER CMS envelope independently of the signed attribute policy."""
     COMPAT_CRL_THIS_UPDATE = 1
+    """Order CRLs by thisUpdate, including CRLs without numbers."""
     COMPAT_STRICT = 0
+    """Use strict validation defaults for all compatibility options."""
     CRC16_ISO14443A_INIT = 25443
+    """Initial register for ISO 14443 Type A frames."""
     CRC16_ISO14443B_INIT = 65535
+    """Initial register for ISO 14443 Type B frames."""
     CRC32_INIT = 4294967295
+    """Initial CRC-32 register before the first update."""
     CREDENTIAL_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     CREDENTIAL_INVALID = -1
+    """The input failed validation under the selected rules."""
     CREDENTIAL_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     CREDENTIAL_REVOKED = 8
+    """Revocation evidence identifies the certificate as revoked."""
     CREDENTIAL_UNAVAILABLE = 9
+    """A required source of data, trust or evidence is unavailable."""
     CREDENTIAL_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     CREDENTIAL_VALID = 0
+    """The credential passed validation under the supplied policy."""
     DES_BLOCKLEN = 8
+    """Block size in bytes for DES."""
     DES_CMAC_TAG_MAX = 8
+    """Maximum DES or TDEA CMAC tag length in bytes."""
     DES_ISO9797_ALG1 = 1
+    """Compute ISO 9797-1 CBC-MAC with a 16-byte or 24-byte TDEA key."""
     DES_ISO9797_ALG3 = 3
+    """Compute the two-key retail MAC with ISO 9797-1 algorithm 3."""
     DES_ISO9797_ALG3_3KEY_EXTENSION = 259
+    """Use the three-key extension of ISO 9797-1 MAC algorithm 3."""
     DES_ISO9797_PAD1 = 1
+    """Zero-pad partial blocks. Empty input uses one zero block. Authenticate the length separately."""
     DES_ISO9797_PAD2 = 2
+    """Append a one bit and enough zero bits to complete a block, even for aligned input."""
     DES_ISO9797_PAD_NONE = 0
+    """Supply a nonempty, block-aligned message with a separately authenticated or fixed length."""
     DES_KEYLEN = 8
+    """Key length in bytes for DES."""
     DES_KEYLEN_2KEY = 16
+    """Two-key TDEA key length in bytes."""
     DES_KEYLEN_3KEY = 24
+    """Three-key TDEA key length in bytes."""
     DRBG_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     DRBG_CTR = 3
+    """Select AES counter mode for deterministic random byte generation."""
     DRBG_ENTROPY = 7
+    """The randomness source could not supply the requested bytes."""
     DRBG_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     DRBG_HASH = 1
+    """Select Hash_DRBG for deterministic random byte generation."""
     DRBG_HMAC = 2
+    """Select HMAC_DRBG for deterministic random byte generation."""
     DRBG_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     DRBG_MAX_REQUEST_BYTES = 65536
+    """Maximum size in bytes for DRBG request."""
     DRBG_MAX_RESEED_INTERVAL = 281474976710656
+    """Maximum requests allowed between generator reseeds."""
     DRBG_OK = 0
+    """The operation completed successfully."""
     DRBG_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     EAC_AT = 2
+    """Authentication terminal type in a card-verifiable certificate."""
     EAC_CVCA = 3
+    """Country verifying certification authority at the root of a card-verifiable chain."""
     EAC_DV_DOMESTIC = 2
+    """Domestic document verifier role in a card-verifiable certificate."""
     EAC_DV_FOREIGN = 1
+    """Foreign document verifier role in a card-verifiable certificate."""
     EAC_ECDH = 3
+    """Select ECDH key agreement for a card-verifiable certificate."""
     EAC_ECDSA = 2
+    """Select ECDSA as the signature scheme."""
     EAC_IS = 1
+    """Inspection system terminal type in a card-verifiable certificate."""
     EAC_RSA_PSS = 1
+    """Select RSA PSS as the signature scheme."""
     EAC_RSA_V15 = 0
+    """Select RSA PKCS #1 v1.5 as the signature scheme."""
     EAC_ST = 3
+    """Signature terminal type in a card-verifiable certificate."""
     EAC_TERMINAL = 0
+    """Terminal role at the end of a card-verifiable certificate chain."""
     EC_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     EC_BRAINPOOL_P256 = 6
+    """Select the brainpoolP256r1 elliptic curve."""
     EC_BRAINPOOL_P384 = 7
+    """Select the brainpoolP384r1 elliptic curve."""
     EC_BRAINPOOL_P512 = 8
+    """Select the brainpoolP512r1 elliptic curve."""
     EC_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     EC_INVALID = -1
+    """The input failed validation under the selected rules."""
     EC_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     EC_OK = 0
+    """The operation completed successfully."""
     EC_OPERATION_ECDH = 2
+    """Estimate work units for ECDH shared secret computation."""
     EC_OPERATION_GENERATE = 5
+    """Estimate the work for one scalar generation attempt."""
     EC_OPERATION_POINT_ADD = 8
+    """Estimate work units for adding two elliptic curve points."""
     EC_OPERATION_POINT_MULTIPLY = 9
+    """Estimate work units for scalar multiplication of a point."""
     EC_OPERATION_PUBLIC_KEY = 0
+    """Estimate work units for public key derivation."""
     EC_OPERATION_SIGN = 4
+    """Estimate one ECDSA nonce attempt including self-verification."""
     EC_OPERATION_SIGN_RANDOM = 6
+    """Estimate work for randomized ECDSA signing."""
     EC_OPERATION_SIGN_RFC6979 = 7
+    """Estimate work for deterministic ECDSA signing under RFC 6979."""
     EC_OPERATION_VALIDATE = 1
+    """Estimate work units for public point validation."""
     EC_OPERATION_VERIFY = 3
+    """Estimate work units for ECDSA verification."""
     EC_P192 = 9
+    """Select the P-192 elliptic curve."""
     EC_P224 = 4
+    """Select the P-224 elliptic curve."""
     EC_P256 = 1
+    """Select the P-256 elliptic curve."""
     EC_P384 = 2
+    """Select the P-384 elliptic curve."""
     EC_P521 = 3
+    """Select the P-521 elliptic curve."""
     EC_SECP256K1 = 5
+    """Select the secp256k1 elliptic curve."""
     EC_UNKNOWN = 0
+    """No recognized elliptic curve identifier was found."""
     EC_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     FASCN_BYTES = 25
+    """Byte count for FASC-N."""
     GZIP_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     GZIP_CODE_BITS = 15
+    """Maximum DEFLATE Huffman code length in bits."""
     GZIP_DISTANCE_CODES = 32
+    """Number of distance symbols in the DEFLATE workspace."""
     GZIP_INVALID = -1
+    """The input failed validation under the selected rules."""
     GZIP_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     GZIP_LITERAL_CODES = 288
+    """Number of literal and length symbols in the DEFLATE workspace."""
     GZIP_OK = 0
+    """The operation completed successfully."""
     GZIP_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     HASH_MAC_MIN_TAG_LEN = 4
+    """Minimum tag length in bytes for short hash-based MACs."""
     HASH_SHA1 = 1
+    """Identify SHA-1 independently of build support."""
     HASH_SHA224 = 2
+    """Identify SHA-224 independently of build support."""
     HASH_SHA256 = 3
+    """Identify SHA-256 independently of build support."""
     HASH_SHA384 = 4
+    """Identify SHA-384 independently of build support."""
     HASH_SHA512 = 5
+    """Identify SHA-512 independently of build support."""
     HASH_UNKNOWN = 0
+    """No recognized hash identifier was found."""
     KBKDF_COUNTER_16 = 16
+    """Encode the KBKDF iteration counter in 16 bits."""
     KBKDF_COUNTER_24 = 24
+    """Encode the KBKDF iteration counter in 24 bits."""
     KBKDF_COUNTER_32 = 32
+    """Encode the KBKDF iteration counter in 32 bits."""
     KBKDF_COUNTER_8 = 8
+    """Encode the KBKDF iteration counter in 8 bits."""
     KBKDF_CTR_AFTER_FIXED = 3
+    """Place the counter after the iteration value and fixed input."""
     KBKDF_CTR_AFTER_ITER = 2
+    """Place the counter between the iteration value and fixed input."""
     KBKDF_CTR_BEFORE_ITER = 1
+    """Place the counter before the iteration value and fixed input."""
     KEY_CHALLENGE_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     KEY_CHALLENGE_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     KEY_CHALLENGE_INVALID = -1
+    """The input failed validation under the selected rules."""
     KEY_CHALLENGE_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     KEY_CHALLENGE_MAX_DIGEST_BYTES = 64
+    """Maximum size in bytes for key challenge digest."""
     KEY_CHALLENGE_MAX_SALT_BYTES = 64
+    """Maximum size in bytes for key challenge salt."""
     KEY_CHALLENGE_OK = 0
+    """The operation completed successfully."""
     KEY_CHALLENGE_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     KEY_DSA = 4
+    """Identify a public key of type DSA."""
     KEY_EC = 3
+    """Identify a public key of type EC."""
     KEY_ED25519 = 5
+    """Identify a public key of type Ed25519."""
     KEY_ED448 = 6
+    """Identify a public key of type Ed448."""
     KEY_RSA = 1
+    """Identify a public key of type RSA."""
     KEY_RSA_PSS = 2
+    """Identify a public key of type RSA PSS."""
     KEY_UNKNOWN = 0
+    """No recognized public key algorithm was found."""
     KEY_USAGE_ALL = 511
+    """Mask containing every X.509 key usage bit."""
     KEY_USAGE_CERT_SIGN = 32
+    """Permit verification of certificate signatures."""
     KEY_USAGE_CONTENT_COMMITMENT = 2
+    """X.509 key usage bit for content commitment."""
     KEY_USAGE_CRL_SIGN = 64
+    """Permit verification of CRL signatures."""
     KEY_USAGE_DATA_ENCIPHERMENT = 8
+    """X.509 key usage bit for data encipherment."""
     KEY_USAGE_DECIPHER_ONLY = 256
+    """Restrict key agreement to deciphering data."""
     KEY_USAGE_DIGITAL_SIGNATURE = 1
+    """X.509 key usage bit for digital signature."""
     KEY_USAGE_ENCIPHER_ONLY = 128
+    """Restrict key agreement to enciphering data."""
     KEY_USAGE_KEY_AGREEMENT = 16
+    """X.509 key usage bit for key agreement."""
     KEY_USAGE_KEY_ENCIPHERMENT = 4
+    """X.509 key usage bit for key encipherment."""
     KEY_X25519 = 7
+    """Identify a public key of type X25519."""
     KEY_X448 = 8
+    """Identify a public key of type X448."""
     LDS_MAX_GROUPS = 16
+    """Maximum number of data groups in the LDS Security Object."""
     MD5_BLOCKLEN = 64
+    """Block size in bytes for MD5."""
     MD5_DIGESTLEN = 16
+    """Digest length in bytes for MD5."""
     MISMATCH = -1
+    """The computed value differs from the expected value."""
     OK = 0
+    """The operation completed successfully."""
     OSDP_SC_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     OSDP_SC_AUTH = -8
+    """Peer authentication failed. Discard the session."""
     OSDP_SC_INSTALLATION = 2
+    """Use the default installation key SCBK-D with an empty key span."""
     OSDP_SC_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     OSDP_SC_OK = 0
+    """The operation completed successfully."""
     OSDP_SC_PROVISIONED = 1
+    """Use a distinct provisioned 16-byte secure channel base key."""
     OSDP_SC_STATE = -7
+    """The operation cannot run in the current state."""
     PIVI_CARD = 3
+    """Apply the PIV-I card validation profile."""
     PIV_ACCESS_ALWAYS = 0
+    """The object is readable without prior authentication on this interface."""
     PIV_ACCESS_NEVER = 6
+    """The object cannot be read on this interface."""
     PIV_ACCESS_PIN = 1
+    """Verify the PIN before reading this object."""
     PIV_ACCESS_PIN_OR_OCC = 2
+    """Require PIN verification or an on-card biometric comparison."""
     PIV_ACCESS_VCI = 3
+    """Require a virtual contact interface before reading this object."""
     PIV_ACCESS_VCI_PIN = 4
+    """Require a virtual contact interface and PIN verification."""
     PIV_ACCESS_VCI_PIN_OR_OCC = 5
+    """Require a virtual contact interface plus PIN verification or on-card comparison."""
     PIV_ALGORITHM_ECC_P256 = 17
+    """Algorithm identifier for ECC P-256 in a PIV command."""
     PIV_ALGORITHM_ECC_P384 = 20
+    """Algorithm identifier for ECC P-384 in a PIV command."""
     PIV_ALGORITHM_RSA_1024 = 6
+    """Algorithm identifier for 1024-bit RSA in a PIV command."""
     PIV_ALGORITHM_RSA_2048 = 7
+    """Algorithm identifier for 2048-bit RSA in a PIV command."""
     PIV_ALGORITHM_RSA_3072 = 5
+    """Algorithm identifier for 3072-bit RSA in a PIV command."""
     PIV_APPLICATION_NONE = 0
+    """The link has no selected card application."""
     PIV_APPLICATION_PIV = 1
+    """Select the PIV application on the card."""
     PIV_APPLICATION_TWIC = 2
+    """Select the TWIC application on the card."""
     PIV_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     PIV_BIT_MAX_BYTES = 28
+    """Maximum size in bytes of the biometric information template for one finger."""
     PIV_CARD = 0
+    """Apply the PIV card validation profile."""
     PIV_CARD_CERTIFICATES = 4
+    """Number of certificate slots tracked in each PIV card report."""
     PIV_CARD_PROVE_CARD_AUTHENTICATION = 4
+    """Request proof of possession of the card authentication key."""
     PIV_CARD_PROVE_DIGITAL_SIGNATURE = 1
+    """Request proof of possession of the digital signature key."""
     PIV_CARD_PROVE_PIV_AUTHENTICATION = 2
+    """Request proof of possession of the PIV authentication key."""
     PIV_CARD_SLOT_CARD_AUTHENTICATION = 3
+    """Card authentication certificate for key 9E in container 0500."""
     PIV_CARD_SLOT_DIGITAL_SIGNATURE = 1
+    """Digital signature certificate for key 9C in container 0100."""
     PIV_CARD_SLOT_KEY_MANAGEMENT = 2
+    """Key management certificate for key 9D in container 0102."""
     PIV_CARD_SLOT_PIV_AUTHENTICATION = 0
+    """PIV authentication certificate for key 9A in container 0101."""
     PIV_CARD_STATUS = 5
+    """The card returned a status word that requires handling by the caller."""
     PIV_CATALOG_PIV_OBJECTS = 36
+    """Number of entries in the PIV application catalog."""
     PIV_CBEFF_FACE_IMAGE = 4
+    """CBEFF record containing a face image."""
     PIV_CBEFF_FINGERPRINT_IMAGE = 1
+    """CBEFF record containing a fingerprint image."""
     PIV_CBEFF_FINGERPRINT_TEMPLATE = 2
+    """CBEFF record containing a fingerprint template."""
     PIV_CBEFF_FORMAT_UNKNOWN = 0
+    """The biometric format has no recognized CBEFF mapping."""
     PIV_CBEFF_IRIS_IMAGE = 3
+    """CBEFF record containing an iris image."""
     PIV_CERTIFICATE_GZIP = 1
+    """Decompress the gzip certificate value before parsing the certificate."""
     PIV_CERTIFICATE_PLAIN = 0
+    """The certificate value contains uncompressed certificate bytes."""
     PIV_CERTIFICATE_RECOMMENDED_BYTES = 1856
+    """Recommended certificate value size in bytes. Larger certificates are permitted."""
     PIV_CERTIFICATE_SLOT = 0
+    """Read a certificate from a PIV key slot."""
     PIV_CERTIFICATE_SM_SIGNER = 2
+    """Read the secure messaging signer certificate and optional intermediate CVC."""
     PIV_CERTIFICATE_TWIC = 1
+    """Read a certificate under the TWIC application profile."""
     PIV_CHECK_BIOMETRIC = 7
+    """Check a signed biometric object."""
     PIV_CHECK_CERTIFICATE_IDENTIFIERS = 3
+    """Check the FASC-N and UUIDs carried in a card certificate."""
     PIV_CHECK_CERTIFICATE_PATH = 1
+    """Check the certificate path for the intended card key."""
     PIV_CHECK_CHUID = 4
+    """Verify the signed CHUID, its signer and expiration."""
     PIV_CHECK_COPY_MATCH = 13
+    """Compare a plain read with its inventory copy byte for byte."""
     PIV_CHECK_DISCOVERY_CONSISTENCY = 9
+    """Check that a nonempty biometric information template group has on-card comparison enabled."""
     PIV_CHECK_FAILED = 1
+    """The individual card check failed. Inspect its reason before proceeding."""
     PIV_CHECK_KEY_PROOF = 12
+    """Verify the card key signature on a fresh challenge."""
     PIV_CHECK_MANDATORY_OBJECT = 0
+    """Check that a required catalog object is present."""
     PIV_CHECK_NOT_CHECKABLE = 2
+    """The check could not establish a result. Inspect the reason and dependencies."""
     PIV_CHECK_PASSED = 0
+    """The individual card check succeeded. Inspect the other required checks separately."""
     PIV_CHECK_PRINTED_EXPIRATION = 8
+    """Check that the printed expiration matches the CHUID and is current."""
     PIV_CHECK_REVOCATION = 2
+    """Check revocation evidence for a certificate or signer path."""
     PIV_CHECK_SECURITY_DIGEST = 6
+    """Compare one container with its signed digest."""
     PIV_CHECK_SECURITY_SIGNATURE = 5
+    """Verify the Security Object signature and data group map."""
     PIV_CHECK_SM_CVC = 11
+    """Check the session card certificate against its secure messaging signer."""
     PIV_CHECK_SM_SIGNER = 10
+    """Validate the secure messaging certificate signer as a content signer."""
     PIV_CHUID_CONTAINER = 1
+    """Supply the complete tag 53 container including its tag and length."""
     PIV_CHUID_CONTENTS = 0
+    """Supply the object contents starting at the first field inside tag 53."""
     PIV_CMS_BIOMETRIC = 1
+    """Select the CMS verification profile for biometric objects."""
     PIV_CMS_BIOMETRIC_FIPS201_1 = 2
+    """Use the FIPS 201-1 biometric profile requiring FASC-N and allowing entryUUID."""
     PIV_CMS_CHUID = 0
+    """Select the CMS verification profile for CHUID objects."""
     PIV_CMS_SECURITY = 3
+    """Select the CMS verification profile for security objects."""
     PIV_COMMAND_GENERAL_AUTHENTICATE = 3
+    """Identify the GENERAL AUTHENTICATE command when interpreting card status."""
     PIV_COMMAND_GET_DATA = 1
+    """Identify the GET DATA command when interpreting card status."""
     PIV_COMMAND_SELECT = 0
+    """Identify the SELECT command when interpreting card status."""
     PIV_COMMAND_VERIFY = 2
+    """Identify the VERIFY command when interpreting card status."""
     PIV_CONDITIONAL = 1
+    """Presence depends on the digital signature or key management service."""
     PIV_CONTACT = 0
+    """Apply the contact interface access rules."""
     PIV_CONTACTLESS = 1
+    """Apply the contactless interface access rules."""
     PIV_CONTAINER = 1
+    """Supply the complete tag 53 container including its tag and length."""
     PIV_CONTENTS = 0
+    """Supply the object contents starting at the first field inside tag 53."""
     PIV_CVC_CARD_APPLICATION = 0
+    """Read the card application certificate used in secure messaging."""
     PIV_CVC_INTERMEDIATE = 18
+    """Read the intermediate card-verifiable certificate."""
     PIV_DISCOVERY_PIV = 0
+    """Read discovery data under the PIV profile."""
     PIV_DISCOVERY_RESPONSE_BYTES = 53
+    """Byte count for PIV discovery response."""
     PIV_DISCOVERY_TWIC = 1
+    """Read discovery data under the TWIC profile."""
     PIV_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     PIV_FACE_PROFILE_PIV = 0
+    """Read face data under the PIV profile."""
     PIV_FACE_PROFILE_TWIC = 1
+    """Read face data under the TWIC profile."""
     PIV_FORM_CONTAINER = 0
+    """GET DATA returned a tag 53 container."""
     PIV_FORM_NONE = 2
+    """TWIC GET DATA returned 9000 without any response data."""
     PIV_FORM_TEMPLATE = 1
+    """GET DATA returned an object bearing the requested tag."""
     PIV_INVALID = -1
+    """The input failed validation under the selected rules."""
     PIV_INVENTORY_PAIRING_CODE = 1
+    """Include the pairing code container in the inventory plan."""
     PIV_INVENTORY_POOL_BYTES = 77620
+    """Pool bytes for all PIV objects at their specified minimum capacities. Larger objects may need more."""
     PIV_KEY_CARD_AUTHENTICATION = 158
+    """Key reference for card authentication."""
     PIV_KEY_DIGITAL_SIGNATURE = 156
+    """Key reference for digital signature."""
     PIV_KEY_HISTORY_MAX_KEYS = 20
+    """Maximum retired key count represented by the history object."""
     PIV_KEY_HISTORY_URL_MAX_BYTES = 118
+    """Maximum length of the offCardCertURL value in bytes."""
     PIV_KEY_PIV_AUTHENTICATION = 154
+    """Key reference for PIV authentication."""
     PIV_KIND_BIT_GROUP = 11
+    """Catalog entry for a group of biometric information templates."""
     PIV_KIND_CCC = 0
+    """Catalog entry for the Card Capability Container."""
     PIV_KIND_CERTIFICATE = 3
+    """PIV catalog entry for certificate."""
     PIV_KIND_CHUID = 1
+    """PIV catalog entry for CHUID."""
     PIV_KIND_DISCOVERY = 9
+    """PIV catalog entry for discovery."""
     PIV_KIND_FACE = 5
+    """PIV catalog entry for face."""
     PIV_KIND_FINGERPRINTS = 4
+    """PIV catalog entry for fingerprints."""
     PIV_KIND_IRIS = 6
+    """PIV catalog entry for iris."""
     PIV_KIND_KEY_HISTORY = 10
+    """PIV catalog entry for key history."""
     PIV_KIND_PAIRING_CODE = 13
+    """PIV catalog entry for pairing code."""
     PIV_KIND_PRINTED = 8
+    """Catalog entry for printed information including the expiration date."""
     PIV_KIND_SECURITY = 7
+    """Catalog entry for the signed Security Object."""
     PIV_KIND_SM_SIGNER = 12
+    """Catalog entry for the secure messaging signer certificate."""
     PIV_KIND_TWIC_PERSONAL = 15
+    """Catalog entry for encrypted TWIC personal information."""
     PIV_KIND_TWIC_PRIVACY_KEY = 14
+    """PIV catalog entry for TWIC privacy key."""
     PIV_KIND_TWIC_SIGNATURE_IMAGE = 16
+    """PIV catalog entry for TWIC signature image."""
     PIV_KIND_UNSIGNED_CHUID = 2
+    """PIV catalog entry for unsigned CHUID."""
     PIV_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     PIV_MANDATORY = 0
+    """The card profile requires this catalog object."""
     PIV_OBJECT_ABSENT = 2
+    """The card reported the object missing."""
     PIV_OBJECT_DENIED = 4
+    """The card refused the read despite the link satisfying the access rule."""
     PIV_OBJECT_EMPTY = 1
+    """The card returned an empty object in a form allowed by its profile."""
     PIV_OBJECT_OVERSIZED = 5
+    """The object exceeded the per-object limit or available inventory storage."""
     PIV_OBJECT_PRESENT = 0
+    """The inventory contains a nonempty response for this object."""
     PIV_OBJECT_RESTRICTED = 3
+    """The link did not satisfy the access rule, so the reader sent no request."""
     PIV_OBJECT_SECRET = 1
+    """Catalog flag marking an object whose contents require confidential handling."""
     PIV_OBJECT_SKIPPED = 6
+    """The inventory plan omitted this object."""
     PIV_OIDS_CIV = 3
+    """Match shared PIV identifiers with CertiPath CIV certificate policies."""
     PIV_OIDS_ONLY = 0
+    """Match Federal PIV identifiers under 2.16.840.1.101.3."""
     PIV_OIDS_PIVI = 2
+    """Match shared PIV identifiers with PIV-I policies and content signing."""
     PIV_OIDS_TWIC_COMPATIBLE = 1
+    """Accept PIV identifiers and their TWIC counterparts from TWIC Part 2 section 6."""
     PIV_OID_BACKGROUND_CHECK = 12
+    """Identifier for the PIV NACI or TWIC interim certificate extension."""
     PIV_OID_BIOMETRIC_CONTENT = 7
+    """CMS content type for a signed biometric object."""
     PIV_OID_CARD_AUTHENTICATION = 11
+    """Extended key usage for card authentication."""
     PIV_OID_CHUID_CONTENT = 6
+    """CMS content type for the CHUID Security Object."""
     PIV_OID_CONTENT_SIGNING = 10
+    """Extended key usage for signing card content."""
     PIV_OID_FASCN = 9
+    """Identifier for a pivFASC-N or twicFASC-N signed attribute."""
     PIV_OID_POLICY_AUTHENTICATION = 4
+    """Certificate policy identifier for authentication."""
     PIV_OID_POLICY_CARD_AUTHENTICATION = 5
+    """Certificate policy identifier for card authentication."""
     PIV_OID_POLICY_COMMON = 2
+    """Certificate policy for Federal Common Policy or TWIC key management."""
     PIV_OID_POLICY_CONTENT_SIGNING = 13
+    """Certificate policy identifier for content signing."""
     PIV_OID_POLICY_DEVICES = 3
+    """Certificate policy identifier for devices."""
     PIV_OID_POLICY_DIGITAL_SIGNATURE = 1
+    """TWIC digital signature certificate policy identifier."""
     PIV_OID_POLICY_SOFTWARE = 14
+    """CIV software certificate policy identifier."""
     PIV_OID_SIGNER_NAME = 8
+    """Identifier for the pivSigner-DN signed attribute."""
     PIV_OID_UNKNOWN = 0
+    """The identifier has no recognized role in the selected profile."""
     PIV_OK = 0
+    """The operation completed successfully."""
     PIV_OPTIONAL = 2
+    """The card profile permits the object to be absent."""
     PIV_PAIRING_CODE_BYTES = 8
+    """Byte count for PIV pairing code."""
     PIV_PAIRING_CODE_DIGITS = 8
+    """Number of decimal digits in a PIV pairing code."""
     PIV_POLICY_GLOBAL_PIN = 32
+    """The global PIN can satisfy the access rules."""
     PIV_POLICY_OCC = 16
+    """On-card biometric comparison can satisfy the access rules."""
     PIV_POLICY_PIV_PIN = 64
+    """The PIV PIN can satisfy the access rules."""
     PIV_POLICY_VCI = 8
+    """The card implements the virtual contact interface."""
     PIV_POLICY_VCI_WITHOUT_PAIRING = 4
+    """The discovery object permits a virtual contact interface without a pairing code."""
     PIV_PREFERENCE_GLOBAL_PIN = 32
+    """The discovery object prefers the global PIN."""
     PIV_PREFERENCE_NONE = 0
+    """The discovery object specifies no preferred PIN."""
     PIV_PREFERENCE_PIV_PIN = 16
+    """The discovery object prefers the PIV PIN."""
     PIV_PRINTED_CONTAINER = 1
+    """Supply the complete tag 53 container including its tag and length."""
     PIV_PRINTED_CONTENTS = 0
+    """Supply the object contents starting at the first field inside tag 53."""
     PIV_PRINTED_PROFILE_PIV = 0
+    """Read printed data under the PIV profile."""
     PIV_PRINTED_PROFILE_TWIC = 1
+    """Read printed data under the TWIC profile."""
     PIV_REASON_ABSENT = 1
+    """The card reported the requested object missing."""
     PIV_REASON_CARD_STATUS = 10
+    """Inspect the card status word returned during key proof."""
     PIV_REASON_DENIED = 4
+    """The card refused the requested read."""
     PIV_REASON_DEPENDENCY = 7
+    """A prerequisite check did not pass."""
     PIV_REASON_EMPTY = 2
+    """The requested object contained no data."""
     PIV_REASON_LIMIT = 9
+    """The check exhausted a capacity, parser limit or work budget."""
     PIV_REASON_NONE = 0
+    """No separate reason applies. Consult the outcome and validation status."""
     PIV_REASON_NOT_REQUESTED = 8
+    """The inventory omitted the object or the caller omitted an input."""
     PIV_REASON_NO_EVIDENCE = 5
+    """A path member lacks current OCSP or CRL evidence."""
     PIV_REASON_OVERSIZED = 11
+    """The object exceeded available inventory storage."""
     PIV_REASON_RESTRICTED = 3
+    """The link lacked the access or secure messaging state required by the check."""
     PIV_REASON_UNSUPPORTED = 6
+    """This build cannot check the algorithm, format or object."""
     PIV_REFERENCE_GLOBAL = 0
+    """Verify the global PIN."""
     PIV_REFERENCE_PIV = 128
+    """Verify the PIV application PIN."""
     PIV_REFUSED = 6
+    """Local policy or link state prevented the request."""
     PIV_RSA_PKCS1_V15 = 0
+    """Select RSA PKCS #1 v1.5 as the signature scheme."""
     PIV_RSA_PSS = 1
+    """Select RSA PSS as the signature scheme."""
     PIV_SECURITY_CONTAINER = 1
+    """Supply the complete tag 53 container including its tag and length."""
     PIV_SECURITY_CONTENTS = 0
+    """Supply the object contents starting at the first field inside tag 53."""
     PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE = 1
+    """Allow a different TWIC sub-version in the application selection response."""
     PIV_SM_AUTHENTICATED_SPANS_MAX = 8
+    """Maximum number of spans authenticated together in PIV secure messaging."""
     PIV_SM_CARD_CVC_MAX_BYTES = 275
+    """Maximum card-verifiable certificate length in bytes during secure messaging setup."""
     PIV_SM_CS2 = 39
+    """Select PIV secure messaging suite CS2 with P-256 and AES-128."""
     PIV_SM_CS7 = 46
+    """Select PIV secure messaging suite CS7 with P-384 and AES-256."""
     PIV_SM_ESTABLISHING = 1
+    """Key establishment has started and awaits completion."""
     PIV_SM_IDLE = 0
+    """No secure messaging session is established."""
     PIV_SM_KEY_RESPONSE_BYTES = 326
+    """Response buffer size in bytes for PIV secure messaging key establishment."""
     PIV_SM_MAX_PLAIN_NC = 65503
+    """Maximum plaintext command bytes before secure messaging overhead."""
     PIV_SM_PENDING = 3
+    """Process the response to the outstanding protected command before sending another."""
     PIV_SM_READY = 2
+    """The session can protect the next command."""
     PIV_SW_BLOCKED = 5
+    """The authentication method is blocked (6983)."""
     PIV_SW_END_OF_OBJECT = 1
+    """GET DATA reached the end of the object (6282)."""
     PIV_SW_NOT_FOUND = 10
+    """The object was missing (6A82 or 6A88 on TWIC GET DATA)."""
     PIV_SW_NOT_SUPPORTED = 9
+    """The requested function is unsupported (6A81)."""
     PIV_SW_NO_MEMORY = 11
+    """The card reported insufficient memory (6A84)."""
     PIV_SW_OTHER = 14
+    """Inspect the original status word for a response outside the known PIV categories."""
     PIV_SW_REFERENCE_NOT_FOUND = 13
+    """The referenced data was missing (6A88 outside TWIC GET DATA)."""
     PIV_SW_SECURITY_STATUS = 4
+    """The security conditions for the command were unmet (6982)."""
     PIV_SW_SM_INCORRECT = 7
+    """The card rejected the secure messaging data (6988)."""
     PIV_SW_SM_MISSING = 6
+    """Required secure messaging data was missing (6987)."""
     PIV_SW_SM_UNSUPPORTED = 3
+    """Secure messaging is unsupported (6882)."""
     PIV_SW_SUCCESS = 0
+    """The card reported success (9000)."""
     PIV_SW_VERIFY_FAILED = 2
+    """Verification failed (6300 or 63Cx). Inspect any remaining retry count."""
     PIV_SW_WRONG_DATA = 8
+    """The card rejected the command data (6A80)."""
     PIV_SW_WRONG_P1P2 = 12
+    """The card rejected command parameters P1 or P2 (6A86)."""
     PIV_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     PIV_VCI_PAIRED = 0
+    """Establish the virtual contact interface with a pairing code."""
     PIV_VCI_WITHOUT_PAIRING = 1
+    """Establish the virtual contact interface without a code when discovery policy allows it."""
     RESULT_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     RESULT_AUTH = -8
+    """Peer authentication failed. Discard the session."""
     RESULT_CANCELLED = 4
+    """The operation was cancelled before completion."""
     RESULT_CARD_STATUS = 5
+    """The card returned a status word that requires handling by the caller."""
     RESULT_CHECKSUM_MISMATCH = 11
+    """The computed checksum differs from the supplied checksum."""
     RESULT_END = 1
+    """Iteration reached the end of the input."""
     RESULT_ENTROPY = 7
+    """The randomness source could not supply the requested bytes."""
     RESULT_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     RESULT_INVALID = -1
+    """The input failed validation under the selected rules."""
     RESULT_IN_PROGRESS = 3
+    """Retain the operation state and call the next step to continue."""
     RESULT_IO = -5
+    """Reading or writing through the configured transport failed."""
     RESULT_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     RESULT_MORE = 2
+    """Additional input or another exchange is required to finish."""
     RESULT_OK = 0
+    """The operation completed successfully."""
     RESULT_REFUSED = 6
+    """Local policy or link state prevented the request."""
     RESULT_REVOKED = 8
+    """Revocation evidence identifies the certificate as revoked."""
     RESULT_SINK_ERROR = 12
+    """The output callback reported an error."""
     RESULT_SOURCE_ERROR = 13
+    """The input callback reported an error."""
     RESULT_STALE = 10
+    """The supplied data or revision is no longer current."""
     RESULT_STATE = -7
+    """The operation cannot run in the current state."""
     RESULT_UNAVAILABLE = 9
+    """A required source of data, trust or evidence is unavailable."""
     RESULT_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     RSA_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     RSA_CANCELLED = 4
+    """The operation was cancelled before completion."""
     RSA_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     RSA_EXPONENT_ANY_ODD = 1
+    """Use the general odd public exponent policy."""
     RSA_EXPONENT_FIPS = 0
+    """Apply the FIPS public exponent range check."""
     RSA_INVALID = -1
+    """The input failed validation under the selected rules."""
     RSA_IN_PROGRESS = 3
+    """Retain the operation state and call the next step to continue."""
     RSA_KEYGEN_PUBLIC_EXPONENT = 65537
+    """Public exponent used when generating an RSA key."""
     RSA_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     RSA_OK = 0
+    """The operation completed successfully."""
     RSA_OPERATION_CRT = 4
+    """Size the RSA workspace in words for CRT validation or derivation."""
     RSA_OPERATION_DECRYPT = 6
+    """Size the RSA workspace in words for OAEP decryption."""
     RSA_OPERATION_ENCRYPT = 1
+    """Size the RSA workspace in words for OAEP encryption."""
     RSA_OPERATION_KEYGEN = 8
+    """Size the RSA workspace in words for key generation."""
     RSA_OPERATION_RAW_PRIVATE = 7
+    """Size the RSA workspace in words for raw private exponentiation."""
     RSA_OPERATION_RAW_PUBLIC = 2
+    """Size the RSA workspace in words for raw public exponentiation."""
     RSA_OPERATION_SIGN = 5
+    """Size the RSA workspace in words for PKCS #1 v1.5 or PSS signing."""
     RSA_OPERATION_VALIDATE = 3
+    """Size the RSA workspace in words for private key validation."""
     RSA_OPERATION_VERIFY = 0
+    """Size the RSA workspace in words for PKCS #1 v1.5 or PSS verification."""
     RSA_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     RSA_VALIDATION_ROUNDS = 65
+    """Number of Miller-Rabin rounds per prime during RSA private key validation."""
     SCP02_CARD_CHALLENGE_BYTES = 6
+    """Byte count for SCP02 card challenge."""
     SCP02_SEQUENCE_COUNTER_BYTES = 2
+    """Byte count for SCP02 sequence counter."""
     SCP03_BLOCK_BYTES = 16
+    """Byte count for SCP03 block."""
     SCP03_S16 = 16
+    """Use 16-byte SCP03 challenges, cryptograms and transmitted MACs."""
     SCP03_S8 = 8
+    """Use 8-byte SCP03 challenges, cryptograms and transmitted MACs."""
     SCP11_A = 17
+    """Select SCP11a."""
     SCP11_AID_APPLICATION = 144
+    """Check the BF20 application identifier prefix rule for application."""
     SCP11_AID_DELETE = 142
+    """Check the BF20 application identifier prefix rule for delete."""
     SCP11_AID_LEGACY_INSTALL = 138
+    """Check the BF20 application identifier prefix rule for legacy install."""
     SCP11_AID_LOAD_FILE = 145
+    """Check the BF20 application identifier prefix rule for load file."""
     SCP11_AID_UPGRADE = 143
+    """Check the BF20 application identifier prefix rule for upgrade."""
     SCP11_B = 18
+    """Select SCP11b."""
     SCP11_BF20_A = 4
+    """Implementation supports BF20 authorization rules for SCP11a."""
     SCP11_BF20_C = 8
+    """Implementation supports BF20 authorization rules for SCP11c."""
     SCP11_C = 19
+    """Select SCP11c."""
     SCP11_CERTIFICATE_CHAIN = 2
+    """Implementation supports SCP11 certificate chains."""
     SCP11_CERTIFICATE_GP = 0
+    """Read the GlobalPlatform certificate format for SCP11."""
     SCP11_CERTIFICATE_X509 = 1
+    """Read the X.509 certificate format for SCP11."""
     SCP11_GP_CERTIFICATES = 16
+    """Implementation supports GlobalPlatform certificates."""
     SCP11_GP_KEY_AGREEMENT = 0
+    """Use the GlobalPlatform certificate key for key agreement."""
     SCP11_GP_SIGNATURE_VERIFICATION = 1
+    """Use the GlobalPlatform certificate key to verify signatures."""
     SCP11_MEMORY_NONVOLATILE = 131
+    """Check the SCP11 authorization limit for nonvolatile memory."""
     SCP11_MEMORY_VOLATILE = 130
+    """Check the SCP11 authorization limit for volatile memory."""
     SCP11_PERSISTENT_OCE_KEY = 1
+    """Implementation supports a persistent off-card entity key."""
     SCP11_STORE_DATA_DGI = 0
+    """Decode SCP11 STORE DATA objects in DGI format."""
     SCP11_STORE_DATA_TLV = 1
+    """Decode SCP11 STORE DATA objects in TLV format."""
     SCP11_SUPPORT_A = 1
+    """Advertise support for SCP11a."""
     SCP11_SUPPORT_B = 2
+    """Advertise support for SCP11b."""
     SCP11_SUPPORT_C = 4
+    """Advertise support for SCP11c."""
     SCP11_X509_AUTHORIZATION = 0
+    """SCP11 critical extension carrying authorization rules."""
     SCP11_X509_CERTIFICATES = 32
+    """Implementation supports X.509 certificates."""
     SCP11_X509_SUBJECT_ID = 1
+    """SCP11 critical extension carrying the subject identifier."""
     SCP_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     SCP_COMMAND_PROTECT = 1
+    """Apply the negotiated command protection before transmission."""
     SCP_COMMAND_UNPROTECT = 2
+    """Process a protected command on the card side."""
     SCP_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     SCP_INVALID = -1
+    """The input failed validation under the selected rules."""
     SCP_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     SCP_OK = 0
+    """The operation completed successfully."""
     SCP_RESPONSE_PROTECT = 3
+    """Apply the negotiated response protection on the card side."""
     SCP_RESPONSE_UNPROTECT = 4
+    """Process a protected response on the host side."""
     SCP_ROLE_CARD = 2
+    """Select the card side of the secure channel."""
     SCP_ROLE_HOST = 1
+    """Select the host side of the secure channel."""
     SCP_SECURITY_C_ENCRYPTION = 2
+    """Command encryption bit in the EXTERNAL AUTHENTICATE security level."""
     SCP_SECURITY_C_MAC = 1
+    """Request command authentication in EXTERNAL AUTHENTICATE."""
     SCP_SECURITY_NONE = 0
+    """Request a secure channel without subsequent message protection."""
     SCP_SECURITY_R_ENCRYPTION = 32
+    """Response encryption bit in the EXTERNAL AUTHENTICATE security level."""
     SCP_SECURITY_R_MAC = 16
+    """Request response authentication in EXTERNAL AUTHENTICATE."""
     SCP_SESSION_ABORTED = 5
+    """The exchange was aborted. Start a fresh handshake."""
     SCP_SESSION_ACTIVE = 4
+    """The secure channel is ready for a command."""
     SCP_SESSION_EMPTY = 0
+    """Session storage has no active handshake or channel."""
     SCP_SESSION_INITIALIZED = 1
+    """The secure channel handshake has started."""
     SCP_SESSION_PEER_AUTHENTICATED = 2
+    """The handshake has verified the peer cryptogram."""
     SCP_SESSION_RESPONSE_PENDING = 3
+    """Process the pending response before starting another command."""
     SCP_TDEA_CHALLENGE_BYTES = 8
+    """Byte count for SCP TDEA challenge."""
     SCP_TDEA_CRYPTOGRAM_BYTES = 8
+    """Byte count for SCP TDEA cryptogram."""
     SCP_TDEA_KEY_BYTES = 16
+    """Byte count for SCP TDEA key."""
     SCP_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     SHA1_BLOCKLEN = 64
+    """Block size in bytes for SHA-1."""
     SHA1_DIGESTLEN = 20
+    """Digest length in bytes for SHA-1."""
     SHA224_BLOCKLEN = 64
+    """Block size in bytes for SHA-224."""
     SHA224_DIGESTLEN = 28
+    """Digest length in bytes for SHA-224."""
     SHA256_BLOCKLEN = 64
+    """Block size in bytes for SHA-256."""
     SHA256_DIGESTLEN = 32
+    """Digest length in bytes for SHA-256."""
     SHA384_BLOCKLEN = 128
+    """Block size in bytes for SHA-384."""
     SHA384_DIGESTLEN = 48
+    """Digest length in bytes for SHA-384."""
     SHA512_BLOCKLEN = 128
+    """Block size in bytes for SHA-512."""
     SHA512_DIGESTLEN = 64
+    """Digest length in bytes for SHA-512."""
     SIGNATURE_ECDSA = 0
+    """Select ECDSA as the signature scheme."""
     SIGNATURE_RSA_PSS = 2
+    """Select RSA PSS as the signature scheme."""
     SIGNATURE_RSA_V15 = 1
+    """Select RSA PKCS #1 v1.5 as the signature scheme."""
     SNAPSHOT_CURRENT = 2
+    """Published snapshot accepting new readers."""
     SNAPSHOT_FREE = 0
+    """The slot can be reused for a new snapshot."""
     SNAPSHOT_PREPARED = 1
+    """The snapshot is staged for publication."""
     SNAPSHOT_RETIRED = 3
+    """Previous snapshot retained until existing readers release it."""
     TLV_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     TLV_BEGIN = 0
+    """Visitor event at the beginning of an element."""
     TLV_BER = 2
+    """Apply BER tag and length rules."""
     TLV_CLOSE = 2
+    """Visitor event at the end of an element."""
     TLV_DER = 0
+    """Apply DER tag and length rules."""
     TLV_END = 1
+    """Iteration reached the end of the input."""
     TLV_INVALID = -1
+    """The input failed validation under the selected rules."""
     TLV_IO = -5
+    """Reading or writing through the configured transport failed."""
     TLV_ISO7816 = 1
+    """Read ISO 7816 data objects without skipping padding."""
     TLV_ISO7816_PAD_ZERO = 3
+    """Allow 00 padding between ISO 7816 data objects."""
     TLV_ISO7816_PAD_ZERO_FF = 4
+    """Allow 00 and FF padding between ISO 7816 data objects."""
     TLV_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     TLV_MORE = 2
+    """Supply more bytes to complete the current TLV element."""
     TLV_OK = 0
+    """The operation completed successfully."""
     TLV_TAG_BYTES = 6
+    """Maximum encoded tag length in bytes. ISO 7816 limits tags to three bytes."""
     TLV_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     TLV_VALUE = 1
+    """Visitor event carrying bytes of a primitive value."""
     TWIC_CCL_ARGUMENT = -4
+    """An argument violates the operation's input contract."""
     TWIC_CCL_CHECKSUM_MISMATCH = 11
+    """The computed checksum differs from the supplied checksum."""
     TWIC_CCL_FASCN_BYTES = 25
+    """Length in bytes of a decoded FASC-N in a cancellation list record."""
     TWIC_CCL_INVALID = -1
+    """The input failed validation under the selected rules."""
     TWIC_CCL_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     TWIC_CCL_OK = 0
+    """The operation completed successfully."""
     TWIC_CCL_RECORD_BYTES = 60
+    """Byte length of one cancellation list CSV record excluding the line ending."""
     TWIC_CCL_SINK_ERROR = 12
+    """The output callback reported an error."""
     TWIC_CCL_SOURCE_ERROR = 13
+    """The input callback reported an error."""
     TWIC_CCL_STALE = 10
+    """The supplied data or revision is no longer current."""
     TWIC_CCL_UNAVAILABLE = 9
+    """A required source of data, trust or evidence is unavailable."""
     TWIC_LEGACY_CARD = 1
+    """Apply the TWIC legacy card validation profile."""
     TWIC_NEXGEN_CARD = 2
+    """Apply the TWIC NEXGEN card validation profile."""
     TWIC_NEXGEN_PROOF_ECDSA_P384 = 0
+    """Select ECDSA P-384 for TWIC NEXGEN key proof."""
     TWIC_NEXGEN_PROOF_PIV_ALTERNATE = 1
+    """Use the alternate PIV application for NEXGEN key proof."""
     TWIC_NEXGEN_PROOF_RSA_2048_PKCS1_V15 = 1
+    """Use a 2048-bit RSA PKCS #1 v1.5 signature for TWIC NEXGEN key proof."""
     TWIC_NEXGEN_PROOF_RSA_2048_PSS = 2
+    """Use a 2048-bit RSA-PSS signature for TWIC NEXGEN key proof."""
     TWIC_NEXGEN_PROOF_TWIC_APPLICATION = 0
+    """Use the TWIC application for NEXGEN key proof."""
     TWIC_TPK_BARCODE_HEX = 1
+    """Decode the TWIC Privacy Key from the hexadecimal ZTA barcode field."""
     TWIC_TPK_BYTES = 16
+    """Length in bytes of the decoded TWIC Privacy Key."""
     TWIC_TPK_CARD = 0
+    """Decode the TWIC Privacy Key from the complete DFC101 container."""
     TWIC_TPK_CONTENTS = 2
+    """Decode the TWIC Privacy Key from the C0, C1 and C2 fields inside DFC101."""
     TWIC_UNSIGNED_CHUID_CONTAINER = 12290
+    """Container identifier for the unsigned TWIC CHUID."""
     TWIC_UUID_BYTES = 16
+    """Byte count for TWIC UUID."""
     VALIDATION_DESKTOP = 2
+    """Use the desktop preset to size the validation workspace."""
     VALIDATION_MICRO = 0
+    """Use the micro preset to size the validation workspace."""
     VALIDATION_MINI = 1
+    """Use the mini preset to size the validation workspace."""
     VALIDATION_REVOCATION_REQUIRED = 0
+    """Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE."""
     VALIDATION_REVOCATION_WHEN_AVAILABLE = 1
+    """Check available evidence and inspect revocation_checked for gaps before accepting a path."""
     VERSION_MAJOR = 3
+    """The major component of the native library version."""
     VERSION_MINOR = 0
+    """The minor component of the native library version."""
     VERSION_PATCH = 0
+    """The patch component of the native library version."""
     X509_ANCHOR_REPLACED_NAMES = 4
+    """CertPathControls overrides the anchor certificate name constraints."""
     X509_ANCHOR_REPLACED_PATH_LEN = 8
+    """CertPathControls overrides the path length in basicConstraints."""
     X509_ANCHOR_REPLACED_POLICY_FLAGS = 2
+    """CertPathControls overrides policyConstraints and inhibitAnyPolicy."""
     X509_ANCHOR_REPLACED_POLICY_SET = 1
+    """CertPathControls overrides the anchor certificate policy set."""
     X509_ANCHOR_USAGE_CRL_SIGN = 1
+    """Authorize this trust anchor to sign CRLs."""
     X509_CRL_ALL_REASONS = 510
+    """Mask covering all supported CRL revocation reasons."""
     X509_CRL_COMPLETE_ONLY = 0
+    """Use complete CRLs alone for revocation checks."""
     X509_CRL_DELTA_IF_AVAILABLE = 1
+    """Apply a matching delta CRL when one is available."""
     X509_CRL_DELTA_REQUIRED = 2
+    """Require a matching delta CRL alongside the complete CRL."""
     X509_CRL_EXT_AUTHORITY = 4
+    """The CRL includes an authority key identifier."""
     X509_CRL_EXT_DELTA = 2
+    """The CRL includes a delta CRL indicator."""
     X509_CRL_EXT_DISTRIBUTION = 8
+    """The CRL includes an issuing distribution point."""
     X509_CRL_EXT_FRESHEST = 16
+    """The CRL includes freshestCRL distribution points for delta CRLs."""
     X509_CRL_EXT_ISSUER_ALT = 32
+    """The CRL includes issuer alternative names."""
     X509_CRL_EXT_NUMBER = 1
+    """The CRL includes a CRL number."""
     X509_CRL_ORDER_NUMBER = 0
+    """Order CRLs by CRL number."""
     X509_CRL_ORDER_THIS_UPDATE = 1
+    """Use thisUpdate as the ordering field even when CRL numbers are present."""
     X509_EXTENSION_SUMMARY_SLOTS = 9
+    """Number of extension bits tracked per certificate in each path summary mask."""
     X509_EXTENSION_SUMMARY_VALUES = 5
+    """Number of borrowed extension values per certificate in the path workspace."""
     X509_NATIVE_DEFAULT_SIGNATURE_WORK = 32768
+    """Default work budget in units for native signature verification."""
     X509_OCSP_INTERNAL_ERROR = 2
+    """The OCSP responder reported an internal error."""
     X509_OCSP_MALFORMED_REQUEST = 1
+    """The OCSP responder rejected a malformed request."""
     X509_OCSP_SIG_REQUIRED = 5
+    """The OCSP responder requires a signed request."""
     X509_OCSP_SUCCESSFUL = 0
+    """The responder returned a successful OCSP envelope. Verify the response and certificate status separately."""
     X509_OCSP_TRY_LATER = 3
+    """The OCSP responder is temporarily unavailable."""
     X509_OCSP_UNAUTHORIZED = 6
+    """The OCSP responder declined authorization for this request."""
     X509_PATH_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     X509_PATH_INHIBIT_ANY_POLICY = 4
+    """Inhibit use of anyPolicy during certificate policy processing."""
     X509_PATH_INHIBIT_ANY_PURPOSE = 32
+    """Require an explicit purpose match when extended key usage is present."""
     X509_PATH_INHIBIT_MAPPING = 2
+    """Inhibit certificate policy mapping during path validation."""
     X509_PATH_INVALID = -1
+    """The input failed validation under the selected rules."""
     X509_PATH_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     X509_PATH_PURPOSE_TARGET_ONLY = 64
+    """Apply the requested extended key purpose only to the target certificate."""
     X509_PATH_REQUIRE_EXPLICIT_POLICY = 1
+    """Require an acceptable explicit certificate policy on the path."""
     X509_PATH_REQUIRE_EXTENDED_KEY_USAGE = 16
+    """Require the extendedKeyUsage extension for the target certificate."""
     X509_PATH_REQUIRE_KEY_USAGE = 8
+    """Require the keyUsage extension for the target certificate."""
     X509_PATH_SCP11_OCE = 128
+    """Validate the SCP11 path for an off-card entity and inspect the decoded restrictions."""
     X509_PATH_SCP11_SD = 256
+    """Validate the SCP11 path for a security domain and inspect the decoded restrictions."""
     X509_PATH_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     X509_PATH_VALID = 0
+    """The certificate path satisfied the supplied validation policy."""
     X509_REVOCATION_GOOD = 1
+    """Checked evidence reports the certificate as good."""
     X509_REVOCATION_REVOKED = 2
+    """Checked evidence identifies the certificate as revoked."""
     X509_REVOCATION_UNDETERMINED = 0
+    """Available evidence cannot establish revocation status."""
     X509_SIGNATURE_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     X509_SIGNATURE_INVALID = -1
+    """The input failed validation under the selected rules."""
     X509_SIGNATURE_LIMIT = -2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     X509_SIGNATURE_UNSUPPORTED = -3
+    """The implementation cannot process this algorithm or format."""
     X509_SIGNATURE_VALID = 0
+    """The signature verified with the supplied key. Check certificate trust separately."""
 
 
 class Host:
     """Host constants from the installed interface."""
 
     ABI_VERSION = 3
+    """Expected host ABI major version. Check it before sharing records."""
     AEAD_DEFAULT = 0
+    """Use the standard tag length range for the selected authenticated cipher."""
     AEAD_SHORT = 1
+    """Explicitly allow short authentication tags where supported."""
     AES_CBC = 2
+    """Select CBC with AES."""
     AES_CCM = 2
+    """Select CCM with AES."""
     AES_CMAC = 6
+    """Select CMAC with AES."""
     AES_CTR = 3
+    """Select CTR with AES."""
     AES_DYNAMIC_BLOCK = 5
+    """Process one AES block with the key width chosen at runtime."""
     AES_DYNAMIC_CBC = 6
+    """Use AES-CBC with the key width chosen at runtime."""
     AES_DYNAMIC_CMAC = 8
+    """Use AES-CMAC with the key width chosen at runtime."""
     AES_EAX = 3
+    """Select EAX with AES."""
     AES_EAX_PRIME = 4
+    """Use C12.22 EAX-prime with the header as nonce, empty AAD and a four-byte tag."""
     AES_ECB = 1
+    """Select ECB with AES."""
     AES_GCM = 1
+    """Select GCM with AES."""
     AES_KW = 1
+    """Use AES-KW for at least 16 bytes of key data in whole eight-byte units."""
     AES_KWP = 2
+    """Wrap or unwrap variable-length key data with padded AES key wrap."""
     AES_OFB = 4
+    """Select OFB with AES."""
     AN10922_AES128 = 1
+    """Diversify the master key using AN10922 with AES-128."""
     AN10922_TDEA_2KEY = 2
+    """Diversify the master key using AN10922 with two-key TDEA."""
     AN10922_TDEA_3KEY = 3
+    """Diversify the master key using AN10922 with three-key TDEA."""
     APDU_EXTENDED = 1
+    """Encode APDU length fields in extended form."""
     APDU_PROPRIETARY = 1
+    """Encode a command using a proprietary class byte."""
     APDU_SHORT = 0
+    """Encode APDU length fields in short form."""
     APDU_STANDARD = 0
+    """Encode a command using the interindustry class rules."""
     APDU_SW_CHECKING = 5
+    """The card rejected a command check (67xx through 6Fxx except 6Cxx)."""
     APDU_SW_EXECUTION = 3
+    """Command execution failed (64xx through 66xx)."""
     APDU_SW_INVALID = 7
+    """Status is 60xx or outside the 6xxx and 9xxx ranges."""
     APDU_SW_MORE_DATA = 1
+    """The card has more response bytes available (61xx)."""
     APDU_SW_PROPRIETARY = 6
+    """The card reported a proprietary status (9xxx except 9000)."""
     APDU_SW_SUCCESS = 0
+    """The card reported success (9000)."""
     APDU_SW_WARNING = 2
+    """The card reported a warning (62xx or 63xx)."""
     APDU_SW_WRONG_LE = 4
+    """The low status byte gives the corrected response length (6Cxx)."""
     ARGUMENT = 1
+    """An argument violates the operation's input contract."""
     AUTH = 7
+    """Peer authentication failed. Discard the session."""
     BLAKE2B = 7
+    """Select BLAKE2b as the digest algorithm."""
     BLAKE2S = 8
+    """Select BLAKE2s as the digest algorithm."""
     BRAINPOOL_P256 = 1256
+    """Select the brainpoolP256r1 elliptic curve."""
     BRAINPOOL_P384 = 1384
+    """Select the brainpoolP384r1 elliptic curve."""
     BRAINPOOL_P512 = 1512
+    """Select the brainpoolP512r1 elliptic curve."""
     CANCELLED = 12
+    """The operation was cancelled before completion."""
     CARD_CIV = 4
+    """Apply the CIV card validation profile."""
     CARD_KEY_CARD_AUTHENTICATION = 158
+    """Select the card authentication key for card certificate validation."""
     CARD_KEY_PIV_AUTHENTICATION = 154
+    """Select the PIV authentication key for card certificate validation."""
     CARD_PIV = 0
+    """Apply the PIV card validation profile."""
     CARD_PIVI = 3
+    """Apply the PIV-I card validation profile."""
     CARD_STATUS = 13
+    """The card returned a status word that requires handling by the caller."""
     CARD_TWIC_LEGACY = 1
+    """Apply the TWIC legacy card validation profile."""
     CARD_TWIC_NEXGEN = 2
+    """Apply the TWIC NEXGEN card validation profile."""
     CHACHA20 = 1
+    """Select the ChaCha20 stream cipher."""
     CHECKSUM_MISMATCH = 19
+    """The computed checksum differs from the supplied checksum."""
     CHUID_LAYOUT_ENTRIES = 16
+    """Number of output entries in the CHUID layout."""
     CHUID_PIV = 0
+    """Read the PIV cardholder unique identifier under SP 800-73-5 Part 1 Table 10."""
     CHUID_PIV_SP800_73_4 = 3
+    """Read the legacy PIV CHUID allowing Buffer Length, Organizational Identifier and DUNS."""
     CHUID_TWIC_SIGNED = 1
+    """Read a TWIC CHUID with a signature for subsequent verification."""
     CHUID_TWIC_UNSIGNED = 2
+    """Read an unsigned TWIC CHUID with no signed content spans."""
     CMS_ATTRIBUTES_BER_DEFINITE_ORDER = 1
+    """Preserve received length octets and member order for definite-length signed attributes."""
     CMS_ATTRIBUTES_DER = 0
+    """Require DER signed attributes including canonical SET OF order."""
     CMS_ATTRIBUTE_ENTRIES = 24
+    """Number of output entries in the CMS attribute layout."""
     CMS_INPUT_DIGEST = 2
+    """Supply the precomputed content digest for CMS verification."""
     CMS_INPUT_OCTETS = 1
+    """Hash the value bytes of a BER OCTET STRING, joining fragments in order."""
     CMS_INPUT_RAW = 0
+    """Hash the supplied content bytes directly."""
     CMS_MAX_DIGEST = 64
+    """Maximum digest length in bytes for CMS operations."""
     CMS_OIDS_CMS = 0
+    """Interpret standard CMS attributes including contentType, messageDigest and signingTime."""
     CMS_OIDS_PIV = 1
+    """Also interpret pivSigner-DN and pivFASC-N as signed attributes."""
     CMS_OIDS_PIV_TWIC = 2
+    """Interpret CMS and PIV signed attributes plus twicFASC-N."""
     CMS_OTHER_REJECT = 1
+    """Report any attribute outside the selected identifier set as unsupported."""
     CMS_OTHER_SKIP_ALL = 2
+    """Skip other structurally valid attributes while retaining them in the signed bytes."""
     CMS_OTHER_SKIP_LISTED = 0
+    """Skip only cmsAlgorithmProtection, signingCertificate and signingCertificateV2 beyond the selected identifiers."""
     CMS_SIGNED_DATA_ENTRIES = 14
+    """Number of output entries in the CMS signed data layout."""
     CMS_SIGNER_ENTRIES = 24
+    """Number of output entries in the CMS signer layout."""
     COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
+    """Accept an omitted rsaEncryption signature parameter in CMS."""
     COMPAT_CMS_BER_ATTRIBUTES = 4
+    """Verify definite-length CMS signed attributes in their received order."""
     COMPAT_CMS_BER_ENVELOPE = 2
+    """Allow a BER CMS envelope independently of the signed attribute policy."""
     COMPAT_CRL_THIS_UPDATE = 1
+    """Order CRLs by thisUpdate, including CRLs without numbers."""
     COMPAT_STRICT = 0
+    """Use strict validation defaults for all compatibility options."""
     DECRYPT = 2
+    """Select the decryption direction for a cipher operation."""
     DER_ALGORITHM_IDENTIFIER = 13
+    """Read an AlgorithmIdentifier and preserve the distinction between absent and explicit parameters."""
     DER_BIT_STRING = 6
+    """Read a BIT STRING and report its unused bit count."""
     DER_BOOLEAN = 9
+    """Read a DER BOOLEAN and return its value in the first layout entry."""
     DER_ECDSA_SIGNATURE = 18
+    """Read the two INTEGER components of a DER ECDSA signature."""
     DER_INTEGER = 1
+    """Read a signed INTEGER and retain the original sign octet."""
     DER_INTEGER_CONTENTS = 3
+    """Read integer contents without the DER tag and length."""
     DER_LAYOUT_ENTRIES = 17
+    """Number of output entries in the DER layout."""
     DER_NULL = 10
+    """Check a complete DER NULL including its zero length."""
     DER_OID = 7
+    """Read an OBJECT IDENTIFIER and locate its encoded contents."""
     DER_OID_CONTENTS = 8
+    """Read OID contents without the DER tag and length."""
     DER_POSITIVE_INTEGER = 2
+    """Return the unsigned magnitude of a strictly positive INTEGER, removing its sign octet."""
     DER_PRIVATE_KEY_INFO = 15
+    """Parse PKCS #8 PrivateKeyInfo or OneAsymmetricKey and locate the private key bytes."""
     DER_RSA_PKCS8 = 19
+    """Read a PKCS #8 RSA key and report PSS-only restrictions in the first layout entry."""
     DER_RSA_PRIVATE = 17
+    """Locate PKCS #1 RSA private key components. Validate the key separately."""
     DER_RSA_PUBLIC = 16
+    """Locate the modulus and exponent of a PKCS #1 RSA public key."""
     DER_SEQUENCE = 11
+    """Locate the contents of a DER SEQUENCE for schema-specific parsing."""
     DER_SET = 12
+    """Locate the contents of a DER SET for schema-specific parsing."""
     DER_SUBJECT_PUBLIC_KEY = 14
+    """Parse SubjectPublicKeyInfo and locate the public key BIT STRING payload."""
     DER_UINT32 = 4
+    """Decode a DER INTEGER that fits an unsigned 32-bit value."""
     DER_UINT32_CONTENTS = 5
+    """Read unsigned 32-bit integer contents without the DER tag and length."""
     DES_CBC = 8
+    """Select CBC with DES."""
     DES_CBC_INVERSE = 9
+    """Use CBC with the DES block cipher directions reversed."""
     DES_CFB1 = 12
+    """Select one-bit CFB with DES."""
     DES_CFB64 = 14
+    """Select 64-bit CFB with DES."""
     DES_CFB8 = 13
+    """Select eight-bit CFB with DES."""
     DES_CMAC = 7
+    """Select CMAC with DES."""
     DES_CTR = 10
+    """Select CTR with DES."""
     DES_ECB = 7
+    """Select ECB with DES."""
     DES_OFB = 11
+    """Select OFB with DES."""
     DRBG_CTR = 3
+    """Select AES counter mode for deterministic random byte generation."""
     DRBG_HASH = 1
+    """Select Hash_DRBG for deterministic random byte generation."""
     DRBG_HMAC = 2
+    """Select HMAC_DRBG for deterministic random byte generation."""
     EAC_CVC_ENTRIES = 45
+    """Number of output entries in the EAC CVC layout."""
     EAC_CVC_EXTENSION_ENTRIES = 4
+    """Number of output entries in the EAC CVC extension layout."""
     EAC_CVC_KEY_ENTRIES = 23
+    """Number of output entries in the EAC CVC key layout."""
     EC_ECDH = 5
+    """Compute the shared x-coordinate using elliptic curve Diffie-Hellman."""
     EC_POINT_ADD = 1
+    """Add two elliptic curve points and return the full point."""
     EC_POINT_MULTIPLY = 2
+    """Multiply a point by a scalar and return the full point."""
     EC_PUBLIC_KEY = 3
+    """Derive a public point from the private scalar."""
     EC_VALIDATE = 4
+    """Check the supplied elliptic curve public key."""
     ENCRYPT = 1
+    """Select the encryption direction for a cipher operation."""
     END = 9
+    """Iteration reached the end of the input."""
     ENTROPY = 15
+    """The randomness source could not supply the requested bytes."""
     ERROR = 5
+    """The operation failed. Check the function's input and state requirements."""
     FASCN_BYTES = 25
+    """Byte count for FASC-N."""
     FASCN_FIELDS = 9
+    """Number of fields in FASC-N."""
     GZIP_CODE_BITS = 15
+    """Maximum DEFLATE Huffman code length in bits."""
     GZIP_DISTANCE_CODES = 32
+    """Number of distance symbols in the DEFLATE workspace."""
     GZIP_LITERAL_CODES = 288
+    """Number of literal and length symbols in the DEFLATE workspace."""
     HKDF_DERIVE = 3
+    """Run HKDF extract and expand to produce the requested key bytes."""
     HKDF_EXPAND = 2
+    """Expand a pseudorandom key and context information into output key material."""
     HKDF_EXTRACT = 1
+    """Combine salt and input key material to produce the HKDF pseudorandom key."""
     HMAC_SHA1 = 1
+    """Compute HMAC using SHA-1."""
     HMAC_SHA224 = 2
+    """Compute HMAC using SHA-224."""
     HMAC_SHA256 = 3
+    """Compute HMAC using SHA-256."""
     HMAC_SHA384 = 4
+    """Compute HMAC using SHA-384."""
     HMAC_SHA512 = 5
+    """Compute HMAC using SHA-512."""
     INVALID = 4
+    """The input failed validation under the selected rules."""
     IN_PROGRESS = 11
+    """Retain the operation state and call the next step to continue."""
     IO = 8
+    """Reading or writing through the configured transport failed."""
     ISO9797_ALG1 = 1
+    """Compute ISO 9797-1 CBC-MAC with a 16-byte or 24-byte TDEA key."""
     ISO9797_ALG3 = 3
+    """Compute the two-key retail MAC with ISO 9797-1 algorithm 3."""
     ISO9797_ALG3_3KEY_EXTENSION = 259
+    """Use the three-key extension of ISO 9797-1 MAC algorithm 3."""
     ISO9797_PAD1 = 1
+    """Zero-pad partial blocks. Empty input uses one zero block. Authenticate the length separately."""
     ISO9797_PAD2 = 2
+    """Append a one bit and enough zero bits to complete a block, even for aligned input."""
     ISO9797_PAD_NONE = 0
+    """Supply a nonempty, block-aligned message with a separately authenticated or fixed length."""
     KBKDF_AFTER_FIXED = 3
+    """Place the counter after the iteration value and fixed input."""
     KBKDF_AFTER_ITER = 2
+    """Place the counter between the iteration value and fixed input."""
     KBKDF_BEFORE_ITER = 1
+    """Place the counter before the iteration value and fixed input."""
     KBKDF_COUNTER = 1
+    """Derive each block from an iteration counter and fixed input."""
     KBKDF_FEEDBACK = 2
+    """Feed each derived block into the next iteration, starting with the IV."""
     KBKDF_NONE = 0
+    """Use zero for counter location in counter mode or when omitting the optional counter."""
     KBKDF_PIPELINE = 3
+    """Use double-pipeline iteration with an empty first input."""
     KDF_MAX_PARTS = 128
+    """Maximum number of ordered input segments in one derivation."""
     LAYOUT_BYTES = 1
+    """Identify the bytes record when checking the host ABI layout."""
     LAYOUT_CARD_CERTIFICATE_REQUEST = 16
+    """Identify the card certificate request record when checking the host ABI layout."""
     LAYOUT_CMS_REQUEST = 17
+    """Identify the CMS request record when checking the host ABI layout."""
     LAYOUT_ENTROPY = 18
+    """Identify the entropy record when checking the host ABI layout."""
     LAYOUT_LIMITS = 13
+    """Identify the limits record when checking the host ABI layout."""
     LAYOUT_SCP03_CHALLENGES = 8
+    """Identify the SCP03 challenges record when checking the host ABI layout."""
     LAYOUT_SCP03_CONFIGURATION = 7
+    """Identify the SCP03 configuration record when checking the host ABI layout."""
     LAYOUT_SCP11_AUTH_COMMAND_REQUEST = 2
+    """Identify the SCP11 auth command request record when checking the host ABI layout."""
     LAYOUT_SCP11_CARD_REQUEST = 5
+    """Identify the SCP11 card request record when checking the host ABI layout."""
     LAYOUT_SCP11_CONFIGURATION = 3
+    """Identify the SCP11 configuration record when checking the host ABI layout."""
     LAYOUT_SCP11_HOST_REQUEST = 4
+    """Identify the SCP11 host request record when checking the host ABI layout."""
     LAYOUT_SCP11_POLICY = 6
+    """Identify the SCP11 policy record when checking the host ABI layout."""
     LAYOUT_SCP_TDEA_CHALLENGES = 10
+    """Identify the SCP TDEA challenges record when checking the host ABI layout."""
     LAYOUT_SCP_TDEA_COMMAND = 11
+    """Identify the SCP TDEA command record when checking the host ABI layout."""
     LAYOUT_SCP_TDEA_CONFIGURATION = 9
+    """Identify the SCP TDEA configuration record when checking the host ABI layout."""
     LAYOUT_TRUST = 14
+    """Identify the trust record when checking the host ABI layout."""
     LAYOUT_VALIDATION_REPORT = 15
+    """Identify the validation report record when checking the host ABI layout."""
     LAYOUT_WORKSPACE = 12
+    """Identify the workspace record when checking the host ABI layout."""
     LDS_LAYOUT = 10
+    """Number of output entries in the LDS Security Object layout."""
     LDS_MAX_PARTS = 128
+    """Maximum number of input segments in an LDS request."""
     LIMIT = 2
+    """A resource limit was reached. Check capacities and the remaining work budget."""
     MAC_DEFAULT = 0
+    """Use the standard tag length range for the selected MAC."""
     MAC_GENERATE = 1
+    """Query support for one-shot tag generation."""
     MAC_SHORT = 1
+    """Use the short tag range for a one-shot MAC. Streams emit full tags."""
     MAC_STREAM = 3
+    """Query support for incremental MAC computation."""
     MAC_VERIFY = 2
+    """Query support for one-shot tag verification."""
     MD5 = 6
+    """Select MD5 as the digest algorithm."""
     MORE = 10
+    """Additional input or another exchange is required to finish."""
     OK = 0
+    """The operation completed successfully."""
     OSDP_SC_INSTALLATION = 2
+    """Use the default installation key SCBK-D with an empty key span."""
     OSDP_SC_PROVISIONED = 1
+    """Use a distinct provisioned 16-byte secure channel base key."""
     P192 = 192
+    """Select the P-192 elliptic curve."""
     P256 = 256
+    """Select the P-256 elliptic curve."""
     P384 = 384
+    """Select the P-384 elliptic curve."""
     P521 = 521
+    """Select the P-521 elliptic curve."""
     PIV_APPLICATION_ENTRIES = 12
+    """Number of output entries in the PIV application layout."""
     PIV_BIT_GROUP_ENTRIES = 5
+    """Number of output entries in the PIV BIT group layout."""
     PIV_CATALOG_ENTRIES = 12
+    """Number of output entries in the PIV catalog layout."""
     PIV_CBEFF_ENTRIES = 8
+    """Number of output entries in the PIV CBEFF layout."""
     PIV_CBEFF_METADATA_ENTRIES = 26
+    """Number of output entries in the PIV CBEFF metadata layout."""
     PIV_CCC_ENTRIES = 10
+    """Number of output entries in the PIV CCC layout."""
     PIV_CERTIFICATE_ENTRIES = 7
+    """Number of output entries in the PIV certificate layout."""
     PIV_CERTIFICATE_IDENTITY_ENTRIES = 17
+    """Number of output entries in the PIV certificate identity layout."""
     PIV_CHECK_FIELDS = 7
+    """Number of output fields per check in the card validation report."""
     PIV_CIV_POLICY_BYTES = 12
+    """Byte length of the CIV content-signing policy OID contents."""
     PIV_CMS_ENTRIES = 65
+    """Number of output entries in the PIV CMS layout."""
     PIV_DISCOVERY_ENTRIES = 5
+    """Number of output entries in the PIV discovery layout."""
     PIV_FACE_ENTRIES = 1
+    """Number of output entries in the PIV face layout."""
     PIV_FACE_IMAGE_ENTRIES = 11
+    """Number of output entries in the PIV face image layout."""
     PIV_FINGERPRINT_ENTRIES = 6
+    """Number of output entries in the PIV fingerprint layout."""
     PIV_IDENTIFIERS_ENTRIES = 8
+    """Number of output entries in the PIV identifiers layout."""
     PIV_INVENTORY_MAX = 36
+    """Maximum number of objects in a host card inventory."""
     PIV_KEY_HISTORY_ENTRIES = 4
+    """Number of output entries in the PIV key history layout."""
     PIV_OBJECT_FIELDS = 8
+    """Number of output fields per object in the card inventory."""
     PIV_PEER_BYTES = 316
+    """Output capacity in bytes for the peer response during secure messaging setup."""
     PIV_POLICY_BYTES = 14
+    """Output capacity in bytes for the application identifier and discovery policy."""
     PIV_PRINTED_ENTRIES = 17
+    """Number of output entries in the PIV printed layout."""
     PIV_REQUIREMENTS_MAX = 96
+    """Maximum number of caller requirements for a card acceptance decision."""
     PIV_SM_CS2 = 39
+    """Select PIV secure messaging suite CS2 with P-256 and AES-128."""
     PIV_SM_CS7 = 46
+    """Select PIV secure messaging suite CS7 with P-384 and AES-256."""
     PIV_SM_ESTABLISHING = 1
+    """Key establishment has started and awaits completion."""
     PIV_SM_IDLE = 0
+    """No secure messaging session is established."""
     PIV_SM_PENDING = 3
+    """Process the response to the outstanding protected command before sending another."""
     PIV_SM_READY = 2
+    """The session can protect the next command."""
     PIV_STATUS_ENTRIES = 2
+    """Number of output entries in the PIV status layout."""
     PIV_TARGETS_MAX = 36
+    """Maximum number of distinct CRL targets for a card."""
     REFUSED = 14
+    """Local policy or link state prevented the request."""
     REVOCATION_REQUIRED = 0
+    """Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE."""
     REVOCATION_WHEN_AVAILABLE = 1
+    """Check available evidence and inspect revocation_checked for gaps before accepting a path."""
     REVOKED = 16
+    """Revocation evidence identifies the certificate as revoked."""
     RSA_DECRYPT = 8
+    """Decrypt with the RSA private key and check OAEP padding."""
     RSA_DERIVE_CRT = 3
+    """Derive the RSA CRT components dP, dQ and qInv."""
     RSA_ENCRYPT = 7
+    """Encrypt with the RSA public key using OAEP."""
     RSA_PADDING = 9
+    """Estimate the work for OAEP padding separately from RSA exponentiation."""
     RSA_PRIVATE = 4
+    """Select the raw RSA private operation without padding."""
     RSA_PSS = 2
+    """Select RSASSA-PSS signature verification."""
     RSA_SIGN_PSS = 6
+    """Sign a digest using RSASSA-PSS."""
     RSA_SIGN_V15 = 5
+    """Sign a digest using RSA PKCS #1 v1.5."""
     RSA_V15 = 1
+    """Select RSA PKCS #1 v1.5 signature verification."""
     RSA_VALIDATE = 1
+    """Validate RSA private key components n, e, d, p and q."""
     RSA_VALIDATE_CRT = 2
+    """Validate an RSA private key including its CRT components."""
     SALSA20 = 2
+    """Select the Salsa20 stream cipher."""
     SCP01 = 1
+    """Select GlobalPlatform SCP01 for the TDEA secure channel."""
     SCP02 = 2
+    """Select GlobalPlatform SCP02 for the TDEA secure channel."""
     SCP03_R_ENCRYPTION = 48
+    """Enable both SCP03 response authentication and encryption."""
     SCP03_R_MAC = 16
+    """Enable SCP03 response authentication."""
     SCP03_S16 = 16
+    """Use 16-byte SCP03 challenges, cryptograms and transmitted MACs."""
     SCP03_S8 = 8
+    """Use 8-byte SCP03 challenges, cryptograms and transmitted MACs."""
     SCP11_A = 17
+    """Select SCP11a."""
     SCP11_B = 18
+    """Select SCP11b."""
     SCP11_C = 19
+    """Select SCP11c."""
     SCP_CARD = 2
+    """Select the card side of the secure channel."""
     SCP_COMMAND_PROTECT = 1
+    """Apply the negotiated command protection before transmission."""
     SCP_COMMAND_UNPROTECT = 2
+    """Process a protected command on the card side."""
     SCP_HOST = 1
+    """Select the host side of the secure channel."""
     SCP_RESPONSE_PROTECT = 3
+    """Apply the negotiated response protection on the card side."""
     SCP_RESPONSE_UNPROTECT = 4
+    """Process a protected response on the host side."""
     SHA1 = 1
+    """Select SHA-1 as the digest algorithm."""
     SHA224 = 2
+    """Select SHA-224 as the digest algorithm."""
     SHA256 = 3
+    """Select SHA-256 as the digest algorithm."""
     SHA384 = 4
+    """Select SHA-384 as the digest algorithm."""
     SHA512 = 5
+    """Select SHA-512 as the digest algorithm."""
     SINK_ERROR = 20
+    """The output callback reported an error."""
     SIV_MAX_AD = 126
+    """Maximum count of separate associated data strings for SIV."""
     SIV_TAG_LENGTH = 16
+    """Length of the SIV authentication tag in bytes."""
     SOURCE_ERROR = 21
+    """The input callback reported an error."""
     STALE = 18
+    """The supplied data or revision is no longer current."""
     STATE = 6
+    """The operation cannot run in the current state."""
     TLV_BEGIN = 0
+    """Visitor event at the beginning of an element."""
     TLV_BER = 2
+    """Apply BER tag and length rules."""
     TLV_CLASS_APPLICATION = 1
+    """Identify the application class in the high bits of the first tag byte."""
     TLV_CLASS_CONTEXT_SPECIFIC = 2
+    """Identify the context specific class in the high bits of the first tag byte."""
     TLV_CLASS_PRIVATE = 3
+    """Identify the private class in the high bits of the first tag byte."""
     TLV_CLASS_UNIVERSAL = 0
+    """Identify the universal class in the high bits of the first tag byte."""
     TLV_CLOSE = 2
+    """Visitor event at the end of an element."""
     TLV_CURSOR_ENTRIES = 10
+    """Number of output entries in the TLV cursor layout."""
     TLV_DER = 0
+    """Apply DER tag and length rules."""
     TLV_ISO7816 = 1
+    """Read ISO 7816 data objects without skipping padding."""
     TLV_ISO7816_PAD_ZERO = 3
+    """Allow 00 padding between ISO 7816 data objects."""
     TLV_ISO7816_PAD_ZERO_FF = 4
+    """Allow 00 and FF padding between ISO 7816 data objects."""
     TLV_LAYOUT_ENTRIES = 8
+    """Number of output entries in the TLV layout."""
     TLV_VALUE = 1
+    """Visitor event carrying bytes of a primitive value."""
     TWIC_CCL_RECORD_BYTES = 29
+    """Packed record length in bytes for the FASC-N, big-endian year, month and day."""
     TWIC_TPK_BARCODE_HEX = 1
+    """Decode the TWIC Privacy Key from the hexadecimal ZTA barcode field."""
     TWIC_TPK_BYTES = 16
+    """Length in bytes of the decoded TWIC Privacy Key."""
     TWIC_TPK_CARD = 0
+    """Decode the TWIC Privacy Key from the complete DFC101 container."""
     TWIC_TPK_CONTENTS = 2
+    """Decode the TWIC Privacy Key from the C0, C1 and C2 fields inside DFC101."""
     TWIC_UUID_BYTES = 16
+    """Byte count for TWIC UUID."""
     UNAVAILABLE = 17
+    """A required source of data, trust or evidence is unavailable."""
     UNSUPPORTED = 3
+    """The implementation cannot process this algorithm or format."""
     VALIDATION_MAX_ANCHORS = 32
+    """Maximum number of anchors in a validation request."""
     VALIDATION_MAX_CANDIDATES = 128
+    """Maximum number of candidates in a validation request."""
     VALIDATION_MAX_CRLS = 128
+    """Maximum number of CRLs in a validation request."""
     VALIDATION_MAX_PARTS = 128
+    """Maximum number of parts in a validation request."""
     X509_AKI_ENTRIES = 8
+    """Number of output entries in the X.509 AKI layout."""
     X509_BASIC_ENTRIES = 3
+    """Number of output entries in the X.509 basic layout."""
     X509_CRL_ENTRIES = 28
+    """Number of output entries in the X.509 CRL layout."""
     X509_CRL_EXTENSIONS_ENTRIES = 33
+    """Number of output entries in the X.509 CRL extensions layout."""
     X509_LIST_ATTRIBUTES = 2
+    """Iterate attributes in an X.509 structure."""
     X509_LIST_EXTENSIONS = 3
+    """Iterate extensions in an X.509 structure."""
     X509_LIST_GENERAL_NAMES = 7
+    """Iterate general names in an X.509 structure."""
     X509_LIST_GENERAL_NAMES_CONTENTS = 8
+    """Iterate GeneralNames starting inside the outer SEQUENCE."""
     X509_LIST_KEY_PURPOSES = 10
+    """Iterate key purposes in an X.509 structure."""
     X509_LIST_MAPPINGS = 6
+    """Iterate mappings in an X.509 structure."""
     X509_LIST_POLICIES = 4
+    """Iterate policies in an X.509 structure."""
     X509_LIST_QUALIFIERS = 5
+    """Iterate qualifiers in an X.509 structure."""
     X509_LIST_RDNS = 1
+    """Iterate relative distinguished names in an X.509 structure."""
     X509_LIST_SUBTREES = 9
+    """Iterate subtrees in an X.509 structure."""
     X509_MATCH_CERTIFICATE = 5
+    """Apply issuer name constraints to a certificate."""
     X509_MATCH_CONSTRAINTS = 4
+    """Apply issuer name constraints to one GeneralName."""
     X509_MATCH_EQUAL = 1
+    """Compare two DER distinguished names for equality."""
     X509_MATCH_GENERAL_WITHIN = 3
+    """Test a tagged GeneralName against a GeneralSubtree."""
     X509_MATCH_WITHIN = 2
+    """Test whether one DER distinguished name falls within the other name's subtree."""
     X509_NAMES_ENTRIES = 4
+    """Number of output entries in the X.509 names layout."""
     X509_NAME_DIRECTORY_NAME = 4
+    """GeneralName choice for directory name."""
     X509_NAME_DNS_NAME = 2
+    """GeneralName choice for DNS name."""
     X509_NAME_EDI_PARTY_NAME = 5
+    """GeneralName choice for EDI party name."""
     X509_NAME_IP_ADDRESS = 7
+    """GeneralName choice for IP address."""
     X509_NAME_OTHER_NAME = 0
+    """GeneralName choice for other name."""
     X509_NAME_REGISTERED_ID = 8
+    """GeneralName choice for registered ID."""
     X509_NAME_RFC822_NAME = 1
+    """GeneralName choice for RFC 822 name."""
     X509_NAME_URI = 6
+    """GeneralName choice for URI."""
     X509_NAME_X400_ADDRESS = 3
+    """GeneralName choice for X.400 address."""
     X509_OCSP_RESPONSE_ENTRIES = 25
+    """Number of output entries in the X.509 OCSP response layout."""
     X509_POLICY_ENTRIES = 4
+    """Number of output entries in the X.509 policy layout."""
     X509_ROW_ENTRIES = 8
+    """Number of output entries in the X.509 row layout."""
     X509_SKI_ENTRIES = 2
+    """Number of output entries in the X.509 SKI layout."""
     X509_TIME_FIELDS = 6
+    """Number of fields in X.509 time."""
     X509_TRUST_ANCHOR_ENTRIES = 39
+    """Number of output entries in the X.509 trust anchor layout."""
     X509_USAGE_ENTRIES = 1
+    """Number of output entries in the X.509 usage layout."""

@@ -1,6 +1,11 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""GlobalPlatform SCP11 host and card sessions over the installed host ABI."""
+"""Process GlobalPlatform SCP11 certificates, handshakes and protected messages.
+
+Use Scp11 to parse the peer's advertised capabilities. Validate the peer
+identity and public key under the intended trust policy before using them
+for key agreement. Keep the exact command data until receipt verification.
+"""
 
 from __future__ import annotations
 
@@ -19,6 +24,8 @@ from _tiny_crypto_session import (
 
 
 class Curve(IntEnum):
+    """Curve of the authenticated static and ephemeral SCP11 keys."""
+
     P256 = 256
     P384 = 384
     P521 = 521
@@ -28,23 +35,31 @@ class Curve(IntEnum):
 
 
 class Role(IntEnum):
+    """Endpoint whose private inputs are supplied for session key derivation."""
+
     HOST = Native.SCP_ROLE_HOST
     CARD = Native.SCP_ROLE_CARD
 
 
 class Variant(IntEnum):
+    """Single SCP11 variant selected for an authentication exchange."""
+
     A = 0x11
     B = 0x12
     C = 0x13
 
 
 class SupportedVariant(IntFlag):
+    """Supported variant flags from the implementation OID. Combine flags with |."""
+
     A = Native.SCP11_SUPPORT_A
     B = Native.SCP11_SUPPORT_B
     C = Native.SCP11_SUPPORT_C
 
 
 class Capability(IntFlag):
+    """Implementation options advertised by a peer. Test individual flags with &."""
+
     PERSISTENT_OCE_KEY = Native.SCP11_PERSISTENT_OCE_KEY
     CERTIFICATE_CHAIN = Native.SCP11_CERTIFICATE_CHAIN
     BF20_A = Native.SCP11_BF20_A
@@ -54,16 +69,22 @@ class Capability(IntFlag):
 
 
 class CertificateFormat(IntEnum):
+    """Select the GlobalPlatform or X.509 certificate encoding carried by the store."""
+
     GP = Native.SCP11_CERTIFICATE_GP
     X509 = Native.SCP11_CERTIFICATE_X509
 
 
 class GpUsage(IntEnum):
+    """Intended use of a GP certificate's public key during chain verification."""
+
     KEY_AGREEMENT = Native.SCP11_GP_KEY_AGREEMENT
     SIGNATURE_VERIFICATION = Native.SCP11_GP_SIGNATURE_VERIFICATION
 
 
 class AidRule(IntEnum):
+    """Operation for which to evaluate the authorized application identifier prefixes."""
+
     LEGACY_INSTALL = Native.SCP11_AID_LEGACY_INSTALL
     DELETE = Native.SCP11_AID_DELETE
     UPGRADE = Native.SCP11_AID_UPGRADE
@@ -72,22 +93,35 @@ class AidRule(IntEnum):
 
 
 class MemoryKind(IntEnum):
+    """Choose the volatile or nonvolatile allocation limit for the cumulative grant."""
+
     VOLATILE = Native.SCP11_MEMORY_VOLATILE
     NONVOLATILE = Native.SCP11_MEMORY_NONVOLATILE
 
 
 class StoreDataFormat(IntEnum):
+    """Encoding to parse when checking a complete STORE DATA field against authorizations."""
+
     DGI = Native.SCP11_STORE_DATA_DGI
     TLV = Native.SCP11_STORE_DATA_TLV
 
 
 @dataclass(frozen=True)
 class Parameters:
+    """SCP11 request parameters.
+
+    Supply the session key length in bytes (16, 24 or 32) and a key version
+    in the range 0 through 127. The optional identifiers are binary fields.
+    """
+
     variant: Variant
     key_version: int
+    """Version of the selected key, from 0 through 127."""
     key_usage: int
     key_length: int
+    """Width in bytes of each derived AES key."""
     host_id: bytes = b""
+    """Binary HostID included in the authentication command when supplied."""
     ca_klcc_id: bytes = b""
 
     def __post_init__(self):
@@ -119,7 +153,9 @@ class AuthenticationResponse:
     """Unverified response fields borrowing the exact response body."""
 
     sd_public: memoryview
+    """Borrowed public point from the security domain's response."""
     receipt: memoryview
+    """Check the receipt against the original command before opening a session."""
 
 
 _TRANSCRIPT = (ffi.c_uint32, ffi.c_uint8, _Span)
@@ -191,7 +227,10 @@ class Authorizations:
 
 @dataclass(frozen=True)
 class Implementation:
+    """Advertised SCP11 variants, capability flags and messaging mode parsed from the OID."""
+
     variants: SupportedVariant
+    """Test support using the individual SupportedVariant bits."""
     capabilities: Capability
     mode: int
 
@@ -219,10 +258,12 @@ class GpCertificate:
     effective_date: memoryview | None
     expiration_date: memoryview
     authorizations: memoryview | None
+    """Borrowed authorization data. Authenticate the chain before applying it."""
     public_key: memoryview
     key_parameter_reference: memoryview
     signature: memoryview
     signed_data: memoryview
+    """Exact certificate body covered by the issuer signature."""
 
     def verify_signature(self, curve: Curve, digest: Digest, issuer: bytes, work: WorkBudget):
         """Check the signature with an independently trusted issuer point."""
@@ -244,6 +285,7 @@ class CertificateStore:
     count: int
     intermediates: memoryview
     leaf: memoryview
+    """Borrowed leaf certificate. Parsing alone leaves the issuer unverified."""
 
     def chain(self) -> tuple[memoryview, ...]:
         """Return complete certificates in wire order, starting nearest the anchor."""
@@ -282,7 +324,11 @@ class Transcript:
         return self._curve, self._key_version, _Span.borrow(self._command)
 
     def messaging(self, role: Role, material: bytearray, receipt: bytes, *, mode=8, authorize=None):
-        """Start messaging from already confirmed keys and a verified receipt."""
+        """Return a Session from confirmed keys and a verified receipt.
+
+        Use this only after authenticating the transcript. Close the session or
+        use it as a context manager to release its native workspace.
+        """
         if type(material) is not bytearray or len(material) not in (80, 120, 160):
             raise ValueError("expected five equal-width AES keys in a bytearray")
         if authorize is not None and not callable(authorize):
@@ -481,7 +527,12 @@ class Scp11:
     def derive_keys_into(self, curve: Curve, variant: Variant, role: Role, shared_info: bytes,
                          output: bytearray, work: WorkBudget, *, static_private=b"",
                          ephemeral_private=b"", peer_static=b"", peer_ephemeral=b""):
-        """Write five AES keys in receipt, ENC, MAC, RMAC, DEK order. Wipe after use."""
+        """Write five equal-width AES keys into the caller's bytearray.
+
+        The order is receipt, ENC, MAC, RMAC and DEK. Match the private keys and
+        peer public points to the chosen role and variant. Work is charged to the
+        shared budget. Clear output when the keys are no longer needed.
+        """
         if type(output) is not bytearray or not isinstance(work, WorkBudget):
             raise TypeError("expected a bytearray destination and WorkBudget")
         destination = (ffi.c_uint8 * len(output)).from_buffer(output)
@@ -510,7 +561,11 @@ class Scp11:
         return owner, ec, scratch
 
     def prepare_host(self, curve, parameters, ephemeral_point):
-        """Encode a host authentication command and retain its exact data."""
+        """Return a HostHandshake for the supplied ephemeral public point.
+
+        Transmit its command_data unchanged. Retain the matching ephemeral private
+        key for confirm() and use this handshake for only one response.
+        """
         curve = Curve(curve)
         written = ffi.c_size_t()
         request = _AuthCommandRequest(
@@ -580,11 +635,17 @@ class HostHandshake:
 
     @property
     def command_data(self):
+        """Return the exact command data bytes to transmit. Keep the response status separate."""
         return self._command
 
     def confirm(self, response, status_word, *, trusted_card, static_private, ephemeral_private,
                 mode=8, sin_or_group=b"", sdin=b"", work_units=0xffffffff):
-        """Verify the receipt against the authorized card point and open a host session."""
+        """Verify the card receipt and return an open Session.
+
+        Supply the response data and integer status word separately. trusted_card
+        is the previously authorized card public point. This consumes the handshake
+        even on failure. A second call raises RuntimeError.
+        """
         with self._lock:
             if self._used:
                 raise RuntimeError("SCP11 host handshake was already used")

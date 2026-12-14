@@ -1,6 +1,12 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""GlobalPlatform SCP03 sessions over the installed tiny-crypto-c host ABI."""
+"""Run GlobalPlatform SCP03 through a trusted ABI 3 library.
+
+Use Scp03.begin_host() or begin_card() for a stateful exchange. The
+application transports each command and response. For protocols that
+already maintain their own counters and chaining values, derive_keys()
+provides individual cryptogram, MAC and encryption operations.
+"""
 
 import ctypes as ffi
 from dataclasses import dataclass
@@ -14,11 +20,18 @@ from _tiny_crypto_session import (
 
 @dataclass(frozen=True)
 class Configuration:
-    """Reusable SCP03 parameters and provisioned keys."""
+    """Provisioned SCP03 key pair and implementation option byte.
+
+    Use separate encryption and MAC keys of equal length. Protect the
+    configuration itself because its Python bytes survive session closure.
+    """
 
     implementation: int
+    """SCP03 implementation option selected for this exchange."""
     encryption: bytes
+    """Static AES key used for session encryption key derivation."""
     mac: bytes
+    """Static MAC key. Match the width of the encryption key."""
 
     def __post_init__(self):
         _unsigned(self.implementation, 255)
@@ -112,7 +125,11 @@ class Scp03:
             return bytes(output)
 
     def derive_keys(self, configuration, host_challenge: bytes, card_challenge: bytes):
-        """Derive standalone keys. Use a with block to wipe them after use."""
+        """Return SessionKeys for one host and card challenge pair.
+
+        This lower-level interface leaves command counters and MAC chaining
+        values to the caller. Use a with block to clear derived keys on exit.
+        """
         return SessionKeys(self, *self._inputs(configuration, host_challenge, card_challenge))
 
     def supports_implementation(self, implementation: int) -> bool:
@@ -129,13 +146,22 @@ class Scp03:
         return native, challenges
 
     def begin_host(self, configuration, host_challenge, card_challenge, card_cryptogram):
-        """Verify INITIALIZE UPDATE and prepare the host for EXTERNAL AUTHENTICATE."""
+        """Verify the card cryptogram from INITIALIZE UPDATE and return a Session.
+
+        Take both challenges and the cryptogram from the same exchange. A failed
+        native check raises Scp03Error. On success call external_authenticate()
+        then pass the card's status to finish_external_authentication().
+        """
         native, challenges = self._inputs(configuration, host_challenge, card_challenge)
         peer = _Span.borrow(card_cryptogram)
         return Session(self, "host_begin", native, challenges, ffi.byref(peer))
 
     def begin_card(self, configuration, host_challenge, card_challenge):
-        """Return a session and its INITIALIZE UPDATE cryptogram."""
+        """Return (session, cryptogram) for INITIALIZE UPDATE.
+
+        Include the cryptogram in the response. Pass the following command to
+        session.accept_external_authentication() before processing protected data.
+        """
         configuration, challenges = self._inputs(configuration, host_challenge, card_challenge)
         output = ffi.create_string_buffer(challenges.card.length)
         written = ffi.c_size_t()
@@ -176,7 +202,10 @@ class SessionKeys(_NativeSession):
             return bytes(output)
 
     def verify(self, sender: Proof, proof: bytes) -> bool:
-        """Check the received proof in constant time."""
+        """Check the sender's cryptogram against the original challenge pair in constant time.
+
+        Return False for a mismatch. A native operation error raises Scp03Error.
+        """
         return self._call("verify_cryptogram", self._sender(sender), _Span.borrow(proof),
                           allow_invalid=True)
 
@@ -231,7 +260,11 @@ class Session(_SecureSession):
             raise
 
     def external_authenticate(self, cla, security_level):
-        """Return the host's EXTERNAL AUTHENTICATE command."""
+        """Return the host's EXTERNAL AUTHENTICATE Command for the requested security level.
+
+        Send the command once and finish the host handshake with the response
+        status word. Discard the session if the transport outcome is uncertain.
+        """
         cla, security_level = _unsigned(cla, 255), _unsigned(security_level, 255)
         output = ffi.create_string_buffer(2 * self._challenge_length)
         written = ffi.c_size_t()

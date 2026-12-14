@@ -11,6 +11,7 @@ from threading import RLock
 
 
 ABI_VERSION = 3
+"""Native ABI version checked before resolving protocol operations."""
 
 
 class Proof(IntEnum):
@@ -26,22 +27,31 @@ class Status(IntEnum):
     OK = 0
     ARGUMENT = 1
     LIMIT = 2
+    """The operation could not complete within its resource allowance."""
     UNSUPPORTED = 3
+    """The native build or selected profile lacks this operation."""
     INVALID = 4
+    """An encoding or verification result failed the operation's checks."""
     ERROR = 5
     STATE = 6
+    """The current session phase does not allow this operation."""
     AUTH = 7
     IO = 8
     END = 9
     MORE = 10
+    """More input is needed to finish the current object."""
     IN_PROGRESS = 11
+    """A resumable operation needs another step."""
     CANCELLED = 12
     CARD_STATUS = 13
     REFUSED = 14
     ENTROPY = 15
     REVOKED = 16
+    """The applicable evidence reports a revoked certificate."""
     UNAVAILABLE = 17
+    """Required evidence is unavailable for this decision."""
     STALE = 18
+    """The selected publication is out of date."""
     CHECKSUM_MISMATCH = 19
     SINK_ERROR = 20
     SOURCE_ERROR = 21
@@ -61,13 +71,20 @@ def _bytes(value):
 
 @dataclass(frozen=True)
 class Command:
-    """An APDU header and data, with response length managed by the transport."""
+    """APDU header and command data.
+
+    Supply one byte each for cla, instruction, p1 and p2. Keep Le separate
+    from data. The encoder or secure channel adds the length fields.
+    """
 
     cla: int
+    """Class byte. Keep the logical channel and messaging bits required by the session."""
     instruction: int
+    """Instruction byte (INS), excluding the class and parameters."""
     p1: int
     p2: int
     data: bytes = b""
+    """Command payload, excluding Lc and Le."""
 
     def __post_init__(self):
         for byte in (self.cla, self.instruction, self.p1, self.p2):
@@ -291,7 +308,11 @@ class _NativeSession:
         self._keepalive = ()
 
     def close(self):
-        """Wipe and release the session. Repeated close calls are harmless."""
+        """Clear the native workspace and release the session.
+
+        A with block calls close() on exit, including on exceptions. Repeated
+        calls are harmless. Python-owned copies remain the caller's responsibility.
+        """
         with self._lock:
             if self._workspace is None:
                 return
@@ -344,13 +365,20 @@ class _SecureSession(_NativeSession):
                                _output_bytes(output, written.value))
 
     def protect_command(self, command):
-        """Protect one short command and enter the pending-response state."""
+        """Return a protected Command and enter the pending-response state.
+
+        Serialize the result once. If delivery becomes uncertain, abort the
+        session rather than advancing its counters a second time.
+        """
         if len(command.data) > 255:
             raise ValueError(f"{self._protocol} command data exceeds a short APDU")
         return self._command("command_protect", command)
 
     def unprotect_command(self, command):
-        """Authenticate and decrypt one short command before dispatch."""
+        """Return the decoded Command for dispatch after checking its protection.
+
+        Pass the received header and data together. The data must fit a short APDU.
+        """
         if len(command.data) > 255:
             raise ValueError(f"{self._protocol} command data exceeds a short APDU")
         return self._command("command_unprotect", command)
@@ -366,9 +394,16 @@ class _SecureSession(_NativeSession):
                 return _output_bytes(output, written.value)
 
     def protect_response(self, status_word, data):
-        """Protect response data. Append the status word when sending."""
+        """Return protected response bytes for the current command.
+
+        Pass the integer status word separately. Append SW1 and SW2 to the returned
+        data when constructing the response APDU.
+        """
         return self._response("response_protect", status_word, data)
 
     def unprotect_response(self, status_word, data):
-        """Verify and decrypt the response to the pending host command."""
+        """Check the response to the pending host command and return the clear bytes.
+
+        Split SW1 and SW2 from the received data and pass them as one status_word.
+        """
         return self._response("response_unprotect", status_word, data)

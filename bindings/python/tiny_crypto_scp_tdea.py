@@ -1,6 +1,11 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""GlobalPlatform SCP01 and SCP02 sessions over the installed host ABI."""
+"""Run GlobalPlatform SCP01 or SCP02 with an installed ABI 3 library.
+
+For explicit initiation, use the challenges from one INITIALIZE UPDATE
+exchange. Implicit SCP02 initiation uses the sequence counter and application
+AID. Keep each Host or Card in a with block and close it on transport failure.
+"""
 import ctypes as ffi
 from dataclasses import dataclass, field
 from enum import IntEnum
@@ -24,9 +29,11 @@ class Configuration:
 
     protocol: Protocol
     implementation: int
+    """Implementation option byte reported by the card for the selected protocol."""
     encryption: bytes = field(repr=False)
     mac: bytes = field(repr=False)
     data_encryption: bytes = field(default=b"", repr=False)
+    """Static SCP02 data encryption key. Leave empty for SCP01."""
 
     def __post_init__(self):
         if not isinstance(self.protocol, Protocol):
@@ -43,6 +50,7 @@ class Challenges:
     host: bytes
     card: bytes
     sequence_counter: bytes = b""
+    """SCP02 sequence counter from the same exchange as the card challenge."""
 
     def __post_init__(self):
         for value in (self.host, self.card, self.sequence_counter):
@@ -167,15 +175,27 @@ class ScpTdea:
                                   _Span.borrow(application_aid))
 
     def derive_keys(self, config: Configuration, challenges: Challenges):
-        """Use the result in a with block to wipe the derived keys on exit."""
+        """Return SessionKeys for the given implementation and challenge pair.
+
+        Use a with block to wipe the derived keys when the proof checks finish.
+        """
         return SessionKeys(self, config, challenges)
 
     def begin_host(self, config: Configuration, challenges: Challenges, card_cryptogram: bytes):
-        """Verify the INITIALIZE UPDATE cryptogram before returning a host session."""
+        """Check the INITIALIZE UPDATE cryptogram and return a Host.
+
+        Use the card's reported implementation option and the challenges from
+        the same exchange. On success call external_authenticate() and pass
+        the response status to finish_external_authentication().
+        """
         return Host(self, config, _explicit(challenges), _Span.borrow(card_cryptogram))
 
     def begin_card(self, config: Configuration, challenges: Challenges):
-        """Return the card session and its eight-byte INITIALIZE UPDATE cryptogram."""
+        """Return (card, cryptogram) for an explicit INITIALIZE UPDATE exchange.
+
+        Send the eight-byte cryptogram and verify the next command with
+        card.accept_external_authentication() before processing protected data.
+        """
         card = Card(self, config, _explicit(challenges))
         try:
             return card, card._fixed("card_cryptogram", 8)
@@ -185,12 +205,12 @@ class ScpTdea:
 
     def begin_implicit_host(self, config: Configuration, sequence_counter: bytes,
                             application_aid: bytes):
-        """Start an SCP02 implicit host session."""
+        """Return a Host for implicit SCP02 initiation with the counter and application AID."""
         return Host(self, config, _implicit(config, sequence_counter, application_aid), None)
 
     def begin_implicit_card(self, config: Configuration, sequence_counter: bytes,
                             application_aid: bytes):
-        """Start an SCP02 implicit card session."""
+        """Return a Card for implicit SCP02 initiation with the counter and application AID."""
         return Card(self, config, _implicit(config, sequence_counter, application_aid))
 
 
@@ -305,11 +325,19 @@ class Host(_Session):
         self._call("host_external_finish", _unsigned(status_word, 65535))
 
     def protect_command(self, command: Command) -> bytes:
-        """Return the protected short APDU through its data field."""
+        """Return the protected short APDU up to and including its data field.
+
+        Append Le separately when required. Keep the original command for response
+        authentication and send the protected bytes only once.
+        """
         return self._protect("command_protect", 260, ffi.byref(_Command.borrow(command)))
 
     def unprotect_response(self, command: Command, response: bytes):
-        """Verify an SCP02 response and return its data and status word."""
+        """Return (data, status_word) after verifying the complete SCP02 response.
+
+        Supply the corresponding command and the received response including SW1
+        and SW2. The returned data excludes the status bytes.
+        """
         received = _Span.borrow(response)
         written, status = ffi.c_size_t(), ffi.c_uint16()
         with _temporary_output(received.length) as output:

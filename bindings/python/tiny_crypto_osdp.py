@@ -1,6 +1,11 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Detached OSDP Secure Channel cryptography over the installed host ABI."""
+"""Manage OSDP Secure Channel handshakes and message protection.
+
+Create Osdp with the path to a trusted ABI 3 library. The application
+constructs frame headers, checks transport framing and exchanges messages.
+Use a separate controller or peripheral context for each connection.
+"""
 import ctypes as ffi
 from contextlib import contextmanager
 from enum import IntEnum
@@ -15,11 +20,13 @@ class KeySource(IntEnum):
     """Select the key explicitly. Installation mode takes an empty key."""
 
     PROVISIONED = 1
+    """Use the configured secure channel base key."""
     INSTALLATION = 2
+    """Select the installation key explicitly and pass an empty key argument."""
 
 
 class OsdpError(RuntimeError):
-    """An OSDP operation failed with the given host ABI status."""
+    """OSDP operation failure. Inspect operation and status for the native result."""
 
     def __init__(self, operation, status):
         self.operation = operation
@@ -68,12 +75,20 @@ class Osdp:
         return result.value
 
     def start_controller(self, source: KeySource, key: bytes, controller_random: bytes):
-        """Start a controller with a fresh eight-byte random value."""
+        """Return a Controller using a fresh eight-byte controller_random.
+
+        Send that same value to the peripheral. Call verify_peripheral() on its
+        reply and complete() on the initial response MAC before sending commands.
+        """
         return Controller(self, source, key, controller_random)
 
     def start_peripheral(self, source: KeySource, key: bytes, controller_random: bytes,
                          peripheral_random: bytes):
-        """Start a peripheral with the controller nonce and a fresh eight-byte nonce."""
+        """Return a Peripheral using the received challenge and a fresh eight-byte nonce.
+
+        Send peripheral_random and the new session's proof to the controller.
+        Call complete() with its reply to produce the initial response MAC.
+        """
         return Peripheral(self, source, key, controller_random, peripheral_random)
 
 
@@ -107,7 +122,11 @@ class _Channel(_NativeSession):
         return bool(active.value)
 
     def seal(self, prefix: bytes, plaintext: bytes):
-        """Return detached ciphertext and a four-byte authentication tag."""
+        """Return (ciphertext, tag) as bytes, with a detached four-byte tag.
+
+        Construct the authenticated prefix with the padded length from
+        ciphertext_size(). Transmit the same prefix with this ciphertext and tag.
+        """
         prefix, data = _Span.borrow(prefix), _Span.borrow(plaintext)
         size = self._library.ciphertext_size(data.length)
         with _temporary_output(size) as encrypted, _temporary_output(4) as tag:
@@ -115,7 +134,11 @@ class _Channel(_NativeSession):
             return bytes(encrypted), bytes(tag)
 
     def open(self, prefix: bytes, ciphertext: bytes, tag: bytes) -> bytes:
-        """Return authenticated plaintext. Authentication failure clears the session."""
+        """Return verified plaintext using the exact received prefix and four-byte tag.
+
+        Authentication failure raises OsdpError and clears the session. Start
+        a fresh handshake before sending or accepting more messages.
+        """
         data = _Span.borrow(ciphertext)
         written = _Size()
         with _temporary_output(data.length) as output:
