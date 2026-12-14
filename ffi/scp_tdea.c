@@ -1,19 +1,22 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/scp.h>
-#include "internal.h"
 #include "internal_ffi.h"
 
 #if TC_SCP_ENABLE_01 || TC_SCP_ENABLE_02
+/* A standalone key set cannot be used as an authenticated session. */
+enum { KEYS_01 = 0x101, KEYS_02 = 0x102 };
 typedef struct {
   uint32_t protocol;
   TC_SCP_TDEA_workspace scratch;
   union {
 #if TC_SCP_ENABLE_01
     TC_SCP01_session scp01;
+    TC_SCP01_session_keys keys01;
 #endif
 #if TC_SCP_ENABLE_02
     TC_SCP02_session scp02;
+    TC_SCP02_session_keys keys02;
 #endif
   } session;
 } tdea_storage;
@@ -22,16 +25,6 @@ typedef struct {
   char pad;
   tdea_storage storage;
 } aligned_tdea_storage;
-
-static TC_bytes span(TC_FFI_bytes value)
-{
-  return (TC_bytes){value.data, value.length};
-}
-
-static TC_buffer buffer(TC_FFI_workspace value)
-{
-  return (TC_buffer){value.data, value.capacity};
-}
 
 static TC_bytes region(const void* address, size_t length)
 {
@@ -64,7 +57,7 @@ static int buffers_valid(const TC_FFI_workspace* workspace, TC_bytes first, TC_b
 static TC_SCP_command native_command(const TC_FFI_scp_tdea_command* command)
 {
   return (TC_SCP_command){command->cla, command->ins, command->p1, command->p2,
-                          span(command->data)};
+                          ffi_bytes(command->data)};
 }
 
 static void export_command(TC_FFI_scp_tdea_command* output, TC_SCP_command native)
@@ -108,6 +101,23 @@ static void export_command(TC_FFI_scp_tdea_command* output, TC_SCP_command nativ
 #endif
 #endif
 
+int32_t TC_FFI_CALL TC_FFI_scp_tdea_implementation_check(uint32_t protocol, uint8_t implementation)
+{
+  switch (protocol) {
+#if TC_SCP_ENABLE_01
+  case TC_FFI_SCP01:
+    return ffi_result(TC_SCP01_implementation_check(implementation));
+#endif
+#if TC_SCP_ENABLE_02
+  case TC_FFI_SCP02:
+    return ffi_result(TC_SCP02_implementation_check(implementation));
+#endif
+  default:
+    (void)implementation;
+    return TC_FFI_UNSUPPORTED;
+  }
+}
+
 size_t TC_FFI_CALL TC_FFI_scp_tdea_session_size(uint32_t protocol)
 {
   switch (protocol) {
@@ -140,8 +150,46 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_session_clear(const TC_FFI_workspace* worksp
   tdea_storage* storage = storage_from(workspace);
   if (!storage)
     return TC_FFI_ARGUMENT;
+#if TC_SCP_ENABLE_01
+  if (storage->protocol == KEYS_01)
+    TC_SCP01_session_keys_clear(&storage->session.keys01);
+#endif
+#if TC_SCP_ENABLE_02
+  if (storage->protocol == KEYS_02)
+    TC_SCP02_session_keys_clear(&storage->session.keys02);
+#endif
   TC_secure_zero(storage, sizeof *storage);
   return TC_FFI_OK;
+#else
+  (void)workspace;
+  return TC_FFI_UNSUPPORTED;
+#endif
+}
+
+int32_t TC_FFI_CALL TC_FFI_scp_tdea_session_abort(const TC_FFI_workspace* workspace)
+{
+#if TC_SCP_ENABLE_01 || TC_SCP_ENABLE_02
+  tdea_storage* storage = storage_from(workspace);
+  if (!storage)
+    return TC_FFI_ARGUMENT;
+  switch (storage->protocol) {
+#if TC_SCP_ENABLE_01
+  case TC_FFI_SCP01:
+    if (storage->session.scp01.workspace != &storage->scratch)
+      return TC_FFI_ARGUMENT;
+    TC_SCP01_session_abort(&storage->session.scp01);
+    return TC_FFI_OK;
+#endif
+#if TC_SCP_ENABLE_02
+  case TC_FFI_SCP02:
+    if (storage->session.scp02.workspace != &storage->scratch)
+      return TC_FFI_ARGUMENT;
+    TC_SCP02_session_abort(&storage->session.scp02);
+    return TC_FFI_OK;
+#endif
+  default:
+    return TC_FFI_INVALID;
+  }
 #else
   (void)workspace;
   return TC_FFI_UNSUPPORTED;
@@ -157,12 +205,12 @@ int32_t TC_FFI_CALL TC_FFI_scp02_derive_card_challenge(const TC_FFI_workspace* w
   tdea_storage* storage = storage_from(workspace);
   if (!storage)
     return TC_FFI_ARGUMENT;
-  const TC_bytes reads[] = {span(command_mac_key), span(application_aid)};
+  const TC_bytes reads[] = {ffi_bytes(command_mac_key), ffi_bytes(application_aid)};
   if (!buffers_valid(workspace, region(output.data, output.capacity), NONE, NONE, reads,
                      sizeof reads / sizeof reads[0]))
     return TC_FFI_ARGUMENT;
   return ffi_result(
-      TC_SCP02_pseudorandom_challenge(&storage->scratch, reads[0], reads[1], buffer(output)));
+      TC_SCP02_pseudorandom_challenge(&storage->scratch, reads[0], reads[1], ffi_buffer(output)));
 #else
   (void)workspace;
   (void)command_mac_key;
@@ -172,28 +220,56 @@ int32_t TC_FFI_CALL TC_FFI_scp02_derive_card_challenge(const TC_FFI_workspace* w
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_scp_tdea_session_init(const TC_FFI_workspace* workspace,
-                                                 const TC_FFI_scp_tdea_configuration* configuration,
-                                                 const TC_FFI_scp_tdea_challenges* challenges)
+static int32_t initialize_tdea(int keys_only, const TC_FFI_workspace* workspace,
+                               const TC_FFI_scp_tdea_configuration* configuration,
+                               const TC_FFI_scp_tdea_challenges* challenges)
 {
 #if TC_SCP_ENABLE_01 || TC_SCP_ENABLE_02
   tdea_storage* storage = storage_from(workspace);
   if (!storage || !configuration || !challenges ||
-      (configuration->role != TC_FFI_SCP_HOST && configuration->role != TC_FFI_SCP_CARD))
+      (!keys_only && configuration->role != TC_FFI_SCP_HOST &&
+       configuration->role != TC_FFI_SCP_CARD))
     return TC_FFI_ARGUMENT;
   const TC_bytes reads[] = {region(configuration, sizeof *configuration),
                             region(challenges, sizeof *challenges),
-                            span(configuration->encryption_key),
-                            span(configuration->mac_key),
-                            span(configuration->data_encryption_key),
-                            span(challenges->host),
-                            span(challenges->card),
-                            span(challenges->sequence_counter),
-                            span(challenges->application_aid)};
+                            ffi_bytes(configuration->encryption_key),
+                            ffi_bytes(configuration->mac_key),
+                            ffi_bytes(configuration->data_encryption_key),
+                            ffi_bytes(challenges->host),
+                            ffi_bytes(challenges->card),
+                            ffi_bytes(challenges->sequence_counter),
+                            ffi_bytes(challenges->application_aid)};
   if (!buffers_valid(workspace, NONE, NONE, NONE, reads, sizeof reads / sizeof reads[0]) ||
       (storage->protocol && storage->protocol != configuration->protocol))
     return TC_FFI_ARGUMENT;
   TC_SCP_result outcome;
+  if (keys_only) {
+    if (storage->protocol || reads[8].length)
+      return TC_FFI_ARGUMENT;
+    switch (configuration->protocol) {
+#if TC_SCP_ENABLE_01
+    case TC_FFI_SCP01:
+      if (reads[4].length || reads[7].length)
+        return TC_FFI_ARGUMENT;
+      outcome = TC_SCP01_session_keys_derive(&storage->scratch, reads[2], reads[3], reads[5],
+                                             reads[6], &storage->session.keys01);
+      if (outcome == TC_SCP_OK)
+        storage->protocol = KEYS_01;
+      break;
+#endif
+#if TC_SCP_ENABLE_02
+    case TC_FFI_SCP02:
+      outcome = TC_SCP02_session_keys_derive(&storage->scratch, reads[2], reads[3], reads[4],
+                                             reads[7], &storage->session.keys02);
+      if (outcome == TC_SCP_OK)
+        storage->protocol = KEYS_02;
+      break;
+#endif
+    default:
+      return TC_FFI_UNSUPPORTED;
+    }
+    return ffi_result(outcome);
+  }
   const TC_SCP_role role = (TC_SCP_role)configuration->role;
   switch (configuration->protocol) {
 #if TC_SCP_ENABLE_01
@@ -224,11 +300,117 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_session_init(const TC_FFI_workspace* workspa
     storage->protocol = configuration->protocol;
   return ffi_result(outcome);
 #else
+  (void)keys_only;
   (void)workspace;
   (void)configuration;
   (void)challenges;
   return TC_FFI_UNSUPPORTED;
 #endif
+}
+
+int32_t TC_FFI_CALL TC_FFI_scp_tdea_session_init(const TC_FFI_workspace* workspace,
+                                                 const TC_FFI_scp_tdea_configuration* configuration,
+                                                 const TC_FFI_scp_tdea_challenges* challenges)
+{
+  return initialize_tdea(0, workspace, configuration, challenges);
+}
+
+int32_t TC_FFI_CALL TC_FFI_scp_tdea_derive_keys(const TC_FFI_workspace* workspace,
+                                                const TC_FFI_scp_tdea_configuration* configuration,
+                                                const TC_FFI_scp_tdea_challenges* challenges)
+{
+  return initialize_tdea(1, workspace, configuration, challenges);
+}
+
+static int32_t tdea_proof(const TC_FFI_workspace* workspace, uint32_t sender,
+                          const TC_FFI_scp_tdea_challenges* challenges, TC_FFI_workspace output,
+                          const TC_FFI_bytes* proof)
+{
+#if TC_SCP01_ENABLE_HOST || TC_SCP01_ENABLE_CARD || TC_SCP02_ENABLE_HOST || TC_SCP02_ENABLE_CARD
+  tdea_storage* storage = storage_from(workspace);
+  if (!storage || !challenges || challenges->application_aid.length ||
+      (sender != TC_FFI_SCP_HOST && sender != TC_FFI_SCP_CARD))
+    return TC_FFI_ARGUMENT;
+  const TC_bytes host = ffi_bytes(challenges->host);
+  const TC_bytes card = ffi_bytes(challenges->card);
+  const TC_bytes counter = ffi_bytes(challenges->sequence_counter);
+  const TC_bytes reads[] = {region(challenges, sizeof *challenges), host, card, counter,
+                            proof ? ffi_bytes(*proof) : NONE};
+  if (!buffers_valid(workspace, region(output.data, output.capacity), NONE, NONE, reads, 5))
+    return TC_FFI_ARGUMENT;
+  switch (storage->protocol) {
+#if TC_SCP01_ENABLE_HOST || TC_SCP01_ENABLE_CARD
+  case KEYS_01: {
+    const TC_bytes key = region(storage->session.keys01.encryption, TC_SCP_TDEA_KEY_BYTES);
+    if (counter.length)
+      return TC_FFI_ARGUMENT;
+#if TC_SCP01_ENABLE_HOST
+    if (!proof && sender == TC_FFI_SCP_HOST)
+      return ffi_result(
+          TC_SCP01_host_cryptogram(&storage->scratch, key, host, card, ffi_buffer(output)));
+    if (proof && sender == TC_FFI_SCP_CARD)
+      return ffi_result(
+          TC_SCP01_card_cryptogram_verify(&storage->scratch, key, host, card, ffi_bytes(*proof)));
+#endif
+#if TC_SCP01_ENABLE_CARD
+    if (!proof && sender == TC_FFI_SCP_CARD)
+      return ffi_result(
+          TC_SCP01_card_cryptogram(&storage->scratch, key, host, card, ffi_buffer(output)));
+    if (proof && sender == TC_FFI_SCP_HOST)
+      return ffi_result(
+          TC_SCP01_host_cryptogram_verify(&storage->scratch, key, host, card, ffi_bytes(*proof)));
+#endif
+    break;
+  }
+#endif
+#if TC_SCP02_ENABLE_HOST || TC_SCP02_ENABLE_CARD
+  case KEYS_02: {
+    const TC_bytes key = region(storage->session.keys02.encryption, TC_SCP_TDEA_KEY_BYTES);
+#if TC_SCP02_ENABLE_HOST
+    if (!proof && sender == TC_FFI_SCP_HOST)
+      return ffi_result(TC_SCP02_host_cryptogram(&storage->scratch, key, host, counter, card,
+                                                 ffi_buffer(output)));
+    if (proof && sender == TC_FFI_SCP_CARD)
+      return ffi_result(TC_SCP02_card_cryptogram_verify(&storage->scratch, key, host, counter, card,
+                                                        ffi_bytes(*proof)));
+#endif
+#if TC_SCP02_ENABLE_CARD
+    if (!proof && sender == TC_FFI_SCP_CARD)
+      return ffi_result(TC_SCP02_card_cryptogram(&storage->scratch, key, host, counter, card,
+                                                 ffi_buffer(output)));
+    if (proof && sender == TC_FFI_SCP_HOST)
+      return ffi_result(TC_SCP02_host_cryptogram_verify(&storage->scratch, key, host, counter, card,
+                                                        ffi_bytes(*proof)));
+#endif
+    break;
+  }
+#endif
+  default:
+    return TC_FFI_INVALID;
+  }
+#else
+  (void)workspace;
+  (void)sender;
+  (void)challenges;
+  (void)output;
+  (void)proof;
+#endif
+  return TC_FFI_UNSUPPORTED;
+}
+
+int32_t TC_FFI_CALL TC_FFI_scp_tdea_cryptogram(const TC_FFI_workspace* workspace, uint32_t sender,
+                                               const TC_FFI_scp_tdea_challenges* challenges,
+                                               TC_FFI_workspace output)
+{
+  return tdea_proof(workspace, sender, challenges, output, NULL);
+}
+
+int32_t TC_FFI_CALL TC_FFI_scp_tdea_verify_cryptogram(const TC_FFI_workspace* workspace,
+                                                      uint32_t sender,
+                                                      const TC_FFI_scp_tdea_challenges* challenges,
+                                                      TC_FFI_bytes proof)
+{
+  return tdea_proof(workspace, sender, challenges, (TC_FFI_workspace){NULL, 0}, &proof);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp_tdea_card_cryptogram(const TC_FFI_workspace* workspace,
@@ -241,8 +423,8 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_card_cryptogram(const TC_FFI_workspace* work
     return TC_FFI_ARGUMENT;
   TC_SCP_result outcome;
   switch (storage->protocol) {
-    SCP01_CARD(storage, card_session_cryptogram, buffer(output))
-    SCP02_CARD(storage, card_session_cryptogram, buffer(output))
+    SCP01_CARD(storage, card_session_cryptogram, ffi_buffer(output))
+    SCP02_CARD(storage, card_session_cryptogram, ffi_buffer(output))
   default:
     outcome = TC_SCP_UNSUPPORTED;
     break;
@@ -260,7 +442,7 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_host_verify(const TC_FFI_workspace* workspac
 {
 #if TC_SCP01_ENABLE_HOST || TC_SCP02_ENABLE_HOST
   tdea_storage* storage = storage_from(workspace);
-  const TC_bytes input = span(cryptogram);
+  const TC_bytes input = ffi_bytes(cryptogram);
   if (!storage || !buffers_valid(workspace, NONE, NONE, NONE, &input, 1))
     return TC_FFI_ARGUMENT;
   TC_SCP_result outcome;
@@ -293,8 +475,8 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_host_external_command(const TC_FFI_workspace
   TC_SCP_command native = {0};
   TC_SCP_result outcome;
   switch (storage->protocol) {
-    SCP01_HOST(storage, host_external_command, cla, security_level, buffer(output), &native)
-    SCP02_HOST(storage, host_external_command, cla, security_level, buffer(output), &native)
+    SCP01_HOST(storage, host_external_command, cla, security_level, ffi_buffer(output), &native)
+    SCP02_HOST(storage, host_external_command, cla, security_level, ffi_buffer(output), &native)
   default:
     outcome = TC_SCP_UNSUPPORTED;
     break;
@@ -342,7 +524,7 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_card_external_accept(const TC_FFI_workspace*
   tdea_storage* storage = storage_from(workspace);
   if (!storage || !command)
     return TC_FFI_ARGUMENT;
-  const TC_bytes reads[] = {region(command, sizeof *command), span(command->data)};
+  const TC_bytes reads[] = {region(command, sizeof *command), ffi_bytes(command->data)};
   if (!buffers_valid(workspace, NONE, NONE, NONE, reads, sizeof reads / sizeof reads[0]))
     return TC_FFI_ARGUMENT;
   TC_SCP_result outcome;
@@ -369,14 +551,14 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_command_protect(const TC_FFI_workspace* work
   tdea_storage* storage = storage_from(workspace);
   if (!storage || !command || !written)
     return TC_FFI_ARGUMENT;
-  const TC_bytes reads[] = {region(command, sizeof *command), span(command->data)};
+  const TC_bytes reads[] = {region(command, sizeof *command), ffi_bytes(command->data)};
   if (!buffers_valid(workspace, region(output.data, output.capacity),
                      region(written, sizeof *written), NONE, reads, sizeof reads / sizeof reads[0]))
     return TC_FFI_ARGUMENT;
   TC_SCP_result outcome;
   switch (storage->protocol) {
-    SCP01_HOST(storage, command_protect, native_command(command), buffer(output), written)
-    SCP02_HOST(storage, command_protect, native_command(command), buffer(output), written)
+    SCP01_HOST(storage, command_protect, native_command(command), ffi_buffer(output), written)
+    SCP02_HOST(storage, command_protect, native_command(command), ffi_buffer(output), written)
   default:
     outcome = TC_SCP_UNSUPPORTED;
     break;
@@ -397,7 +579,7 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_command_unprotect(const TC_FFI_workspace* wo
 {
 #if TC_SCP01_ENABLE_CARD || TC_SCP02_ENABLE_CARD
   tdea_storage* storage = storage_from(workspace);
-  const TC_bytes input = span(apdu);
+  const TC_bytes input = ffi_bytes(apdu);
   if (!storage || !command ||
       !buffers_valid(workspace, region(plaintext.data, plaintext.capacity),
                      region(command, sizeof *command), NONE, &input, 1))
@@ -405,8 +587,8 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_command_unprotect(const TC_FFI_workspace* wo
   TC_SCP_command native = {0};
   TC_SCP_result outcome;
   switch (storage->protocol) {
-    SCP01_CARD(storage, command_unprotect, input, buffer(plaintext), &native)
-    SCP02_CARD(storage, command_unprotect, input, buffer(plaintext), &native)
+    SCP01_CARD(storage, command_unprotect, input, ffi_buffer(plaintext), &native)
+    SCP02_CARD(storage, command_unprotect, input, ffi_buffer(plaintext), &native)
   default:
     outcome = TC_SCP_UNSUPPORTED;
     break;
@@ -432,14 +614,15 @@ int32_t TC_FFI_CALL TC_FFI_scp02_response_protect(const TC_FFI_workspace* worksp
   tdea_storage* storage = storage_from(workspace);
   if (!storage || !command || !written)
     return TC_FFI_ARGUMENT;
-  const TC_bytes reads[] = {region(command, sizeof *command), span(command->data), span(data)};
+  const TC_bytes reads[] = {region(command, sizeof *command), ffi_bytes(command->data),
+                            ffi_bytes(data)};
   if (!buffers_valid(workspace, region(output.data, output.capacity),
                      region(written, sizeof *written), NONE, reads, sizeof reads / sizeof reads[0]))
     return TC_FFI_ARGUMENT;
   return storage->protocol == TC_FFI_SCP02
              ? ffi_result(TC_SCP02_response_protect(&storage->session.scp02,
-                                                    native_command(command), span(data),
-                                                    status_word, buffer(output), written))
+                                                    native_command(command), ffi_bytes(data),
+                                                    status_word, ffi_buffer(output), written))
              : TC_FFI_UNSUPPORTED;
 #else
   (void)workspace;
@@ -462,15 +645,16 @@ int32_t TC_FFI_CALL TC_FFI_scp02_response_unprotect(const TC_FFI_workspace* work
   tdea_storage* storage = storage_from(workspace);
   if (!storage || !command || !written || !status_word)
     return TC_FFI_ARGUMENT;
-  const TC_bytes reads[] = {region(command, sizeof *command), span(command->data), span(response)};
+  const TC_bytes reads[] = {region(command, sizeof *command), ffi_bytes(command->data),
+                            ffi_bytes(response)};
   if (!buffers_valid(workspace, region(plaintext.data, plaintext.capacity),
                      region(written, sizeof *written), region(status_word, sizeof *status_word),
                      reads, sizeof reads / sizeof reads[0]))
     return TC_FFI_ARGUMENT;
   return storage->protocol == TC_FFI_SCP02
              ? ffi_result(TC_SCP02_response_unprotect(&storage->session.scp02,
-                                                      native_command(command), span(response),
-                                                      buffer(plaintext), written, status_word))
+                                                      native_command(command), ffi_bytes(response),
+                                                      ffi_buffer(plaintext), written, status_word))
              : TC_FFI_UNSUPPORTED;
 #else
   (void)workspace;
@@ -490,7 +674,7 @@ int32_t TC_FFI_CALL TC_FFI_scp02_begin_rmac(const TC_FFI_workspace* workspace,
   tdea_storage* storage = storage_from(workspace);
   if (!storage || !command)
     return TC_FFI_ARGUMENT;
-  const TC_bytes reads[] = {region(command, sizeof *command), span(command->data)};
+  const TC_bytes reads[] = {region(command, sizeof *command), ffi_bytes(command->data)};
   if (!buffers_valid(workspace, NONE, NONE, NONE, reads, sizeof reads / sizeof reads[0]))
     return TC_FFI_ARGUMENT;
   return storage->protocol == TC_FFI_SCP02
@@ -511,13 +695,13 @@ int32_t TC_FFI_CALL TC_FFI_scp02_card_end_rmac(const TC_FFI_workspace* workspace
   tdea_storage* storage = storage_from(workspace);
   if (!storage || !command)
     return TC_FFI_ARGUMENT;
-  const TC_bytes reads[] = {region(command, sizeof *command), span(command->data)};
+  const TC_bytes reads[] = {region(command, sizeof *command), ffi_bytes(command->data)};
   if (!buffers_valid(workspace, region(current_rmac.data, current_rmac.capacity), NONE, NONE, reads,
                      sizeof reads / sizeof reads[0]))
     return TC_FFI_ARGUMENT;
   return storage->protocol == TC_FFI_SCP02
              ? ffi_result(TC_SCP02_card_end_rmac(&storage->session.scp02, native_command(command),
-                                                 buffer(current_rmac)))
+                                                 ffi_buffer(current_rmac)))
              : TC_FFI_UNSUPPORTED;
 #else
   (void)workspace;
@@ -535,13 +719,13 @@ int32_t TC_FFI_CALL TC_FFI_scp02_host_end_rmac(const TC_FFI_workspace* workspace
   tdea_storage* storage = storage_from(workspace);
   if (!storage || !command)
     return TC_FFI_ARGUMENT;
-  const TC_bytes reads[] = {region(command, sizeof *command), span(command->data),
-                            span(received_rmac)};
+  const TC_bytes reads[] = {region(command, sizeof *command), ffi_bytes(command->data),
+                            ffi_bytes(received_rmac)};
   if (!buffers_valid(workspace, NONE, NONE, NONE, reads, sizeof reads / sizeof reads[0]))
     return TC_FFI_ARGUMENT;
   return storage->protocol == TC_FFI_SCP02
              ? ffi_result(TC_SCP02_host_end_rmac(&storage->session.scp02, native_command(command),
-                                                 status_word, span(received_rmac)))
+                                                 status_word, ffi_bytes(received_rmac)))
              : TC_FFI_UNSUPPORTED;
 #else
   (void)workspace;
