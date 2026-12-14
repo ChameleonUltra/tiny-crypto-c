@@ -158,19 +158,38 @@ class PackageTests(unittest.TestCase):
             self.assertFalse({"tests", "tools", "benchmarks", "docs"} &
                              {path.parts[0] for path in map(Path, staged)})
 
-    def test_workflows_do_not_publish_embedded_packages(self):
-        workflows = "\n".join(
-            path.read_text() for path in sorted((ROOT / ".github/workflows").glob("*.yml"))
-        ).lower()
-        forbidden = (
-            "pio pkg publish",
-            "platformio.org/publish",
-            "arduino/library-registry",
-            "arduino-cli lib publish",
-        )
-        for command in forbidden:
-            with self.subTest(command=command):
-                self.assertNotIn(command, workflows)
+    def test_embedded_uploads_are_confined_to_the_publisher(self):
+        folder = ROOT / ".github/workflows"
+        for path in sorted(folder.glob("*.y*ml")):
+            workflow = path.read_text().lower()
+            with self.subTest(path=path.name):
+                for command in ("platformio.org/publish", "arduino/library-registry",
+                                "arduino-cli lib publish"):
+                    self.assertNotIn(command, workflow)
+                expected = 1 if path.name == "publish.yml" else 0
+                self.assertEqual(len(re.findall(r"\b(?:pio|platformio)\s+pkg\s+publish\b",
+                                                workflow)), expected)
+
+    def test_platformio_requires_manual_dispatch_and_the_tested_archive(self):
+        workflow = (ROOT / ".github/workflows/publish.yml").read_text()
+        triggers = re.search(r"(?m)^on:\n((?:[ \t].*\n)+)", workflow)
+        self.assertIsNotNone(triggers)
+        self.assertEqual(re.findall(r"(?m)^  (\S+):", triggers[1]), ["workflow_dispatch"])
+        jobs = dict(re.findall(r"(?m)^  ([\w-]+):\n((?:(?:    .*|)\n)+)",
+                               workflow.split("\njobs:\n", 1)[1]))
+        for check in ('refs/tags/v', 'head_sha="$GITHUB_SHA"', 'event=push',
+                      '.head_branch == $tag', '.name == "Release gate" and .conclusion == "success"',
+                      'ci-run: ${{ steps.gate.outputs.run }}'):
+            self.assertIn(check, jobs["verify"])
+        job = jobs["platformio"]
+        for line in ("needs: verify", "if: inputs.registry == 'platformio'", "environment: platformio",
+                     "run-id: ${{ needs.verify.outputs.ci-run }}", "name: platformio-${{ github.sha }}"):
+            self.assertIn(line, job)
+        self.assertIn("actions/download-artifact@", job)
+        self.assertIn('and .version == $version', job)
+        self.assertIn("pio pkg publish tiny-crypto-c.tar.gz --type library --owner mistial ", job)
+        self.assertEqual(workflow.count("secrets.PLATFORMIO_AUTH_TOKEN"), 1)
+        self.assertIn("secrets.PLATFORMIO_AUTH_TOKEN", job)
 
     def test_python_distribution(self):
         self.assertEqual(read_match("bindings/python/pyproject.toml", r'^name = "([^"]+)"$'),
