@@ -1,0 +1,12 @@
+schema=1
+label=TC-25
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796758286
+physical_label=Card Auth Invalid Signature
+identification=operator-confirmed
+twic_9e_chain=error 7 at 0 depth lookup: certificate signature failure
+piv_9e_chain=error 7 at 0 depth lookup: certificate signature failure

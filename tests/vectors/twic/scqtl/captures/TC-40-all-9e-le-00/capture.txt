@@ -1,0 +1,15 @@
+schema=1
+label=TC-40
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796758600
+physical_label=Golden Nextgen
+identification=operator-confirmed
+twic_9e_chain=verified
+piv_9e_chain=verified
+chuid_cms_digest=sha256; signature=verified
+chuid_signer_chain=verified
+security_object_cms_digest=sha256; signature=verified

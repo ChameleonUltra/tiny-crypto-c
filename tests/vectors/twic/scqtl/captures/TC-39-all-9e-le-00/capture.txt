@@ -1,0 +1,14 @@
+schema=1
+label=TC-39
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796758549
+physical_label=Golden SHA1 Test Card
+identification=operator-confirmed
+twic_9e_certificate=rsaEncryption; issuer_signature=sha256WithRSAEncryption; chain=verified
+piv_9e_certificate=rsaEncryption; issuer_signature=sha256WithRSAEncryption; chain=verified
+chuid_cms_digest=sha256; signature=verified
+security_object_cms_digest=sha1

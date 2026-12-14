@@ -1,0 +1,16 @@
+schema=1
+label=TC-24
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796758220
+physical_label=Card Auth on CCL
+identification=operator-confirmed
+ccl_check=twic: matches signed CHUID=False; production CCL member=False
+ccl_check=piv: matches signed CHUID=False; production CCL member=False
+ccl_check=signed-chuid: matches signed CHUID=True; production CCL member=False
+ccl_check=unsigned-chuid: matches signed CHUID=True; production CCL member=False
+ccl_check=TWIC and PIV certificate FASC-N agree=True
+ccl_check=Official test CCL not available; test cancellation not evaluated
