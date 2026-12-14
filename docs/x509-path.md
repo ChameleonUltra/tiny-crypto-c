@@ -4,6 +4,10 @@
 
 # X.509 path validation
 
+A certificate path links a target certificate to a trust anchor your application has already
+approved. If you know the chain order, supply it directly. If you have a collection of
+possible issuers, let path discovery search for a valid chain.
+
 Include `<tiny_crypto/x509_path.h>` and enable `TINY_CRYPTO_ENABLE_X509_PATH_VALIDATE`
 to validate an ordered certificate path against an explicit trust anchor.
 Enable `TINY_CRYPTO_ENABLE_X509_PATH_DISCOVER` to discover and validate a path from a
@@ -173,6 +177,13 @@ shared buffers, so keep those and the source snapshot alive.
 - `TC_X509_PATH_ERROR`: invalid arguments or options, overlapping storage, a provider error or a
   storage source that failed to supply bytes. Invalid options, such as `options.at` or a malformed
   initial-policy OID, are reported before any work is charged.
+
+A certificate reader can decode an extension that the path validator cannot process.
+For example, the general path validator returns `TC_X509_PATH_UNSUPPORTED` for a critical
+CRL distribution points, authority information access, authority key identifier,
+subject key identifier or issuer alternative name extension. A recognized OID alone
+cannot satisfy [RFC 5280 section 4.2](https://www.rfc-editor.org/rfc/rfc5280#section-4.2).
+SCP11 peer validation also checks its protocol-specific leaf extensions.
 
 Only `VALID` authorizes the returned key under the supplied settings. Other results leave `out`
 unchanged. Workspace and provider state may change on any result. Revocation needs a separate check.

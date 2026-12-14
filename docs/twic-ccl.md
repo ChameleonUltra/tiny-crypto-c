@@ -4,6 +4,10 @@
 
 # TWIC canceled card lists
 
+Use the Canceled Card List (CCL) to check whether a credential appears in a particular
+publication. A negative lookup only establishes absence from that list. Check the list's
+source and age before relying on the result.
+
 Enable `TINY_CRYPTO_ENABLE_TWIC_CCL=ON` (on in the desktop profile) and include
 `<tiny_crypto/twic_ccl.h>`. The reader has no cryptographic dependencies.
 Use `TINY_CRYPTO_TWIC_CCL_OPERATIONS` to select specific operations. A reader
@@ -55,9 +59,10 @@ check, so call the helper at the application's policy boundary.
 
 Deployment rules:
 
-- TSA's *TWIC NEXGEN & Legacy, Part 4, version 4*, §2.6 directs PACS implementations to download
-  daily, verify the message digest, keep the previous list and warn after an unavailable or empty
-  download, and warn when the list is older than three days.
+- TSA's *TWIC NEXGEN & Legacy, Part 4*, v4 §2.6 and October 2026 §2.7 require regular retrieval
+  and verification of the message digest. Keep the previous list if the download is unavailable
+  or empty. An empty download requires a warning. TSA recommends daily retrieval and warnings
+  for an unavailable download or a list older than three days.
 - For maritime checks,
   [33 CFR 101.525](https://www.ecfr.gov/current/title-33/chapter-I/subchapter-H/part-101/subpart-E/section-101.525)
   limits information age to seven days at MARSEC Level 1 and one day at Levels 2 and 3, requires an
@@ -161,7 +166,8 @@ In a configured test build, build `test_twic_ccl` and run
 invalid rows, chunk boundaries, truncation, limits, sink failures and the storage example, with no
 network access.
 
-To check a downloaded feed:
+The external case reads the dated 2026-12-08 CCL and its MD5 sidecar from the
+SC QTL fixtures by default. To check another feed, supply both overrides together.
 
 ```sh
 TC_TEST_TWIC_CCL=/path/to/CCL.CSV \
@@ -169,6 +175,6 @@ TC_TEST_TWIC_CCL_MD5=the_32_hex_digits_from_CCL.CSV.MD5 \
   ./build/test_twic_ccl
 ```
 
-The case skips when `TC_TEST_TWIC_CCL` is unset and requires the MD5 when it is set. It verifies
-the checksum with the library, builds a sorted image, looks up every identifier through the index,
-and compares mutated queries with the C library's `bsearch`.
+The test rejects incomplete overrides. It verifies the checksum with the library, builds a
+sorted image, looks up every identifier through the index, and compares mutated queries
+with the C library's `bsearch`.

@@ -12,37 +12,37 @@ commands build from `examples/credential_check`. For saved card objects, see
 The commands need an installed tiny-crypto-c package with TWIC support (`TC_ENABLE_TWIC`). The
 `desktop` resource profile and the `twic` [application target](targets.md) enable everything they
 use. A custom selection needs TLV with BER, DER, APDU, the PIV commands, CHUID, objects, OIDs,
-catalog and key proofs, FASC-N, TWIC with UUID, TPK and CCL, X.509 with path validation and
-revocation, CMS with validation, credential validation, key challenges, GZIP, RSA, EC and the
-certificates' hashes, including SHA-1.
+catalog and PIV key proofs, `TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF`, FASC-N, TWIC with UUID,
+TPK and CCL, X.509 with path validation,
+revocation and `TINY_CRYPTO_ENABLE_X509_CRL_PREPARE_SOURCE`, CMS with validation, credential
+validation, key challenges, GZIP, RSA, EC and the certificates' hashes, including SHA-1.
+
+Build the [installed clients](examples.md#installed-clients) with `project=credential_check`.
+The build produces both commands. Select a reader by name.
 
 ```sh
-cmake -S examples/credential_check -B build/credential-check \
-  -DCMAKE_PREFIX_PATH=/path/to/tiny-crypto-install
-cmake --build build/credential-check
-ctest --test-dir build/credential-check --output-on-failure
-build/credential-check/credential_check --reader 'Your PC/SC reader name'
+build/credential_check/credential_check --reader 'Your PC/SC reader name'
 ```
-
-macOS builds use the system PC/SC framework. Linux builds need the PC/SC development package and
-`pkg-config`. The CTest entries cover help and argument handling.
 
 ## Authenticate a TWIC card
 
 ```sh
-build/credential-check/twic_authenticate \
+build/credential_check/twic_authenticate \
   --reader 'Your PC/SC reader name' \
   --root /path/to/approved-root.der \
   --root-sha256 64-hex-digit-provisioned-fingerprint \
   --issuer /path/to/issuer.der \
   --ccl /path/to/provisioned-ccl.bin \
+  --ccl-sha256 64-hex-digit-provisioned-ccl-fingerprint \
+  --ccl-published "$ccl_publication_unix" \
   --marsec-level 1
 ```
 
 The command selects the TWIC application and reads the slot 9E certificate. Legacy TWIC switches
 to its PIV application for that step. It accepts either registered PIV/TWIC card-authentication
 purpose OID, validates the path and identifiers, checks the CCL, and verifies a fresh card challenge
-with native crypto. NEXGEN requires RSA-2048. RSA-1024 requires `--allow-rsa1024`. No PIN is sent.
+with native crypto. NEXGEN accepts RSA-2048 or P-384. RSA-1024 requires `--allow-rsa1024`. No PIN
+is sent.
 
 | Option                       | Meaning                                                           |
 | ---------------------------- | ----------------------------------------------------------------- |
@@ -51,8 +51,10 @@ with native crypto. NEXGEN requires RSA-2048. RSA-1024 requires `--allow-rsa1024
 | `--root-sha256`              | SHA-256 of the exact DER root, from the same trusted channel      |
 | `--issuer`                   | Untrusted issuer candidate, up to three, omitted for direct issue |
 | `--ccl`                      | Packed CCL image from a completed import                          |
+| `--ccl-sha256`               | SHA-256 of the exact packed image from trusted provisioning       |
+| `--ccl-published`            | Publication time in Unix seconds from the same trusted record     |
 | `--marsec-level`             | 1, 2 or 3 (default 1), which sets the CCL age limit               |
-| `--minimum-publication`      | Floor in Unix seconds for the CCL file creation time              |
+| `--minimum-publication`      | Floor in Unix seconds for the CCL publication time                |
 | `--allow-rsa1024`            | Accept RSA-1024 card keys on TWIC Legacy                          |
 | `--rsa-padding`              | `v15` (default) or `pss` for RSA card challenges                  |
 | `--extended-reads`           | Read objects with extended APDUs                                  |
@@ -64,10 +66,11 @@ own signature is outside the path checks. A root file that differs from `--root-
 before card access.
 
 The `--ccl` file holds sorted 25-byte FASC-Ns (see [indexed storage](twic-ccl.md#indexed-storage)).
-The command reads it into its own buffer and closes it before opening the card, with no network
-retrieval. Its age comes from the file creation time: up to seven days at MARSEC level 1 and one day
-at levels 2 and 3. A missing or future creation time fails. Copying or rebuilding the file can reset
-that time, so preserve the acquisition date when preparing the image. Provision the latest list,
+The command reads and verifies the image before opening the card. Set `ccl_publication_unix`
+from trusted publication metadata and provision the image digest with it. The publication
+age limit is seven days at MARSEC level 1 and one day at levels 2 and 3. A future publication
+time, a stale publication time, or a digest mismatch fails before card access.
+Provision the latest list,
 refresh it within 12 hours of a MARSEC increase, and track level changes in the system that
 supplies the CCL ([33 CFR 101.525](https://www.law.cornell.edu/cfr/text/33/101.525)).
 
@@ -96,11 +99,13 @@ aborts the command. Reader access is exclusive. Cleanup releases it with `SCARD_
 Add content-signer trust and revocation inputs:
 
 ```sh
-build/credential-check/twic_authenticate \
+build/credential_check/twic_authenticate \
   --reader 'Your PC/SC reader name' \
   --root /path/to/approved-card-root.der \
   --root-sha256 64-hex-digit-card-root-fingerprint \
   --ccl /path/to/provisioned-ccl.bin \
+  --ccl-sha256 64-hex-digit-provisioned-ccl-fingerprint \
+  --ccl-published "$ccl_publication_unix" \
   --marsec-level 1 \
   --chuid-root /path/to/approved-content-root.der \
   --chuid-root-sha256 64-hex-digit-content-root-fingerprint \
@@ -120,11 +125,13 @@ signer candidates, in bounded windows with a 64 MiB limit per file. Keep the fil
 the operation. Unsupported or oversized entries fail. Parsed CRL metadata and serial results stay
 held through the final time check, which repeats the card path's revocation check.
 
-After the card proof, the command reads the CHUID from the PIV application on Legacy TWIC and the
-TWIC application on NEXGEN, into its own 16 KiB locked buffer, and runs [CHUID
+After the card proof, the command selects the TWIC application again on Legacy cards. NEXGEN card
+proof already uses the TWIC application. The command reads the signed CHUID from that application
+into its own 16 KiB locked buffer and runs [CHUID
 validation](cms.md#validate-a-chuid-against-a-card-certificate). Unsigned CHUIDs fail.
 
-- `--chuid-ber` selects [TWIC BER attribute compatibility](cms.md). DER is the default.
+- `--chuid-ber` selects [TWIC BER attribute compatibility](cms.md).
+  `--cms-ber-envelope` independently enables BER framing. Both default to DER.
 - `--cms-rsa-parameters allow-absent` accepts RSA signatures that omit the NULL algorithm
   parameters in the CHUID, biometric and Security Object signatures. It requires `--chuid-root`.
   `null`, the default, requires them.
@@ -186,7 +193,7 @@ pool with `TC_PIV_inventory_clear`.
 ## Inspect both applications
 
 ```sh
-build/credential-check/credential_check --reader NAME [--twic-unsigned-chuid]
+build/credential_check/credential_check --reader NAME [--twic-unsigned-chuid]
 ```
 
 `credential_check` selects the TWIC and PIV applications and reads their CHUID and
@@ -262,7 +269,9 @@ TWIC application and `TC_TWIC_LEGACY_CARD` after selecting the Legacy card's PIV
 The helper discovers the path from the source's issuer candidates and anchors. The path purpose
 must be the registered PIV or TWIC card-authentication OID the certificate uses, with
 digital-signature key usage and an explicit extended key usage match. It then reads the
-identifiers, checks CCL freshness and cancellation, and proves possession of the card key. A second
+identifiers, checks CCL freshness and cancellation, and proves possession of the card key. The
+NEXGEN proof draws 127 fresh random bytes before hashing the challenge (TWIC Part 3 section 4.4.4,
+step 12). A second
 CCL query catches a publication that supersedes the snapshot during card I/O. The command checks
 the snapshot again before its final path check.
 

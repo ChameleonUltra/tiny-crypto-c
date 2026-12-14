@@ -4,6 +4,10 @@
 
 # PIV secure-messaging CVCs
 
+A card-verifiable certificate (CVC) links the public key used for secure messaging to a
+signer. Start by validating the signer's certificate. Then check the CVC chain before using
+the card key.
+
 Include `<tiny_crypto/piv_cvc.h>`. `TC_PIV_CVC_read` reads a complete `7F21` container and returns
 borrowed fields, including the original signed TLVs. `TC_PIV_CVC_chain_verify` verifies a card
 CVC and an optional intermediate under a content-signing certificate that the caller has already

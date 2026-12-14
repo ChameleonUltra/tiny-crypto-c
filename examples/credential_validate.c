@@ -101,6 +101,39 @@ static ExampleTWICResult proof_result(TC_PIV_result result)
   }
 }
 
+static TC_PIV_result prove_twic_card(TC_PIV_link* link, const ExampleTWICRequest* request,
+                                     const TC_X509_certificate* certificate,
+                                     const TC_X509_path_options* options, TC_random_source random,
+                                     TC_PIV_key_proof_workspace* proof_workspace,
+                                     TC_work_budget* work)
+{
+  if (request->profile == TC_TWIC_NEXGEN_CARD) {
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+    /* TWIC Part 3 section 4.4.4 requires a challenge of at least 127 random bytes. */
+    TC_TWIC_nexgen_proof_algorithm algorithm;
+    if (certificate->public_key.type == TC_KEY_EC)
+      algorithm = TC_TWIC_NEXGEN_PROOF_ECDSA_P384;
+    else if (request->rsa_padding == TC_PIV_RSA_PSS)
+      algorithm = TC_TWIC_NEXGEN_PROOF_RSA_2048_PSS;
+    else if (request->rsa_padding == TC_PIV_RSA_PKCS1_V15)
+      algorithm = TC_TWIC_NEXGEN_PROOF_RSA_2048_PKCS1_V15;
+    else
+      return TC_PIV_ARGUMENT;
+    const TC_TWIC_nexgen_proof_request proof = {certificate, TC_TWIC_NEXGEN_PROOF_TWIC_APPLICATION,
+                                                algorithm};
+    return TC_TWIC_nexgen_key_prove(link, &proof, random, &options->signatures, proof_workspace,
+                                    work);
+#else
+    return TC_PIV_UNSUPPORTED;
+#endif
+  }
+  const TC_PIV_key_proof_request proof = {
+      certificate,
+      {TC_TWIC_LEGACY_CARD, options->at, request->rsa_padding, request->allow_rsa1024},
+      TC_PIV_KEY_CARD_AUTHENTICATION};
+  return TC_PIV_key_prove(link, &proof, random, &options->signatures, proof_workspace, work);
+}
+
 ExampleTWICResult example_twic_authenticate(TC_PIV_link* link, const ExampleTWICRequest* request,
                                             TC_random_source random,
                                             ExampleTWICWorkspace* workspace, size_t* work)
@@ -167,16 +200,10 @@ ExampleTWICResult example_twic_authenticate(TC_PIV_link* link, const ExampleTWIC
                                            identity.identifiers.fascn);
   if (result != EXAMPLE_TWIC_AUTHENTICATED)
     goto cleanup;
-  /* TC_PIV_key_prove applies the SP 800-78-5 and TWIC key policy to the
-   * validated certificate. */
-  const TC_PIV_key_proof_request proof = {
-      &identity.certificate,
-      {request->profile, options.at, request->rsa_padding, request->allow_rsa1024},
-      TC_PIV_KEY_CARD_AUTHENTICATION};
   TC_work_budget budget = {*work > UINT32_MAX ? UINT32_MAX : (uint32_t)*work};
   const uint32_t before = budget.remaining;
-  result = proof_result(
-      TC_PIV_key_prove(link, &proof, random, &options.signatures, &workspace->proof, &budget));
+  result = proof_result(prove_twic_card(link, request, &identity.certificate, &options, random,
+                                        &workspace->proof, &budget));
   *work -= before - budget.remaining;
   /* A publication during card I/O supersedes the held cancellation list. */
   if (result == EXAMPLE_TWIC_AUTHENTICATED)

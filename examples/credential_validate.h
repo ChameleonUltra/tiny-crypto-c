@@ -32,7 +32,7 @@ typedef struct {
   const TC_TWIC_CCL_snapshot* ccl;
   uint64_t ccl_max_age, ccl_minimum_publication;
   size_t ccl_reads;
-  /* RSA challenge encoding. EC keys use their curve's hash policy. */
+  /* RSA challenge encoding. Legacy EC keys use their curve's hash policy. */
   TC_PIV_rsa_padding rsa_padding;
 } ExampleTWICRequest;
 
@@ -63,8 +63,9 @@ TC_TLV_result example_read_card_identity(TC_bytes encoded, TC_PIV_card_profile p
                                          size_t* work, ExampleCardIdentity* out);
 
 /* TWIC Part 2 section 7.5 active-card authentication on the application
- * selected on link: TWIC on NEXGEN cards, PIV on Legacy cards. TC_PIV_key_prove
- * performs the 9E proof under request->profile. Hold the reader
+ * selected on link: TWIC on NEXGEN cards, PIV on Legacy cards. The NEXGEN RSA
+ * proof needs TC_ENABLE_TWIC_NEXGEN_KEY_PROOF and a 127-byte random challenge.
+ * Hold the reader
  * transaction, trust source, certificate and acquired CCL snapshot throughout
  * the call. path supplies the evaluation time, policy and crypto provider. Its
  * purpose must be a registered PIV/TWIC card-authentication OID. Required

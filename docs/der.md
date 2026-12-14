@@ -8,7 +8,38 @@ Enable `TINY_CRYPTO_ENABLE_TLV=ON` and `TINY_CRYPTO_ENABLE_DER=ON`, then include
 `<tiny_crypto/der.h>`. Each reader checks one complete DER value and returns borrowed views of its
 contents. The readers build on the [TLV readers](tlv.md) and share `TC_TLV_result`.
 
-## Quick start
+## Read a SHA-256 algorithm identifier
+
+When you read a signed message, the digest algorithm field tells you which
+hash to compute. In DER (Distinguished Encoding Rules), that field groups
+an object identifier (OID) with optional parameters. The OID names the hash.
+
+```text
+Sequence   OID     SHA-256 identifier           Parameters
+30 0b      06 09   60 86 48 01 65 03 04 02 01
+30 0d      06 09   60 86 48 01 65 03 04 02 01   05 00
+```
+
+The first row contains 11 bytes after the sequence header. Two bytes
+introduce the OID and nine identify SHA-256. The second row adds an
+explicit NULL. Its tag (`05`) and length (`00`) take two more bytes,
+so the sequence length increases from 11 (`0b`) to 13 (`0d`).
+
+Pass the whole row to `TC_DER_algorithm_identifier`. On `TC_TLV_OK`, the
+`oid` field points to the nine identifier bytes. The `parameters` field
+has length zero for the first row and two for the second. For SHA-256 in
+CMS, [RFC 5754 §2](https://www.rfc-editor.org/rfc/rfc5754.html#section-2)
+requires readers to accept both forms and writers to use the first.
+Keep the original bytes when the signature covers this field.
+
+[Run the C example](https://tiny-crypto.mistial.dev/c/der/) to inspect
+both rows and see how the reader handles a truncated sequence.
+
+## Read a key or signature
+
+The following function demonstrates two independent readers. The RSA key
+and ECDSA signature belong to different algorithms. Each output borrows
+the corresponding input bytes.
 
 ```c
 #include <tiny_crypto/der.h>

@@ -4,6 +4,10 @@
 
 # Composing PIV, PIV-I, CIV, and TWIC validation
 
+A reader needs to establish who issued the credential, whether the card holds the matching
+private key and whether the signed objects belong to that card. Keep the bytes from one card
+together through all three checks.
+
 Use [`examples/credential_workflow.c`](../examples/credential_workflow.c) when your application
 already reads the card and holds the objects. Your application supplies the objects, trust
 snapshots, and acceptance policy. `example_credential_validate` checks the evidence in this order.
@@ -77,8 +81,8 @@ purpose match. Slot 9A requires digital-signature key usage.
 
 The proof callback owns the transport and challenge exchange. It receives the profile, the key
 reference, the accepted public key, and the signature scheme, hash, MGF hash and salt length. The
-request chooses RSA v1.5 or PSS. NEXGEN requires RSA-2048. TWIC Legacy accepts RSA-1024 only with
-`allow_rsa1024`.
+request chooses RSA v1.5 or PSS. NEXGEN accepts RSA-2048 with SHA-256 or P-384 with SHA-384.
+TWIC Legacy accepts RSA-1024 only with `allow_rsa1024`.
 
 The two `TC_validation_context` values run in sequence, so they may share one initialized
 validation arena. Both use the same evaluation time, which TWIC also requires to equal

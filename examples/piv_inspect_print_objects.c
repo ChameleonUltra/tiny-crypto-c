@@ -20,16 +20,48 @@ void example_piv_print_text(FILE* out, TC_bytes bytes)
 
 const char* example_piv_result_text(TC_PIV_result result)
 {
-  static const char* const names[] = {"ok",          "invalid", "limit",       "argument",
-                                      "unsupported", "error",   "card status", "refused"};
-  return (unsigned)result < sizeof names / sizeof *names ? names[result] : "unknown";
+  switch (result) {
+  case TC_PIV_OK:
+    return "ok";
+  case TC_PIV_INVALID:
+    return "invalid";
+  case TC_PIV_LIMIT:
+    return "limit";
+  case TC_PIV_ARGUMENT:
+    return "argument";
+  case TC_PIV_UNSUPPORTED:
+    return "unsupported";
+  case TC_PIV_ERROR:
+    return "error";
+  case TC_PIV_CARD_STATUS:
+    return "card status";
+  case TC_PIV_REFUSED:
+    return "refused";
+  default:
+    return "unknown";
+  }
 }
 
 const char* example_piv_status_text(TC_credential_status status)
 {
-  static const char* const names[] = {"valid", "invalid", "revoked",    "unsupported",
-                                      "limit", "error",   "unavailable"};
-  return (unsigned)status < sizeof names / sizeof *names ? names[status] : "unknown";
+  switch (status) {
+  case TC_CREDENTIAL_VALID:
+    return "valid";
+  case TC_CREDENTIAL_INVALID:
+    return "invalid";
+  case TC_CREDENTIAL_REVOKED:
+    return "revoked";
+  case TC_CREDENTIAL_UNSUPPORTED:
+    return "unsupported";
+  case TC_CREDENTIAL_LIMIT:
+    return "limit";
+  case TC_CREDENTIAL_ERROR:
+    return "error";
+  case TC_CREDENTIAL_UNAVAILABLE:
+    return "unavailable";
+  default:
+    return "unknown";
+  }
 }
 
 /* Certificate names by key reference (SP 800-73-5 Part 1 Table 8). Retired

@@ -4,6 +4,10 @@
 
 # Native signature verification
 
+The issuer signs the encoded `TBSCertificate` portion of the certificate. Use the issuer's
+public key for this check. A successful signature check still leaves the issuer's trust and
+the certificate's intended use to [path validation](x509-path.md) and application policy.
+
 `<tiny_crypto/x509_crypto.h>` supplies a native signature provider for the X.509 message, digest,
 certificate and path APIs. Enable X.509, the EC and RSA algorithms you need, and the hashes your
 certificates use.

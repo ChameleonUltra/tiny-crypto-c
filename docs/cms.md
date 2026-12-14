@@ -4,7 +4,9 @@
 
 # CMS parsing and signature verification
 
-CMS support has two layers:
+Cryptographic Message Syntax (CMS) packages signatures with information about the signers. A
+message can carry the signed content or refer to bytes you supply separately. Choose a header
+according to the decision you need to make.
 
 - `<tiny_crypto/cms.h>` (`TINY_CRYPTO_ENABLE_CMS`) parses metadata, hashes content and verifies
   signatures under a caller-selected public key. It depends on X.509 key parsing, BER framing and
@@ -104,19 +106,20 @@ Supply reusable frames and, for chunked signatures, a buffer large enough
 for the decoded signature. The work budget covers parsing, hashing, and
 verification. The verifier checks the signature and signed content binding.
 Before trusting the content, check the signer's identity, certificate path,
-and revocation. Confirm the digest algorithm appears in the envelope's
-`digestAlgorithms`. Full C CMS builds provide `TC_CMS_digest_algorithms_check`.
-For standalone C or Rust verification, check the envelope list in the caller.
+and revocation. With both envelope and signer readers enabled, call
+`TC_CMS_digest_algorithms_check` or Rust's `SignedData::check_digest_algorithm`
+to confirm the signer's algorithm appears in the envelope's `digestAlgorithms`.
+These checks resolve SHA identifiers without requiring a hash implementation.
 
 ## Verification policy
 
 `TC_CMS_verification_policy` holds every CMS encoding and attribute choice. Readers and verifiers
-copy it at entry. A zero-initialized policy selects the RFC 5652 defaults, and unknown enum values
+copy it at entry. A zero-initialized policy selects DER framing, and unknown enum values
 return an argument error.
 
 | Field              | Default                               | Other values                                                                   |
 | ------------------ | ------------------------------------- | ------------------------------------------------------------------------------ |
-| `envelope`         | `TC_CMS_ENVELOPE_BER`                 | `TC_CMS_ENVELOPE_DER` restricts SignedData and SignerInfo framing to DER       |
+| `envelope`         | `TC_CMS_ENVELOPE_DER`                 | `TC_CMS_ENVELOPE_BER` permits BER framing for SignedData and SignerInfo        |
 | `attributes`       | `TC_CMS_ATTRIBUTES_DER`               | `TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER` for signatures over unsorted attributes |
 | `rsa_parameters`   | `TC_CMS_RSA_PARAMETERS_NULL`          | `TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT`                                           |
 | `attribute_oids`   | `TC_CMS_ATTRIBUTE_OIDS_CMS`           | `TC_CMS_ATTRIBUTE_OIDS_PIV`, `TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC`                  |
@@ -236,16 +239,22 @@ the original length and content bytes, so compatibility-mode attributes are hash
 
 ## Content digests
 
-`TC_CMS_content_digest` hashes `signed_data.content` directly from its BER encoding, including
-nested definite or indefinite chunks, with one stack hash context, caller-owned frames and no
-message-sized copy. It needs BER and the selected hash. Success writes only the digest bytes, and
-failure leaves the buffer unchanged.
+`TC_CMS_content_digest` hashes the value of the encoded OCTET STRING in `signed_data.content`
+with one stack hash context and caller-owned frames. Enable CMS content verification and select
+the hash. DER supports primitive OCTET STRINGs. Enable BER for nested definite or indefinite
+chunks. Success writes only the digest bytes. Failure leaves the buffer unchanged.
+
+In Rust, `cms::content_digest` uses the `cms-verify-content-<hash>` selectors and returns the
+written prefix of the output buffer. Size the buffer with `DigestAlgorithm::digest_len`. For
+detached content, hash the message directly with the ordinary hash API.
 
 `TC_CMS_content_digest_check` compares parsed signed attributes with a computed digest and the
 SignedData content type, given as OID contents. Hash the content value bytes without OCTET STRING
 headers, chunk headers and end markers, using the SignerInfo digest algorithm, and reuse each
 distinct digest across signers. The digest can come from the library or an external provider, and
-the comparison needs no hash support in the build.
+the comparison needs no hash support in the build. Enable a signed-attribute reader to use
+this check. Rust's `SignedAttributes::check_content_digest` returns `Ok(true)` for a match and
+`Ok(false)` for a mismatch.
 
 Check both the return status and `matched`. `TC_TLV_OK` with `matched == 0` means the content type
 or digest differs. Errors preserve `matched`, and `TC_TLV_LIMIT` is neither a match nor a mismatch.
@@ -330,11 +339,12 @@ identifies the source trust anchor, and `validation.work_used` includes indexing
 attempts. Keep the input bytes, source snapshot, search path and policy output alive while using the
 result. Reusing the workspace invalidates its path and policy outputs.
 
-An invalid candidate signature or path moves on to the next candidate. Source and provider errors
-stop discovery, and unresolved algorithms and resource limits keep their own status. Failures
-preserve the result object, and scratch and work may be consumed after the storage preflight. The
-application applies the rest of the SignedData policy: revocation, acceptable algorithms, signer
-membership and `digestAlgorithms`.
+An invalid candidate signature or path moves on to the next candidate. A certificate parsing error
+encountered during signer discovery stops the search, as do source and provider errors. An extra
+X.509 certificate is subject to the same parsing rules as the signer's certificate. Unsupported
+algorithms and resource limits retain their own status. Failures preserve the result object, and
+scratch and work may be consumed after the storage preflight. The application applies the rest of
+the SignedData policy: revocation, acceptable algorithms, signer membership and `digestAlgorithms`.
 
 `example_find_cms_signer_path` in [cms_validate.c](../examples/cms_validate.c) has storage for eight
 certificates, four path entries and signatures through RSA-3072, and shares the [workspace
@@ -424,18 +434,11 @@ zero with the native provider at the supplied UTC time, with content type `id-da
 digital-signature key usage. It uses the CMS identifier set with DER signed attributes and the
 default `SKIP_LISTED` handling, so pivSigner-DN and the PIV/TWIC FASC-N return `unsupported`.
 
-Build against an installed library with X.509, EC and RSA enabled:
+Build the [installed client](examples.md#installed-clients) with `project=cms_check`.
+Select an installed library with X.509, EC, RSA and the algorithms used by your files.
 
 ```sh
-cmake -S . -B build-library -DTINY_CRYPTO_RESOURCE_PROFILE=desktop \
-  -DTINY_CRYPTO_BUILD_TESTS=OFF -DTINY_CRYPTO_BUILD_BENCHMARKS=OFF \
-  -DCMAKE_INSTALL_PREFIX="$PWD/build-install"
-cmake --build build-library
-cmake --install build-library
-cmake -S examples/cms_check -B build-cms-check \
-  -DCMAKE_PREFIX_PATH="$PWD/build-install"
-cmake --build build-cms-check
-./build-cms-check/cms_check signed-data.der root.der issuer.der \
+build/cms_check/cms_check signed-data.der root.der issuer.der \
   root.crl issuer.crl 20260908120000
 ```
 
