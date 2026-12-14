@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+name: Documentation
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  documentation:
+    uses: mistial-dev/tiny-crypto-c/.github/workflows/pages.yml@6a2a5744d73d35807584ae5b2749b2e9918c4e0e # gh-pages

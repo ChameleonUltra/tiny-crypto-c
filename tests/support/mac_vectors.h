@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #ifndef TC_TEST_MAC_VECTORS_H
 #define TC_TEST_MAC_VECTORS_H
-#include "munit.h"
+#include "test_util.h"
 #include "cavp.h"
 #include <stdio.h>
 #include <string.h>
@@ -52,7 +52,7 @@ static MunitResult tc_test_mac_vectors(const char* path, tc_test_mac_fn digest)
   munit_assert_int(fields, ==, EOF);
   munit_assert_false(ferror(file));
   fclose(file);
-  munit_assert_uint(count, >, 0);
+  tc_test_report_records(count);
   return MUNIT_OK;
 }
 #endif

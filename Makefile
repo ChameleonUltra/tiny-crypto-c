@@ -4,7 +4,11 @@
 BUILD_DIR ?= build
 CMAKE ?= cmake
 CTEST ?= ctest
+# Bound concurrent compiler processes on Makefile generators, including sub-builds.
+CMAKE_BUILD_PARALLEL_LEVEL ?= 4
+export CMAKE_BUILD_PARALLEL_LEVEL
 CMAKE_BUILD_TYPE ?= Release
+BASE ?= HEAD
 ifeq ($(shell uname -s),Darwin)
 # Apple's /usr/bin/gcc is a Clang driver. Prefer versioned Homebrew GCC names
 # so a local multi-compiler run really exercises two compiler families.
@@ -21,7 +25,7 @@ TINY_CRYPTO_CACHE_ARGS := $(foreach name,$(TINY_CRYPTO_VARIABLES),-D$(name)=$($(
 .PHONY: all configure test test-compilers test-full test-sanitize test-sanitize-full test-msan test-msan-full test-cpp benchmark size regenerate-vectors install clean
 
 all: configure
-	$(CMAKE) --build $(BUILD_DIR) --parallel
+	$(CMAKE) --build $(BUILD_DIR)
 
 configure:
 	$(CMAKE) -S . -B $(BUILD_DIR) -DCMAKE_BUILD_TYPE=$(CMAKE_BUILD_TYPE) \
@@ -33,7 +37,22 @@ configure:
 CTEST_LABELS ?= -LE extended
 
 test: all
-	$(CTEST) --test-dir $(BUILD_DIR) --output-on-failure $(CTEST_LABELS)
+ifeq ($(TINY_CRYPTO_TEST_FULL),ON)
+	python3 tests/full_replay.py "$(CTEST)" "$(BUILD_DIR)" --output-on-failure --no-tests=error $(CTEST_LABELS) $(CTEST_ARGS)
+else
+	$(CTEST) --test-dir $(BUILD_DIR) --output-on-failure --no-tests=error $(CTEST_LABELS) $(CTEST_ARGS)
+endif
+
+# Compare staged and unstaged work to BASE. Use BASE=origin/master for a branch.
+.PHONY: check verify verify-staged
+check:
+	python3 tools/check_changes.py --base "$(BASE)"
+
+verify: check
+	python3 tools/check_changes.py --base "$(BASE)" --test --build-dir "$(BUILD_DIR)"
+
+verify-staged:
+	python3 tools/check_changes.py --staged --test --build-dir "$(BUILD_DIR)" $(if $(MESSAGE),--message "$(MESSAGE)")
 
 test-compilers:
 	@tested=0; failed=0; \
@@ -55,8 +74,10 @@ SANITIZE_ARGS := TINY_CRYPTO_SANITIZE=address,undefined TINY_CRYPTO_TEST_NULL_GU
 # MemorySanitizer needs clang on Linux. macOS clang does not offer it.
 MSAN_ARGS := TINY_CRYPTO_SANITIZE=memory CMAKE_BUILD_TYPE=Debug
 
+test-full: TINY_CRYPTO_TEST_OPENSSL ?= ON
 test-full:
-	$(MAKE) test BUILD_DIR=$(BUILD_DIR)-full $(FULL_TEST_ARGS)
+	$(MAKE) test BUILD_DIR=$(BUILD_DIR)-full $(FULL_TEST_ARGS) \
+		TINY_CRYPTO_TEST_OPENSSL=$(TINY_CRYPTO_TEST_OPENSSL)
 
 test-sanitize:
 	$(MAKE) test BUILD_DIR=$(BUILD_DIR)-sanitize $(SANITIZE_ARGS)

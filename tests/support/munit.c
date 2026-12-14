@@ -1372,7 +1372,6 @@ static void munit_test_runner_run_test_with_params(MunitTestRunner* runner, cons
 #if !defined(MUNIT_NO_FORK)
   int pipefd[2];
   pid_t fork_pid;
-  int orig_stderr;
   ssize_t bytes_written = 0;
   ssize_t write_res;
   ssize_t bytes_read = 0;
@@ -1428,13 +1427,13 @@ static void munit_test_runner_run_test_with_params(MunitTestRunner* runner, cons
     if (fork_pid == 0) {
       close(pipefd[0]);
 
-      orig_stderr = munit_replace_stderr(stderr_buf);
+      const int child_stderr = munit_replace_stderr(stderr_buf);
       munit_test_runner_exec(runner, test, params, &report);
 
       /* Note that we don't restore stderr.  This is so we can buffer
        * things written to stderr later on (such as by
        * asan/tsan/ubsan, valgrind, etc.) */
-      close(orig_stderr);
+      close(child_stderr);
 
       do {
         write_res = write(pipefd[1], ((munit_uint8_t*)(&report)) + bytes_written,

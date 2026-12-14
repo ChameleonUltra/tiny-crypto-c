@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Shared byte-order, counter and span helpers from src/internal.h. */
 #include "../../src/internal.h"
+#include "../../src/counter_internal.h"
 #include "munit.h"
 #include "test_util.h"
 
@@ -9,6 +10,8 @@ TC_TEST(byte_order)
 {
   static const uint8_t bytes[8] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef};
   uint8_t out[8];
+  munit_assert_uint16(tc_internal_load_be16(bytes + 1), ==, 0x2345u);
+  munit_assert_uint16(tc_internal_load_be16(bytes + 6), ==, 0xcdefu);
   munit_assert_uint32(tc_internal_load_be32(bytes), ==, 0x01234567u);
   munit_assert_uint32(tc_internal_load_be32(bytes + 4), ==, 0x89abcdefu);
   tc_internal_store_be32(out, 0x89abcdefu);

@@ -10,38 +10,80 @@ permissions:
 
 jobs:
   full:
-    name: Full ${{ matrix.suite }} (${{ matrix.compiler }})
+    name: Full ${{ matrix.suite }} (${{ matrix.compiler }})${{ matrix.shard && format(' shard {0}', matrix.shard) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
+        suite: [sanitizers, memory sanitizer]
+        compiler: [gcc, clang]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        exclude:
+          - {suite: memory sanitizer, compiler: gcc}
         include:
-          - {suite: release, compiler: gcc, cc: gcc, cxx: g++, target: test-full, openssl: 'ON', timeout: 90}
-          - {suite: release, compiler: clang, cc: clang, cxx: clang++, target: test-full, openssl: 'ON', timeout: 90}
-          # Debug instrumentation makes the exhaustive crypto vector tests slower.
-          - {suite: sanitizers, compiler: gcc, cc: gcc, cxx: g++, target: test-sanitize-full, openssl: 'ON', timeout: 210}
-          - {suite: sanitizers, compiler: clang, cc: clang, cxx: clang++, target: test-sanitize-full, openssl: 'ON', timeout: 210}
-          - {suite: memory sanitizer, compiler: clang, cc: clang, cxx: clang++, target: test-msan-full, openssl: 'OFF', timeout: 210}
+          - {suite: sanitizers, target: test-sanitize-full, openssl: 'ON', timeout: 210}
+          - {suite: release, compiler: gcc, target: test-full, openssl: 'ON', timeout: 90}
+          - {suite: release, compiler: clang, target: test-full, openssl: 'ON', timeout: 90}
+          - {suite: memory sanitizer, compiler: clang, target: test-msan-full, openssl: 'OFF', timeout: 210}
     env:
       CTEST_PARALLEL_LEVEL: 4
-      CC: ${{ matrix.cc }}
-      CXX: ${{ matrix.cxx }}
+      CC: ${{ matrix.compiler }}
+      CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev
-      - name: Fetch Unicode reference data
+      - name: Ensure OpenSSL development files are available
+        if: matrix.openssl == 'ON'
         run: |
-          mkdir -p "$RUNNER_TEMP/unicode"
-          for name in UnicodeData CompositionExclusions NormalizationTest CaseFolding; do
-            curl --fail --location --retry 3 "https://www.unicode.org/Public/3.2-Update/$name-3.2.0.txt" -o "$RUNNER_TEMP/unicode/$name-3.2.0.txt"
-          done
-          for number in 3454 4518; do
-            curl --fail --location --retry 3 "https://www.rfc-editor.org/rfc/rfc$number.txt" -o "$RUNNER_TEMP/unicode/rfc$number.txt"
-          done
+          if ! pkg-config --atleast-version=3 openssl; then
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -y libssl-dev
+          fi
+          pkg-config --modversion openssl
       - name: Run full ${{ matrix.suite }} suite
+        # The selector probes configure their own uninstrumented Release builds.
+        # Keep them on both Release compilers and run all instrumented tests.
+        env:
+          TC_SANITIZER_SHARD: ${{ matrix.shard }}
+          CTEST_ARGS: ${{ matrix.suite != 'release' && '-E ^test_single_features_' || '' }}
         run: >-
           make "${{ matrix.target }}"
           TINY_CRYPTO_TEST_OPENSSL="${{ matrix.openssl }}"
-          TINY_CRYPTO_TEST_UNICODE_DIR="$RUNNER_TEMP/unicode"
+
+      - name: Collect checked sanitizer results
+        if: matrix.suite == 'sanitizers'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sanitizer-${{ matrix.compiler }}-${{ matrix.shard }}
+          path: |
+            build-sanitize-full/null-guard/results.json
+            build-sanitize-full/null-guard/inventory.txt
+            build-sanitize-full/null-guard/report.txt
+          if-no-files-found: error
+          retention-days: 2
+
+      - name: Collect checked MemorySanitizer results
+        if: matrix.suite == 'memory sanitizer'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sanitizer-msan-${{ matrix.shard }}
+          path: build-msan-full/results.json
+          if-no-files-found: error
+          retention-days: 2
+
+  coverage:
+    name: Check sanitizer coverage
+    needs: full
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sanitizer-*
+          path: reports
+      - name: Require complete results for each compiler
+        run: |
+          for compiler in gcc clang; do
+            python3 tests/full_replay.py --merge-sanitizers "reports/sanitizer-$compiler"
+          done
+          python3 tests/full_replay.py --merge-msan reports/sanitizer-msan
