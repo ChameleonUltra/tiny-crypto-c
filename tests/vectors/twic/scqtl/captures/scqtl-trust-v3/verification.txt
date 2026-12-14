@@ -1,0 +1,8 @@
+TC-01 TWIC 9E: verified
+TC-01 PIV 9E: verified
+TC-10 TWIC 9E: error 20 at 0 depth lookup: unable to get local issuer certificate | error /tmp/twic-issuers.95QdKt/TC-10-twic.pem: verification failed
+TC-10 PIV 9E: error 20 at 0 depth lookup: unable to get local issuer certificate | error /tmp/twic-issuers.95QdKt/TC-10-piv.pem: verification failed
+TC-11 TWIC 9E: error 10 at 0 depth lookup: certificate has expired | error /tmp/twic-issuers.95QdKt/TC-11-twic.pem: verification failed
+TC-11 PIV 9E: error 10 at 0 depth lookup: certificate has expired | error /tmp/twic-issuers.95QdKt/TC-11-piv.pem: verification failed
+TC-01 CHUID content signer: verified
+TC-05 CHUID content signer: error 20 at 0 depth lookup: unable to get local issuer certificate | error /tmp/tc04-cms.V1yP2h/unidentified-1796756121333376000-all-9e-le-00.signer.pem: verification failed

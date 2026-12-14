@@ -1,0 +1,1 @@
+SC QTL test CRLs were downloaded from the certificate CRL distribution points under https://www.idtp.com/SC_QTL/. The snapshot date is 2026-12-08. The RSA and ECC issuer CRLs contain empty issuer alternative name extensions. Preserve the original DER for regression tests.

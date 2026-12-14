@@ -1,0 +1,7 @@
+Test CRL source: https://www.idtp.com/SC_QTL/ (certificate CRL distribution points)
+Verified signatures: CA3, Root 3, Root 1, Root 2, using the SC-QTL V3 test trust bundle.
+Both TC-01 9E certificates and the CHUID signer passed full-chain OpenSSL CRL checking.
+The production lists below are snapshots. The official test CCL is still outstanding.
+https://tsaenrollmentbyidemia.tsa.dhs.gov/ccl/CCL.CSV | Last-Modified: Tue, 08 Dec 2026 09:00:37 GMT | TSA MD5 matched
+https://tsaenrollmentbyidemia.tsa.dhs.gov/ccl/VCCL.CSV | Last-Modified: Tue, 08 Dec 2026 09:01:18 GMT | TSA MD5 matched
+TC-40 AIA companion CRL distribution point: https://www.idtp.com/SC_QTL/SCQTL_CA_RSA2048.crl; CA1 signature verified; both TC-40 9E full-chain CRL checks passed.
