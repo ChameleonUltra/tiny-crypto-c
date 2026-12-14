@@ -4,15 +4,106 @@
 import contextlib
 import copy
 import io
+import json
+from collections import Counter
+from pathlib import Path
 import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
+import full_replay
 import wycheproof
 import munit_runner
 
 
 class ReaderTests(unittest.TestCase):
+    def test_pinned_documents(self):
+        vectors = Path(__file__).parent / "vectors" / "wycheproof" / "testvectors_v1"
+        names = {path.name for path in vectors.glob("*.json")}
+        required = wycheproof.vector_names(names)
+        missing = next(name for name in required if name.startswith("rsa_pss_"))
+        with self.assertRaisesRegex(AssertionError, missing):
+            wycheproof.vector_names(names - {missing})
+
+        totals = Counter()
+        for name in required:
+            if name.startswith("rsa_oaep_"):
+                document = json.loads((vectors / name).read_bytes())
+                _, counts = wycheproof.oaep_records(document, Counter(), None)
+                totals.update(counts)
+        self.assertEqual(totals, {"valid": 524, "invalid": 314})
+
+    def test_primality_shards_cover_each_case_once(self):
+        path = Path(__file__).parent / "vectors/wycheproof/testvectors_v1/primality_test.json"
+        document = json.loads(path.read_bytes())
+        _, workers = full_replay.SHARDS["test_wycheproof_primality_small"]
+        seen = Counter()
+        for index in range(workers):
+            part = wycheproof.partition(document, (index, workers))
+            cases = [case for group in part["testGroups"] for case in group["tests"]]
+            seen.update(case["tcId"] for case in cases)
+            # Large primes run all rounds. Keep them on separate workers.
+            self.assertLessEqual(sum(case["result"] == "valid" and len(case["value"]) > 512
+                                     for case in cases), 1)
+        self.assertEqual(seen, Counter(range(1, document["numberOfTests"] + 1)))
+
+    def test_oaep_shard_counts(self):
+        vectors = Path(__file__).parent / "vectors" / "wycheproof" / "testvectors_v1"
+        documents = [json.loads(path.read_bytes()) for path in vectors.glob("rsa_oaep_*_test.json")]
+        for bits in (3072, 4096):
+            _, workers = full_replay.SHARDS[f"test_wycheproof_rsa_oaep_1_{bits}"]
+            totals = Counter()
+            for index in range(workers):
+                expected = wycheproof.oaep_expected_counts(documents, [bits], (index, workers))
+                self.assertTrue(expected)
+                totals.update(expected)
+            self.assertEqual(totals, wycheproof.OAEP_VERDICTS[bits])
+        self.assertEqual(wycheproof.oaep_expected_counts(documents, [1024], None), {"valid": 60})
+        # A lost unsupported case must also fail outside this worker's selection.
+        unsupported = next(g for d in documents for g in d["testGroups"] if g["keySize"] == 8192)
+        removed = unsupported["tests"].pop()
+        with self.assertRaisesRegex(AssertionError, "OAEP exclusions"):
+            wycheproof.oaep_expected_counts(documents, [4096], (1, workers))
+        unsupported["tests"].append(removed)
+        # A changed verdict must fail even if the affected case belongs to a different worker.
+        group = next(g for d in documents for g in d["testGroups"] if g["keySize"] == 1024)
+        group["tests"][0]["result"] = "invalid"
+        with self.assertRaisesRegex(AssertionError, "OAEP verdicts"):
+            wycheproof.oaep_expected_counts(documents, [4096], (1, workers))
+
+    def test_partition_preserves_all_records_and_checks_counts(self):
+        groups = [{"tests": list(range(7))}, {"tests": list(range(7, 11))}]
+        document = {"testGroups": groups, "numberOfTests": 11}
+        parts = [wycheproof.partition(document, (i, 3)) for i in range(3)]
+        self.assertEqual([p["numberOfTests"] for p in parts], [4, 4, 3])
+        self.assertEqual(sorted(t for p in parts for g in p["testGroups"] for t in g["tests"]),
+                         list(range(11)))
+        for bad in ((-1, 3), (2, 2), (0, 0)):
+            with self.assertRaises(ValueError):
+                wycheproof.partition(document, bad)
+        document["numberOfTests"] = 12
+        with self.assertRaises(AssertionError):
+            wycheproof.partition(document, (0, 3))
+
+    def test_ecdh_preserves_curve_identity_and_p521_width(self):
+        group = {"curve": "secp521r1", "encoding": "ecpoint", "tests": [
+            {"tcId": 1, "private": "01", "public": "04", "shared": "00", "result": "valid"},
+            {"tcId": 2, "private": "02", "public": "", "shared": "", "result": "invalid"},
+        ]}
+        doc = {"algorithm": "ECDH", "testGroups": [group], "numberOfTests": 2}
+        lines, _ = wycheproof.ec_records(doc, "secp521r1", 66, "ecpoint", (1, 1, 0))
+        self.assertEqual(lines.split()[2], "01".rjust(132, "0"))
+        with self.assertRaises(AssertionError):
+            wycheproof.ec_records(doc, "secp521r1", 66, "ecpoint", (2, 1, 0))
+        group["tests"][1]["tcId"] = 1
+        with self.assertRaises(AssertionError):
+            wycheproof.ec_records(doc, "secp521r1", 66, "ecpoint", (1, 1, 0))
+        group["tests"][1]["tcId"] = 2
+        group["curve"] = "secp256r1"
+        with self.assertRaises(AssertionError):
+            wycheproof.ec_records(doc, "brainpoolP256r1", 32, "ecpoint", (1, 1, 0))
+
     def test_primality_records_scope(self):
         document = {"algorithm": "PrimalityTest", "schema": "primality_test_schema_v1.json",
                     "numberOfTests": 5, "testGroups": [{"type": "PrimalityTest", "tests": [
@@ -219,32 +310,39 @@ class ReaderTests(unittest.TestCase):
             "type": "EcdsaP1363Verify", "sha": "SHA-256", "tests": [
                 {"tcId": 1, "msg": "", "sig": "aabb", "result": "valid"},
                 {"tcId": 2, "msg": "", "sig": "", "result": "invalid"}]}]}
-        records, counts = wycheproof.ecdsa_records(document, 256, "sha256")
+        records, counts = wycheproof.ecdsa_records(document, "secp256r1", "sha256")
         self.assertEqual(counts, {"valid": 1, "invalid": 1})
         self.assertIn("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", records)
         self.assertTrue(records.endswith("- invalid 2\n"))
+        brainpool = copy.deepcopy(document)
+        brainpool["testGroups"][0]["publicKey"]["curve"] = "brainpoolP256r1"
+        bp_records, _ = wycheproof.ecdsa_records(brainpool, "brainpoolP256r1", "sha256")
+        self.assertTrue(all(line.startswith("brainpoolP256r1 ") for line in bp_records.splitlines()))
+        with self.assertRaises(AssertionError):
+            wycheproof.ecdsa_records(brainpool, "secp256r1", "sha256")
+
         der = copy.deepcopy(document)
         der["testGroups"][0]["type"] = "EcdsaVerify"
-        self.assertEqual(wycheproof.ecdsa_records(der, 256, "sha256", "der"), (records, counts))
+        self.assertEqual(wycheproof.ecdsa_records(der, "secp256r1", "sha256", "der"), (records, counts))
         with self.assertRaises(AssertionError):
-            wycheproof.ecdsa_records(document, 256, "sha256", "der")
+            wycheproof.ecdsa_records(document, "secp256r1", "sha256", "der")
         with self.assertRaises(AssertionError):
-            wycheproof.ecdsa_records(document, 256, "sha256", "unknown")
+            wycheproof.ecdsa_records(document, "secp256r1", "sha256", "unknown")
         for field, value in (("sha", "SHA-512"), ("type", "EcdsaVerify")):
             bad = copy.deepcopy(document)
             bad["testGroups"][0][field] = value
             with self.assertRaises(AssertionError):
-                wycheproof.ecdsa_records(bad, 256, "sha256")
+                wycheproof.ecdsa_records(bad, "secp256r1", "sha256")
         for total in (1, 3):
             bad = copy.deepcopy(document)
             bad["numberOfTests"] = total
             with self.assertRaises(AssertionError):
-                wycheproof.ecdsa_records(bad, 256, "sha256")
+                wycheproof.ecdsa_records(bad, "secp256r1", "sha256")
         for verdict in ("valid", "acceptable", "unknown"):
             bad = copy.deepcopy(document)
             bad["testGroups"][0]["tests"][1]["result"] = verdict
             with self.assertRaises(AssertionError):
-                wycheproof.ecdsa_records(bad, 256, "sha256")
+                wycheproof.ecdsa_records(bad, "secp256r1", "sha256")
 
     def test_keywrap_records(self):
         def case(tc_id, result, flags, msg="00" * 16, ct="11" * 24, key="22" * 16):
@@ -288,6 +386,45 @@ class ReaderTests(unittest.TestCase):
         bad["testGroups"][1]["tests"][0]["key"] = "22" * 16
         with self.assertRaises(AssertionError):
             wycheproof.keywrap_records(bad, "kw")
+
+    def test_binary_reader(self):
+        # Include NULs, non-UTF-8 bytes and CRLF to catch text conversion.
+        records = bytearray.fromhex("00ff0d0a")
+        command = [sys.executable, "-c",
+                   "import sys; data = sys.stdin.buffer.read(); "
+                   "print('1 of 1 (100%) tests successful, 0 (0%) test skipped.' "
+                   "if data.hex() == '00ff0d0a' else 'No tests run, 1 (100%) skipped.')"]
+        result = munit_runner.run_reader(command, input_bytes=records, echo=False)
+        self.assertIn("1 of 1", result.stdout)
+        with self.assertRaises(AssertionError):
+            munit_runner.run_reader(command, input_bytes=b"", echo=False)
+
+    def test_requires_one_exact_completed_record_count(self):
+        summary = "1 of 1 (100%) tests successful, 0 (0%) test skipped."
+        for report in ("", "TC_RECORDS=1", "TC_RECORDS=3", "TC_RECORDS=2\nTC_RECORDS=2",
+                       "TC_RECORDS=2x", "TC_RECORDS=0"):
+            result = subprocess.CompletedProcess(["reader"], 0, report + "\n" + summary, "")
+            with self.subTest(report=report), patch.object(
+                    munit_runner.subprocess, "run", return_value=result):
+                with self.assertRaisesRegex(AssertionError, "record count"):
+                    munit_runner.run_reader(["reader"], expected_records=2, echo=False)
+
+    def test_early_eof_at_a_complete_record(self):
+        # A clean EOF after a complete prefix can still yield a successful suite.
+        command = [sys.executable, "-c",
+                   "import sys; print('TC_RECORDS=' + str(len(sys.stdin.buffer.readlines()))); "
+                   "print('1 of 1 (100%) tests successful, 0 (0%) test skipped.')"]
+        munit_runner.run_reader(command, input_bytes=b"a\nb\n", expected_records=2, echo=False)
+        with self.assertRaisesRegex(AssertionError, "record count"):
+            munit_runner.run_reader(command, input_bytes=b"a\n", expected_records=2, echo=False)
+
+    def test_requires_complete_suite(self):
+        summary = "12 of 12 (100%) tests successful, 0 (0%) test skipped."
+        result = subprocess.CompletedProcess(["reader"], 0, summary, "")
+        with patch.object(munit_runner.subprocess, "run", return_value=result):
+            munit_runner.run_reader(["reader"], expected=12, echo=False)
+            with self.assertRaises(AssertionError):
+                munit_runner.run_reader(["reader"], expected=7, echo=False)
 
     def test_requires_one_successful_test(self):
         summary = "1 of 1 (100%) tests successful, 0 (0%) test skipped."

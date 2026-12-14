@@ -13,8 +13,9 @@ Its only member, `KAS_ECC_CDH_PrimitiveTest.txt`, is kept unmodified, and
 `SHA256SUMS` lists its digest.
 
 The file has 25 trials for each of 15 curves. `tests/ec/oracle.py --cavp-dir`
-checks the 75 P-192, P-256 and P-384 trials against every EC test build and
-fails when that count changes. The EC test builds enable P-192. The remaining prime, Koblitz and binary curves are
-outside the library's ECDH support.
+checks all 100 P-192, P-256, P-384 and P-521 trials with both limb sizes.
+For P-521, the adapter checks the two leading zero bytes on 68-byte
+integers before encoding the scalar and coordinates in 66 bytes.
+P-224 and the binary curves are outside this selection.
 
 `tests/test_vector_manifests.py` checks the digest in `SHA256SUMS`.

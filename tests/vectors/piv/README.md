@@ -104,10 +104,14 @@ record format of the OSDP-PIV draft) and `validation-report.json`.
 ## `piv_auto_demo/`
 
 Deterministic simulator outputs from the PIV Subcommittee `osdp-piv-latex`
-repository: `secure-card-cvc-7f21.bin`, `intermediate-cvc-7f21.bin`,
+repository at `dc80bdf149e88a7f572d61e6a00903544d135b79` include
+`secure-card-cvc-7f21.bin`, `intermediate-cvc-7f21.bin`,
 `smcs-5fc122.bin`, `loaded-intermediate-ca-trust-anchor.bin` (imported from
 the card-16 capture) and the OSDP `pivmode`, `pivstatusr`, `pivvciloadta`
-payloads.
+payloads. The Rust `piv_auto_demo_embedded_objects` test uses that revision's
+layout to extract the mode TLV, FASC-N, response TLVs and trust anchor.
+It checks object decoding. Applications handle message framing and trust
+decisions.
 
 ## Related
 

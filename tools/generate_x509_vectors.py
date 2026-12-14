@@ -16,6 +16,8 @@ lands in a ``manifest.json`` entry with:
                    expired, weak or violates a path rule),
                    ``reject`` (must be rejected by a strict DER parser)
   * ``reason``     human-readable description of the case
+  * ``tiny_crypto_parse`` expected library reader result for algorithm and
+                        malformed DER fixtures, separate from path/profile intent
   * ``chain``      optional list of issuer files, leaf first, root last
   * ``openssl``    what this OpenSSL said about it (verify / parse result)
 
@@ -27,6 +29,7 @@ Usage: tools/generate_x509_vectors.py [--out DIR] [--openssl PATH]
 from __future__ import annotations
 
 import argparse
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json
 import os
@@ -36,10 +39,28 @@ import subprocess
 import sys
 import tempfile
 
+FIXTURE_START_DATE = date(2026, 9, 6)
+VALIDATION_TIME = datetime(2027, 1, 1, tzinfo=timezone.utc)
+CRL_ISSUE_DATE = date(2026, 12, 15)
+
 OPENSSL = os.environ.get("OPENSSL", "openssl")
 OUT = pathlib.Path("tests/vectors/x509/synthetic")
 WORK: pathlib.Path
 MANIFEST: list[dict] = []
+
+# These malformed-corpus fixtures have a readable certificate envelope. Their
+# signature validity, issuer relationships, policy and curve membership
+# require separate checks. The ASN.1 name reader preserves embedded NULs.
+READABLE_MALFORMED_CERTIFICATES = {
+    "generalizedtime_for_2030", "resigned_generalizedtime_for_2030",
+    "ext_akid_empty_keyid", "ext_akid_marked_critical", "ext_oid_single_octet",
+    "resigned_cn_embedded_nul", "resigned_unique_ids", "resigned_utctime_for_2050",
+    "serial_1000_bytes", "sig_last_bit_flipped", "sig_rsa_all_ff_ge_modulus",
+    "sig_rsa_all_zero", "sig_rsa_one_byte_short", "sigalg_unknown_oid",
+    "spki_ec_point_not_on_curve", "spki_ec_unknown_curve_oid", "subject_cn_embedded_nul",
+    "subject_cn_universalstring", "tbs_serial_changed_signature_stale",
+    "uids_issuer_and_subject_unique_id", "utctime_for_2050",
+}
 
 # --------------------------------------------------------------------------
 # helpers
@@ -75,10 +96,22 @@ def der_to_pem(der: bytes, label: str = "CERTIFICATE") -> bytes:
     return b"-----BEGIN %s-----\n%s\n-----END %s-----\n" % (label.encode(), b"\n".join(lines), label.encode())
 
 
+def certificate_read_expectation(relative: str) -> bool | None:
+    path = pathlib.PurePosixPath(relative)
+    if path.suffix == ".der" and path.parent.name == "malformed":
+        return path.stem in READABLE_MALFORMED_CERTIFICATES
+    if path.suffix == ".der" and path.parent.name == "algorithms":
+        # RFC 5480 requires a named curve in PKIX SubjectPublicKeyInfo.
+        return path.stem != "root_ecp256_explicit_sha256"
+    return None
+
+
 def record(rel: str, kind: str, expect: str, reason: str, **extra) -> None:
     p = OUT / rel
     e = {"file": rel, "kind": kind, "expect": expect, "reason": reason, "sha256": sha256(p), "size": p.stat().st_size}
     e.update({k: v for k, v in extra.items() if v is not None})
+    if kind == "cert" and (parse_expected := certificate_read_expectation(rel)) is not None:
+        e["tiny_crypto_parse"] = parse_expected
     MANIFEST.append(e)
 
 
@@ -99,7 +132,7 @@ def openssl_parse_result(path: pathlib.Path, kind: str = "cert") -> str:
 
 
 def openssl_verify(leaf: pathlib.Path, chain: list[pathlib.Path], root: pathlib.Path, *extra: str) -> str:
-    args = ["verify", "-CAfile", str(root)]
+    args = ["verify", "-attime", str(int(VALIDATION_TIME.timestamp())), "-CAfile", str(root)]
     if chain:
         untrusted = WORK / (leaf.stem + ".untrusted.pem")
         untrusted.write_bytes(b"".join(p.read_bytes() for p in chain))
@@ -155,6 +188,13 @@ def write_cnf(name: str, req_extra: str = "", sections: str = "") -> pathlib.Pat
     return cnf
 
 
+def validity_args(days: int, not_before: str | None, not_after: str | None) -> list[str]:
+    return [
+        "-not_before", not_before or FIXTURE_START_DATE.strftime("%Y%m%d000000Z"),
+        "-not_after", not_after or (FIXTURE_START_DATE + timedelta(days=days)).strftime("%Y%m%d000000Z"),
+    ]
+
+
 def self_signed(
     name: str,
     key: pathlib.Path,
@@ -171,10 +211,7 @@ def self_signed(
     out = WORK / f"{name}.pem"
     cnf = write_cnf(name, req_extra, "[v3]\n" + ext)
     args = ["req", "-new", "-x509", "-key", str(key), "-subj", subj, "-config", str(cnf), "-extensions", "v3", "-out", str(out)]
-    if not_before or not_after:
-        args += ["-not_before", not_before or "20200101000000Z", "-not_after", not_after or "20400101000000Z"]
-    else:
-        args += ["-days", str(days)]
+    args += validity_args(days, not_before, not_after)
     if md:
         args += [f"-{md}"]
     if serial is not None:
@@ -226,10 +263,7 @@ def issue(
         extf = WORK / f"{name}.ext"
         extf.write_text(ext)
         args += ["-extfile", str(extf)]
-    if not_before or not_after:
-        args += ["-not_before", not_before or "20200101000000Z", "-not_after", not_after or "20400101000000Z"]
-    else:
-        args += ["-days", str(days)]
+    args += validity_args(days, not_before, not_after)
     if md:
         args += [f"-{md}"]
     if serial is not None:
@@ -527,7 +561,7 @@ def section_fields(roots, chains) -> None:
     # --- serial numbers
     leaf("serial_1", "/CN=serial one", serial="1", reason="serialNumber = 1 (single byte)")
     leaf("serial_20_bytes", "/CN=serial 20 bytes", serial="0x7f" + "ab" * 19, reason="20-octet positive serialNumber (RFC 5280 maximum)")
-    leaf("serial_high_bit_20_bytes", "/CN=serial hi bit", serial="0x" + "ff" * 20, reason="serialNumber whose magnitude needs 20 bytes with the high bit set, so DER needs 21 content octets (leading 00) - still legal per RFC 5280 §4.1.2.2 erratum discussions; many parsers cap at 20")
+    leaf("serial_high_bit_20_bytes", "/CN=serial hi bit", serial="0x" + "ff" * 20, reason="positive serialNumber with a 20-octet magnitude and a DER sign octet; the 21 content octets exceed the RFC 5280 section 4.1.2.2 issuance limit", expect="parse-only")
     leaf("serial_21_bytes", "/CN=serial 21 bytes", serial="0x01" + "00" * 20, reason="21-octet serialNumber, exceeds the RFC 5280 20-octet limit (conforming CAs MUST NOT; parsers SHOULD accept gracefully)", expect="parse-only")
     leaf("serial_negative", "/CN=serial negative", serial="-1234567", reason="negative serialNumber (RFC 5280 says CAs MUST use positive; parsers SHOULD handle non-conforming negative values)", expect="parse-only")
     leaf("serial_zero", "/CN=serial zero", serial="0", reason="serialNumber = 0 (non-positive, non-conforming but seen in the wild)", expect="parse-only")
@@ -712,9 +746,19 @@ def section_path_violations(roots, chains) -> None:
     imp.write_bytes(der_to_pem(resign(pem_to_der(imp_src.read_bytes()), lambda *a: None, other_k)))  # re-signed with an unrelated key
     publish(imp, "path_violations/signature_wrong_key/leaf.pem", "cert", "parse-only", "issuer name and AKID match the intermediate but the signature was made with an unrelated key", chain=["path_violations/issuer_name_mismatch/intermediate.pem", root_rel], openssl_verify=openssl_verify(imp, [inter], rc))
 
-    # AKID that does not match issuer's SKID
-    akid_ext = ee_ext.replace("authorityKeyIdentifier=keyid\n", "") + "authorityKeyIdentifier=none\n"
-    akl = issue("pv_akid_leaf", lk, "/CN=pv.example.com", inter, ik, ee_ext)
+    # Keep this issuance-rule case independent of the wrong-issuer cases.
+    akid_dir = "path_violations/akid_mismatch"
+    akid_root_key = genkey("pv_akid_root", "RSA", "rsa_keygen_bits:2048")
+    akid_root = self_signed("pv_akid_root", akid_root_key, "/CN=AKID Mismatch Root")
+    akid_root_rel = f"{akid_dir}/root.pem"
+    publish(akid_root, akid_root_rel, "cert", "parse", "trust anchor for the AKID issuance case")
+    akid_issuer_key = genkey("pv_akid_issuer", "EC", "ec_paramgen_curve:P-256")
+    akid_issuer = issue("pv_akid_issuer", akid_issuer_key, "/CN=AKID Mismatch Issuer",
+                        akid_root, akid_root_key, ca_ext, days=3000)
+    akid_issuer_rel = f"{akid_dir}/intermediate.pem"
+    publish(akid_issuer, akid_issuer_rel, "cert", "parse", "issuer with a subject key identifier",
+            chain=[akid_root_rel])
+    akl = issue("pv_akid_leaf", lk, "/CN=pv.example.com", akid_issuer, akid_issuer_key, ee_ext)
     der = pem_to_der(akl.read_bytes())
 
     def flip_akid(cert, tbs, alg, sig):
@@ -726,8 +770,10 @@ def section_path_violations(roots, chains) -> None:
                 ext.children[-1].value = bytes(v)
 
     akbad = WORK / "pv_akid_bad.pem"
-    akbad.write_bytes(der_to_pem(mutate(der, flip_akid)))
-    publish(akbad, "path_violations/akid_mismatch/leaf.pem", "cert", "parse-only", "authorityKeyIdentifier keyIdentifier last byte flipped: does not match issuer SKID (signature is now also invalid since TBS changed)", chain=["path_violations/issuer_name_mismatch/intermediate.pem", root_rel], openssl_verify=openssl_verify(akbad, [inter], rc))
+    akbad.write_bytes(der_to_pem(resign(der, flip_akid, akid_issuer_key)))
+    publish(akbad, f"{akid_dir}/leaf.pem", "cert", "parse-only",
+            "authorityKeyIdentifier differs from the issuer SKID; the issuer signed the modified TBSCertificate",
+            chain=[akid_issuer_rel, akid_root_rel], openssl_verify=openssl_verify(akbad, [akid_issuer], akid_root))
 
     # self-signed but not self-consistent: issuer==subject, signature by another key
     ss_k = genkey("pv_selfsigned", "EC", "ec_paramgen_curve:P-256")
@@ -749,18 +795,35 @@ def section_crls(roots, chains) -> None:
     (cadir / "serial").write_text("01\n")
     cnf = WORK / "ca.cnf"
 
-    def write_ca_cnf(crl_ext: bool, md="sha256"):
+    def write_ca_cnf(crl_ext: bool, md="sha256", directory=cadir, issuer=ca_c, issuer_key=ca_k):
         cnf.write_text(
-            f"[ca]\ndefault_ca = CA\n[CA]\ndir = {cadir}\ndatabase = $dir/index.txt\nnew_certs_dir = $dir\nserial = $dir/serial\n"
+            f"[ca]\ndefault_ca = CA\n[CA]\ndir = {directory}\ndatabase = $dir/index.txt\nnew_certs_dir = $dir\nserial = $dir/serial\n"
             + ("crlnumber = $dir/crlnumber\n" if crl_ext else "")
-            + f"certificate = {ca_c}\nprivate_key = {ca_k}\ndefault_md = {md}\ndefault_crl_days = 30\npolicy = pol\n"
+            + f"certificate = {issuer}\nprivate_key = {issuer_key}\ndefault_md = {md}\ndefault_crl_days = 30\npolicy = pol\n"
             + ("crl_extensions = crl_ext\n" if crl_ext else "")
             + "[pol]\ncommonName = supplied\n[crl_ext]\nauthorityKeyIdentifier=keyid:always\nissuerAltName=DNS:crl-issuer.example.com\n"
         )
 
+    def pin_revocations(database):
+        # OpenSSL ca -revoke records the wall time in the fixture database.
+        # Keep any reason or invalidityDate after the timestamp.
+        rows = [line.split("\t") for line in database.read_text().splitlines()]
+        for row in rows:
+            if row[0] == "R":
+                _, comma, detail = row[2].partition(",")
+                row[2] = CRL_ISSUE_DATE.strftime("%y%m%d000000Z") + comma + detail
+        database.write_text("".join("\t".join(row) + "\n" for row in rows))
+
+    def generate_crl(config, output, directory=cadir, *, days=30):
+        pin_revocations(directory / "index.txt")
+        next_update = CRL_ISSUE_DATE + timedelta(days=days)
+        run("ca", "-config", str(config), "-gencrl",
+            "-crl_lastupdate", CRL_ISSUE_DATE.strftime("%Y%m%d000000Z"),
+            "-crl_nextupdate", next_update.strftime("%Y%m%d000000Z"), "-out", str(output))
+
     write_ca_cnf(True)
     empty = WORK / "crl_empty.pem"
-    run("ca", "-config", str(cnf), "-gencrl", "-out", str(empty))
+    generate_crl(cnf, empty)
     publish(empty, "crls/crl_v2_empty.pem", "crl", "parse", "v2 CRL with no revoked certificates (no revokedCertificates field), crlNumber + AKID + issuerAltName")
     publish(empty, "crls/crl_v2_empty.der", "crl", "parse", "same, DER", der=True)
 
@@ -779,24 +842,33 @@ def section_crls(roots, chains) -> None:
     c = issue("crl_victim_plain", lk, "/CN=victim-plain.example.com", ca_c, ca_k, "basicConstraints=CA:FALSE\n")
     run("ca", "-config", str(cnf), "-revoke", str(c))  # no reason code
     full = WORK / "crl_full.pem"
-    run("ca", "-config", str(cnf), "-gencrl", "-out", str(full))
+    generate_crl(cnf, full)
     publish(full, "crls/crl_v2_ten_entries_all_reasons.pem", "crl", "parse", "v2 CRL with 9 entries: every CRLReason value openssl ca can emit (0-6, 8), one invalidityDate, one entry without extensions")
     publish(full, "crls/crl_v2_ten_entries_all_reasons.der", "crl", "parse", "same, DER", der=True)
     publish(revoked_leaf, "crls/revoked_leaf.pem", "cert", "parse-only", "leaf revoked (keyCompromise) in crl_v2_ten_entries_all_reasons", chain=["chains/rsa/intermediate.pem", "chains/rsa/root.pem"],
             openssl_verify=openssl_verify(revoked_leaf, [ca_c], chains["rsa"]["root"], "-crl_check", "-CRLfile", str(full)))
     # v1 CRL (no extensions at all)
-    write_ca_cnf(False)
+    v1_db = WORK / "cadb_v1"
+    v1_db.mkdir()
+    (v1_db / "index.txt").write_text("")
+    (v1_db / "serial").write_text("01\n")
+    v1_key = genkey("crl_v1_issuer", "RSA", "rsa_keygen_bits:2048")
+    v1_issuer = self_signed("crl_v1_issuer", v1_key, "/CN=Synthetic V1 CRL Fixture Issuer")
+    v1_leaf = issue("crl_v1_victim", lk, "/CN=v1-victim.example.com", v1_issuer, v1_key,
+                    "basicConstraints=CA:FALSE\n")
+    write_ca_cnf(False, directory=v1_db, issuer=v1_issuer, issuer_key=v1_key)
+    run("ca", "-config", str(cnf), "-revoke", str(v1_leaf))
     v1 = WORK / "crl_v1.pem"
-    run("ca", "-config", str(cnf), "-gencrl", "-out", str(v1))
-    publish(v1, "crls/crl_v1_no_extensions.pem", "crl", "parse", "v1 CRL: no version field, no CRL extensions, entries still carry reason codes")
+    generate_crl(cnf, v1, v1_db)
+    publish(v1, "crls/crl_v1_no_extensions.pem", "crl", "parse", "v1 CRL with a single revoked certificate and no extensions")
     # weak digest / long-lived CRL / GeneralizedTime
     write_ca_cnf(True, md="sha1")
     sha1crl = WORK / "crl_sha1.pem"
-    run("ca", "-config", str(cnf), "-gencrl", "-out", str(sha1crl))
+    generate_crl(cnf, sha1crl)
     publish(sha1crl, "crls/crl_v2_sha1.pem", "crl", "parse-only", "CRL signed with sha1WithRSAEncryption")
     write_ca_cnf(True)
     long_crl = WORK / "crl_long.pem"
-    run("ca", "-config", str(cnf), "-gencrl", "-crldays", "9000", "-out", str(long_crl))
+    generate_crl(cnf, long_crl, days=9000)
     publish(long_crl, "crls/crl_v2_nextupdate_generalizedtime.pem", "crl", "parse", "nextUpdate ~24 years out, so it is a GeneralizedTime (year >= 2050)")
     # CRLs signed with other algorithms via ad-hoc CA dirs
     for tag, alg_md in (("ec", "sha384"), ("ed25519", None), ("mldsa", None)):
@@ -809,7 +881,7 @@ def section_crls(roots, chains) -> None:
         c2.write_text(f"[ca]\ndefault_ca = CA\n[CA]\ndir = {d}\ndatabase = $dir/index.txt\nnew_certs_dir = $dir\nserial = $dir/serial\ncrlnumber = $dir/crlnumber\ncertificate = {ic}\nprivate_key = {ik}\ndefault_md = {alg_md or 'default'}\ndefault_crl_days = 30\npolicy = pol\ncrl_extensions = crl_ext\n[pol]\ncommonName = supplied\n[crl_ext]\nauthorityKeyIdentifier=keyid:always\n")
         run("ca", "-config", str(c2), "-revoke", str(chains[tag]["leaf"]), "-crl_reason", "superseded")
         p = WORK / f"crl_{tag}.pem"
-        run("ca", "-config", str(c2), "-gencrl", "-out", str(p))
+        generate_crl(c2, p, d)
         publish(p, f"crls/crl_v2_{tag}.pem", "crl", "parse", f"CRL signed by the {tag} chain intermediate, revoking chains/{tag}/leaf.pem", chain=[f"chains/{tag}/intermediate.pem", f"chains/{tag}/root.pem"])
     # CRL with broken signature
     der = pem_to_der(full.read_bytes(), "X509 CRL")
@@ -889,7 +961,7 @@ def section_malformed(roots, chains) -> None:
     # version field
     def version_set(v):
         def f(cert, tbs, alg, sig):
-            tbs[0].children[0].value = bytes([v])
+            tbs[0].children[0].value = v.to_bytes((v.bit_length() + 8) // 8, "big")
         return f
 
     add("version_v2_with_extensions", m(version_set(1)), "version = 1 (v2) although extensions are present (RFC 5280: version MUST be 3)", "parse-only")
@@ -1367,7 +1439,11 @@ def section_malformed(roots, chains) -> None:
 
     def ext_ku_empty_bitstring(cert, tbs, alg, sig):
         exts = tbs[tbs_index(tbs)["extensions"]][0]
-        exts.children.append(Node(0x30, b"", [Node(0x06, bytes.fromhex("551d0f")), Node(0x01, b"\xff"), Node(0x04, bytes.fromhex("030100"))]))
+        for extension in exts.children:
+            if extension[0].value == bytes.fromhex("551d0f"):
+                extension.children[-1].value = b"\x03\x01\x00"
+                return
+        raise ValueError("Expected keyUsage in the source certificate")
 
     add("ext_key_usage_no_bits_set", m(ext_ku_empty_bitstring), "critical KeyUsage with zero bits set (RFC 5280: at least one bit MUST be set)", "parse-only")
 
@@ -1686,7 +1762,7 @@ def main() -> None:
         else:
             shutil.rmtree(WORK, ignore_errors=True)
     MANIFEST.sort(key=lambda e: e["file"])
-    (OUT / "manifest.json").write_text(json.dumps({"generator": "tools/generate_x509_vectors.py", "openssl": ver, "entries": MANIFEST}, indent=1) + "\n")
+    (OUT / "manifest.json").write_text(json.dumps({"generator": "tools/generate_x509_vectors.py", "openssl": ver, "validation_time": VALIDATION_TIME.isoformat(), "entries": MANIFEST}, indent=1) + "\n")
     from collections import Counter
 
     print(f"{len(MANIFEST)} files;", dict(Counter(e["expect"] for e in MANIFEST)), "; openssl:", dict(Counter(e.get("openssl", "-").split(":")[0] for e in MANIFEST)))

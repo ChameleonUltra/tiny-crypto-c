@@ -9,33 +9,38 @@ import os
 from pathlib import Path
 import tempfile
 from munit_runner import run_reader
-from wycheproof_files import supported_vector_names
+from wycheproof_files import ECDH_GROUPS, ecdh_name, supported_vector_names
 
 # tests/vectors/wycheproof holds the pinned C2SP Wycheproof testvectors_v1
 # tree. Its README records the source commit, and SHA256SUMS the file digests.
 
 
-def ec_records(document, bits):
+def ec_records(document, curve, size, encoding, expected_counts):
+    if document["algorithm"] != "ECDH":
+        raise AssertionError("Unexpected ECDH algorithm")
     counts = Counter()
     lines = []
     for group in document["testGroups"]:
-        if group["curve"] != f"secp{bits}r1" or group["encoding"] not in ("ecpoint", "asn"):
+        if group["curve"] != curve or group["encoding"] != encoding:
             raise AssertionError("Unexpected EC group")
         for case in group["tests"]:
             verdict = case["result"]
             if verdict not in ("valid", "invalid", "acceptable"):
                 raise AssertionError(f"Unknown verdict {verdict}")
-            # BigInt is a scalar value. Encode it at the curve's fixed width.
+            if case["tcId"] != len(lines) + 1:
+                raise AssertionError("Missing or repeated ECDH case ID")
+            # Preserve the scalar magnitude and restore any omitted leading zeroes.
             scalar = int(case["private"], 16)
-            width = max(bits // 8, (scalar.bit_length() + 7) // 8)
+            width = max(size, (scalar.bit_length() + 7) // 8)
             private = scalar.to_bytes(width, "big").hex()
             # Strict DER, named curves, uncompressed points. Optional encodings
             # in the acceptable category must be rejected by these APIs.
             expected = "accept" if verdict == "valid" else "reject"
-            lines.append(f"{bits} {group['encoding']} {private} {case['public'] or '-'} "
+            lines.append(f"{curve} {encoding} {private} {case['public'] or '-'} "
                          f"{case['shared'] or '-'} {expected} {case['tcId']}")
             counts[verdict] += 1
-    if sum(counts.values()) != document["numberOfTests"] or not counts["valid"] or not counts["invalid"]:
+    verdicts = (counts["valid"], counts["invalid"], counts["acceptable"])
+    if len(lines) != document["numberOfTests"] or verdicts != tuple(expected_counts):
         raise AssertionError(f"Incomplete positive/negative coverage: {counts}")
     return "\n".join(lines) + "\n", counts
 
@@ -51,13 +56,13 @@ def signature_digest(hash_name, message):
     return hashlib.new(name, message).hexdigest()
 
 
-def ecdsa_records(document, bits, hash_name, encoding="p1363"):
+def ecdsa_records(document, curve, hash_name, encoding="p1363"):
     types = {"p1363": "EcdsaP1363Verify", "der": "EcdsaVerify"}
     if encoding not in types:
         raise AssertionError("Unexpected ECDSA encoding")
     counts, records = Counter(), []
     for group in document["testGroups"]:
-        if group["publicKey"]["curve"] != f"secp{bits}r1" or group["type"] != types[encoding]:
+        if group["publicKey"]["curve"] != curve or group["type"] != types[encoding]:
             raise AssertionError("Unexpected ECDSA group")
         if group["sha"].lower().replace("-", "") != hash_name:
             raise AssertionError("Unexpected ECDSA hash")
@@ -65,7 +70,7 @@ def ecdsa_records(document, bits, hash_name, encoding="p1363"):
             if case["result"] not in ("valid", "invalid"):
                 raise AssertionError("Unexpected ECDSA verdict")
             digest = signature_digest(hash_name, bytes.fromhex(case["msg"]))
-            records.append(f"{bits} {group['publicKey']['uncompressed']} {digest} "
+            records.append(f"{curve} {group['publicKey']['uncompressed']} {digest} "
                            f"{case['sig'] or '-'} {case['result']} {case['tcId']}")
             counts[case["result"]] += 1
     if sum(counts.values()) != document["numberOfTests"] or set(counts) != {"valid", "invalid"}:
@@ -73,7 +78,69 @@ def ecdsa_records(document, bits, hash_name, encoding="p1363"):
     return "\n".join(records) + "\n", counts
 
 
-OAEP_KEY_SIZES = (1024, 2048, 3072, 4096)
+AEAD_SIZE_ERRORS = {"InvalidNonceSize", "InvalidTagSize", "InsecureTagSize", "ZeroLengthIv"}
+
+OAEP_VERDICTS = {
+    1024: {"valid": 60},
+    2048: {"valid": 209, "invalid": 165},
+    3072: {"valid": 134, "invalid": 74},
+    4096: {"valid": 121, "invalid": 75},
+}
+OAEP_KEY_SIZES = tuple(OAEP_VERDICTS)
+OAEP_HASHES = {"SHA-1", "SHA-224", "SHA-256", "SHA-384", "SHA-512"}
+
+
+def oaep_supported(group):
+    return (group["keySize"] in OAEP_KEY_SIZES and group["sha"] in OAEP_HASHES
+            and group["mgfSha"] in OAEP_HASHES)
+
+
+def oaep_expected_counts(documents, key_sizes, shard):
+    """Pin the full inventory and count the cases assigned to this worker."""
+    inventory = {bits: Counter() for bits in OAEP_KEY_SIZES}
+    excluded = Counter()
+    expected = Counter()
+    index, workers = shard or (0, 1)
+    if not 0 <= index < workers:
+        raise ValueError("Invalid vector partition")
+    for document in documents:
+        # partition() interleaves all cases before selecting supported parameters.
+        offset = 0
+        for group in document["testGroups"]:
+            bits = group["keySize"]
+            if oaep_supported(group):
+                for position, case in enumerate(group["tests"], offset):
+                    inventory[bits][case["result"]] += 1
+                    if bits in key_sizes and position % workers == index:
+                        expected[case["result"]] += 1
+            else:
+                excluded[bits] += len(group["tests"])
+            offset += len(group["tests"])
+    if excluded != {1536: 60, 2048: 67, 2688: 9, 3072: 68, 3104: 4, 4032: 7, 8192: 45}:
+        raise AssertionError(f"OAEP exclusions changed: {excluded}")
+    if inventory != OAEP_VERDICTS:
+        raise AssertionError(f"OAEP verdicts changed: {inventory}")
+    return expected
+
+
+def partition(document, shard):
+    """Interleave cases before expensive oracle and reader operations."""
+    if shard is None:
+        return document
+    index, count = shard
+    if not 0 <= index < count:
+        raise ValueError("Invalid vector partition")
+    groups = []
+    total = selected = 0
+    for group in document["testGroups"]:
+        cases = group["tests"]
+        part = cases[(index - total) % count::count]
+        total += len(cases)
+        selected += len(part)
+        groups.append({**group, "tests": part})
+    if total != document["numberOfTests"]:
+        raise AssertionError("Incomplete vector document")
+    return {**document, "testGroups": groups, "numberOfTests": selected}
 
 
 def oaep_records(document, exclusions=None, key_sizes=None):
@@ -82,7 +149,6 @@ def oaep_records(document, exclusions=None, key_sizes=None):
     key_sizes selects one CTest shard. Supported groups of other sizes count
     toward document coverage and are left to their own shard.
     """
-    hashes = {"SHA-1", "SHA-224", "SHA-256", "SHA-384", "SHA-512"}
     if key_sizes is None:
         key_sizes = set(OAEP_KEY_SIZES)
     if not key_sizes or not set(key_sizes) <= set(OAEP_KEY_SIZES):
@@ -95,8 +161,7 @@ def oaep_records(document, exclusions=None, key_sizes=None):
         bits = group["keySize"]
         if group["type"] != "RsaesOaepDecrypt" or group["mgf"] != "MGF1":
             raise AssertionError("Unsupported OAEP group")
-        if (bits not in OAEP_KEY_SIZES or group["sha"] not in hashes
-                or group["mgfSha"] not in hashes):
+        if not oaep_supported(group):
             if exclusions is None:
                 raise AssertionError("Unsupported OAEP group")
             for case in group["tests"]:
@@ -130,6 +195,36 @@ def oaep_records(document, exclusions=None, key_sizes=None):
             or (exclusions is None and set(counts) != {"valid", "invalid"})):
         raise AssertionError("Incomplete OAEP coverage")
     return "\n".join(records) + ("\n" if records else ""), counts
+
+
+# Both native and installed ABI readers must account for these groups.
+RSA_SIGNATURE_EXCLUSIONS = {
+    (2048, "SHA-512/224", "MGF1", "SHA-512/224"): 358,
+    (2048, "SHA-512/256", "MGF1", "SHA-512/256"): 372,
+    (2048, "SHA3-224", "MGF1", "SHA3-224"): 258,
+    (2048, "SHA3-256", "MGF1", "SHA3-256"): 257,
+    (2048, "SHA3-384", "MGF1", "SHA3-384"): 258,
+    (2048, "SHA3-512", "MGF1", "SHA3-512"): 258,
+    (2048, "SHAKE128", "SHAKE128", ""): 114,
+    (2048, "SHAKE256", "SHAKE256", ""): 184,
+    (3072, "SHA-512/256", "MGF1", "SHA-512/256"): 258,
+    (3072, "SHA3-256", "MGF1", "SHA3-256"): 258,
+    (3072, "SHA3-384", "MGF1", "SHA3-384"): 259,
+    (3072, "SHA3-512", "MGF1", "SHA3-512"): 259,
+    (3072, "SHAKE128", "SHAKE128", ""): 114,
+    (3072, "SHAKE256", "SHAKE256", ""): 184,
+    (4096, "SHA-512/256", "MGF1", "SHA-512/256"): 258,
+    (4096, "SHAKE256", "SHAKE256", ""): 184,
+    (8192, "SHA-256", "MGF1", "SHA-256"): 258,
+    (8192, "SHA-384", "MGF1", "SHA-384"): 259,
+    (8192, "SHA-512", "MGF1", "SHA-512"): 259,
+}
+
+ECDSA_EXCLUSIONS = {
+    "brainpoolP224r1": 1153, "brainpoolP320r1": 1243,
+    "secp160k1": 671, "secp160r1": 678, "secp160r2": 677,
+    "secp192k1": 680, "secp224k1": 1289, "secp224r1": 4521, "secp256k1": 4653,
+}
 
 
 def rsa_signature_records(document, exclusions=None):
@@ -326,15 +421,30 @@ def keywrap_records(document, mode):
     return records, counts, derived
 
 
+def vector_names(available):
+    manifest = Path(__file__).parent / "vectors" / "wycheproof" / "SHA256SUMS"
+    pinned = {line.split("/")[-1] for line in manifest.read_text().splitlines()
+              if "  testvectors_v1/" in line}
+    required = supported_vector_names(pinned)
+    missing = required - available
+    if missing:
+        raise AssertionError(f"Missing Wycheproof documents: {sorted(missing)}")
+    return sorted(supported_vector_names(available))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vectors", type=Path, required=True,
                         help="Wycheproof directory containing testvectors_v1")
     parser.add_argument("--ec-reader", type=Path, action="append", default=[])
+    parser.add_argument("--ec-extended-reader", type=Path)
     parser.add_argument("--ecdsa-reader", type=Path, action="append", default=[])
+    parser.add_argument("--ecdsa-extended-reader", type=Path)
     parser.add_argument("--rsa-signature-reader", type=Path, action="append", default=[])
     parser.add_argument("--rsa-pss-spki-reader", type=Path, action="append", default=[])
     parser.add_argument("--rsa-generation-reader", type=Path, action="append", default=[])
+    parser.add_argument("--shard", type=int, nargs=2, metavar=("INDEX", "COUNT"),
+                        help="Interleave OAEP or primality cases across COUNT workers")
     parser.add_argument("--primality-reader", type=Path, action="append", default=[])
     parser.add_argument("--rsa-oaep-reader", type=Path, action="append", default=[])
     parser.add_argument("--rsa-oaep-key-size", type=int, action="append", default=[],
@@ -349,14 +459,17 @@ def main():
     parser.add_argument("--keywrap-dynamic-reader", type=Path, action="append", default=[],
                         help="AES-KW/KWP reader that receives every KEK size")
     args = parser.parse_args()
-    if not any((args.ec_reader, args.ecdsa_reader, args.rsa_signature_reader,
+    if args.shard and not (args.rsa_oaep_reader or args.primality_reader):
+        parser.error("--shard requires an OAEP or primality reader")
+    if not any((args.ec_reader, args.ec_extended_reader, args.ecdsa_reader, args.ecdsa_extended_reader,
+                args.rsa_signature_reader,
                 args.rsa_pss_spki_reader, args.rsa_generation_reader, args.primality_reader,
                 args.rsa_oaep_reader, args.kmac_reader, args.cmac_reader, args.hmac_reader,
                 args.aead_reader, args.keywrap_reader, args.keywrap_dynamic_reader)):
         parser.error("At least one reader is required")
     vectors = args.vectors / "testvectors_v1"
     available_names = {path.name for path in vectors.glob("*.json")}
-    names_all = sorted(available_names & supported_vector_names(available_names))
+    names_all = vector_names(available_names)
 
     def read(name):
         return (vectors / name).read_bytes()
@@ -388,11 +501,12 @@ def main():
             print(f"RSA-PSS SPKI tested: {spki_count} DER SubjectPublicKeyInfo structures", flush=True)
         if args.primality_reader:
             name = "primality_test.json"
-            records, counts, derived, exclusions = primality_records(json.loads(read(name)))
+            records, counts, derived, exclusions = primality_records(partition(json.loads(read(name)), args.shard))
             fixture = Path(temporary) / "primality.txt"
             fixture.write_text(records)
             for reader in args.primality_reader:
-                run_reader([reader,"--primality-vectors",fixture])
+                run_reader([reader, "--primality-vectors", fixture],
+                           expected_records=sum(counts.values()) + sum(derived.values()))
             print(f"Primality tested: {dict(counts)}; signed-byte magnitudes with derived oracle: "
                   f"{dict(derived)}; out-of-scope: {dict(exclusions)}",flush=True)
         if args.rsa_generation_reader:
@@ -408,11 +522,14 @@ def main():
                     fixture = Path(temporary) / "rsa-generation.txt"
                     fixture.write_text(records)
                     for reader in args.rsa_generation_reader:
-                        run_reader([reader,"--generation-vectors",fixture])
+                        run_reader([reader, "--generation-vectors", fixture],
+                                   expected_records=sum(counts.values()))
                 totals.update(counts)
                 print(f"{name}: {dict(counts)}",flush=True)
-            if not totals["valid"] or not totals["acceptable"]:
-                raise AssertionError("Incomplete RSA generation verdict coverage")
+            if exclusions != {(1536, f"SHA-{n}"): 8 for n in (224, 256, 384, 512)}:
+                raise AssertionError(f"RSA generation exclusions changed: {exclusions}")
+            if totals != {"valid": 80, "acceptable": 46}:
+                raise AssertionError(f"RSA generation verdicts changed: {totals}")
             print(f"RSA generation tested: {dict(totals)}; out-of-scope parameters: {dict(exclusions)}",flush=True)
         if args.rsa_signature_reader:
             totals, exclusions = Counter(), Counter()
@@ -425,32 +542,41 @@ def main():
                     fixture = Path(temporary) / "rsa-signatures.txt"
                     fixture.write_text(records)
                     for reader in args.rsa_signature_reader:
-                        run_reader([reader, "--signature-vectors", fixture])
+                        run_reader([reader, "--signature-vectors", fixture],
+                                   expected_records=sum(counts.values()))
                 totals.update(counts)
                 print(f"{name}: {dict(counts)}", flush=True)
-            if not totals["valid"] or not totals["invalid"]:
-                raise AssertionError("Incomplete RSA signature positive/negative coverage")
+            if exclusions != RSA_SIGNATURE_EXCLUSIONS:
+                raise AssertionError(f"RSA signature exclusions changed: {exclusions}")
+            if totals != {"valid": 1809, "invalid": 3271, "acceptable": 10}:
+                raise AssertionError(f"RSA signature verdicts changed: {totals}")
             print(f"RSA signatures tested: {dict(totals)}; out-of-scope parameters: {dict(exclusions)}", flush=True)
         if args.rsa_oaep_reader:
             totals, exclusions = Counter(), Counter()
-            prefix = "rsa_oaep_"
-            for name in names_all:
-                if not name.startswith(prefix) or not name.endswith("_test.json"):
-                    continue
-                records, counts = oaep_records(json.loads(read(name)), exclusions,
-                                               args.rsa_oaep_key_size or None)
+            documents = {n: json.loads(read(n)) for n in names_all if n.startswith("rsa_oaep_")}
+            sizes = args.rsa_oaep_key_size or OAEP_KEY_SIZES
+            expected = oaep_expected_counts(documents.values(), sizes, args.shard)
+            for name, document in documents.items():
+                records, counts = oaep_records(partition(document, args.shard), exclusions, sizes)
                 if records:
                     fixture = Path(temporary) / "rsa-oaep.txt"
                     fixture.write_text(records)
                     for reader in args.rsa_oaep_reader:
-                        run_reader([reader, "--vectors", fixture])
+                        run_reader([reader, "--vectors", fixture],
+                                   expected_records=sum(counts.values()))
                 totals.update(counts)
                 print(f"{name}: {dict(counts)}", flush=True)
-            if not totals["valid"] or not totals["invalid"]:
-                raise AssertionError("Incomplete OAEP positive/negative coverage")
+            if not totals or totals != expected:
+                raise AssertionError(f"OAEP shard verdicts: {totals}, expected {expected}")
             print(f"OAEP tested: {dict(totals)}; out-of-scope parameters: {dict(exclusions)}", flush=True)
-        if args.ecdsa_reader:
-            curves = {f"secp{bits}r1": bits for bits in (192, 256, 384)}
+        if args.ecdsa_reader or args.ecdsa_extended_reader:
+            standard = {"secp192r1": 684, "secp256r1": 3400, "secp384r1": 4008}
+            expected = standard.copy() if args.ecdsa_reader else {}
+            extended = {"secp521r1": 2244, "brainpoolP256r1": 1229,
+                        "brainpoolP384r1": 1324, "brainpoolP512r1": 1449}
+            if args.ecdsa_extended_reader:
+                expected.update(extended)
+            executed = Counter()
             totals, exclusions = Counter(), Counter()
             prefix = "ecdsa_"
             for name in names_all:
@@ -466,24 +592,34 @@ def main():
                         raise AssertionError("Mixed ECDSA document parameters")
                     if any(c["result"] not in ("valid", "invalid", "acceptable") for c in group["tests"]):
                         raise AssertionError("Unexpected ECDSA verdict")
-                if curve not in curves:
-                    exclusions[curve] += document["numberOfTests"]
+                if curve not in expected:
+                    if curve not in standard and curve not in extended:
+                        exclusions[curve] += document["numberOfTests"]
                     continue
                 encodings = {"EcdsaVerify": "der", "EcdsaP1363Verify": "p1363"}
                 if kind not in encodings:
                     raise AssertionError("Unexpected ECDSA group")
                 encoding = encodings[kind]
-                records, counts = ecdsa_records(document, curves[curve], sha.lower().replace("-", ""), encoding)
+                records, counts = ecdsa_records(document, curve, sha.lower().replace("-", ""), encoding)
                 fixture = Path(temporary) / "ecdsa.txt"
                 fixture.write_text(records)
                 option = "--der-vectors" if encoding == "der" else "--vectors"
-                for reader in args.ecdsa_reader:
-                    run_reader([reader, option, fixture])
+                readers = [args.ecdsa_extended_reader] if curve in extended else args.ecdsa_reader
+                for reader in readers:
+                    run_reader([reader, option, fixture],
+                               expected_records=sum(counts.values()))
+                executed[curve] += sum(counts.values())
                 totals.update(counts)
                 print(f"{name}: {dict(counts)}", flush=True)
             if not totals["valid"] or not totals["invalid"]:
                 raise AssertionError("Incomplete ECDSA positive/negative coverage")
-            print(f"ECDSA tested: {dict(totals)}; out-of-scope curves: {dict(exclusions)}", flush=True)
+            if exclusions != ECDSA_EXCLUSIONS:
+                raise AssertionError(f"ECDSA exclusions changed: {exclusions}")
+            if executed != expected:
+                raise AssertionError(f"ECDSA records per curve: {executed}, expected {expected}")
+            print(f"ECDSA tested: {dict(totals)} in {dict(executed)}", flush=True)
+            if args.ecdsa_reader:
+                print(f"Unsupported curves: {dict(exclusions)}", flush=True)
         if args.aead_reader:
             readers = {int(pair.split(":", 1)[0]): Path(pair.split(":", 1)[1]) for pair in args.aead_reader}
             if set(readers) != {128, 192, 256} or len(args.aead_reader) != 3:
@@ -515,16 +651,23 @@ def main():
                                 raise AssertionError("AEAD field exceeds reader capacity")
                         mode = "gcm" if algorithm == "gmac" else algorithm
                         key_bits = group["keySize"] // 2 if siv else group["keySize"]
+                        verdict = case["result"]
+                        if verdict == "invalid":
+                            malformed = AEAD_SIZE_ERRORS.intersection(case.get("flags", ()))
+                            verdict = "error" if malformed else "mismatch"
                         records[key_bits].append(
-                            f"{mode} {case['tcId']} {case['result']} " +
+                            f"{mode} {case['tcId']} {verdict} " +
                             " ".join(field or "-" for field in fields))
                         counts[case["result"]] += 1
-                if sum(counts.values()) != document["numberOfTests"] or set(counts) != {"valid", "invalid"}:
+                if (sum(counts.values()) != document["numberOfTests"]
+                        or sum(map(len, records.values())) != document["numberOfTests"]
+                        or set(counts) != {"valid", "invalid"}):
                     raise AssertionError("Incomplete AEAD coverage")
                 for bits, reader in readers.items():
                     fixture = Path(temporary) / "aead.txt"
                     fixture.write_text("\n".join(records[bits]) + "\n")
-                    run_reader([reader, "--vectors", fixture])
+                    run_reader([reader, "--vectors", fixture],
+                               expected_records=len(records[bits]))
                 print(f"{name}: {counts['valid']} valid, {counts['invalid']} invalid", flush=True)
         if args.keywrap_reader or args.keywrap_dynamic_reader:
             readers = {int(pair.split(":", 1)[0]): Path(pair.split(":", 1)[1])
@@ -536,38 +679,48 @@ def main():
                 fixture = Path(temporary) / "keywrap.txt"
                 for bits, reader in readers.items():
                     fixture.write_text("\n".join(records[bits]) + "\n")
-                    run_reader([reader, "--vectors", fixture])
+                    run_reader([reader, "--vectors", fixture],
+                               expected_records=counts[bits, "valid"] + counts[bits, "invalid"])
                 for reader in args.keywrap_dynamic_reader:
                     fixture.write_text("\n".join(line for bits in KEYWRAP_KEY_SIZES
                                                  for line in records[bits]) + "\n")
-                    run_reader([reader, "--vectors", fixture])
+                    run_reader([reader, "--vectors", fixture],
+                               expected_records=sum(counts.values()))
                 summary = ", ".join(f"{bits}: {counts[(bits, 'valid')]} valid, "
                                     f"{counts[(bits, 'invalid')]} invalid"
                                     for bits in KEYWRAP_KEY_SIZES)
                 print(f"{name}: {summary}; acceptable ShortKey run as invalid: {dict(derived)}",
                       flush=True)
         if args.hmac_reader:
+            hmac_total = 0
             for bits in (1, 224, 256, 384, 512):
                 name = f"hmac_sha{bits}_test.json"
                 document = json.loads(read(name))
                 counts = Counter(case["result"] for group in document["testGroups"] for case in group["tests"])
                 if set(counts) != {"valid", "invalid"} or sum(counts.values()) != document["numberOfTests"]:
                     raise AssertionError(f"Incomplete HMAC coverage: {name}")
+                hmac_total += document["numberOfTests"]
                 print(f"{name}: {counts['valid']} valid, {counts['invalid']} invalid", flush=True)
             environment = dict(os.environ, TC_TEST_HMAC_WYCHEPROOF_DIR=str(vectors))
             for reader in args.hmac_reader:
-                run_reader([reader, "/tiny-crypto-c/hmac/wycheproof"], environment)
-        for bits in ((256, 384) if args.ec_reader else ()):
-            for suffix in ("_ecpoint", ""):
-                name = f"ecdh_secp{bits}r1{suffix}_test.json"
-                document = json.loads(read(name))
-                records, counts = ec_records(document, bits)
-                fixture = Path(temporary) / "vectors.txt"
-                fixture.write_text(records)
-                for reader in args.ec_reader:
-                    run_reader([reader, "--vectors", fixture])
-                print(f"{name}: {counts['valid']} valid, {counts['invalid']} invalid, "
-                      f"{counts['acceptable']} acceptable rejected by encoding policy", flush=True)
+                run_reader([reader, "/tiny-crypto-c/hmac/wycheproof"], environment,
+                           expected_records=hmac_total)
+        for curve, size, encoding, expected in ECDH_GROUPS:
+            if curve in ("secp256r1", "secp384r1"):
+                readers = args.ec_reader
+            else:
+                readers = [args.ec_extended_reader] if args.ec_extended_reader else []
+            if not readers:
+                continue
+            name = ecdh_name(curve, encoding)
+            records, counts = ec_records(json.loads(read(name)), curve, size, encoding, expected)
+            fixture = Path(temporary) / "vectors.txt"
+            fixture.write_text(records)
+            for reader in readers:
+                run_reader([reader, "--vectors", fixture],
+                           expected_records=sum(counts.values()))
+            print(f"{name}: {counts['valid']} valid, {counts['invalid']} invalid, "
+                  f"{counts['acceptable']} acceptable rejected by encoding policy", flush=True)
         for name, readers in (("kmac256_no_customization_test.json", args.kmac_reader),
                               ("aes_cmac_test.json", args.cmac_reader)):
             if not readers:
@@ -597,7 +750,8 @@ def main():
             fixture = Path(temporary) / "mac.txt"
             fixture.write_text("\n".join(records) + "\n")
             for reader in readers:
-                run_reader([reader, "--vectors", fixture])
+                run_reader([reader, "--vectors", fixture],
+                           expected_records=sum(counts.values()))
             print(f"{name}: {counts['valid']} valid, {counts['invalid']} invalid keys/tags")
 
 

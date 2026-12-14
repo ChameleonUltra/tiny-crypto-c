@@ -43,6 +43,17 @@ OUT = pathlib.Path("tests/vectors/eac/cvc/generated")
 REF_DATE = "2026-09-01"
 MAIN = "com.secunet.testbedutils.bouncycertgen.StandaloneBouncyCertificateGenerator"
 
+# The Tiny Crypto C reader leaves signature mathematics and issuer context
+# to callers. It accepts unknown extensions and ISO-8859-1 mnemonics.
+READABLE_MALFORMED_CERTIFICATES = {
+    "body_car_non_ascii", "body_chat_reserved_bits_set", "body_chat_role_cvca_in_terminal",
+    "body_chr_equals_car_on_terminal", "body_extension_unknown_oid", "body_pubkey_point_not_on_curve",
+    "signature_all_zero", "signature_der_encoded", "signature_flipped_bit", "signature_short",
+}
+REJECTED_GENERATED_CERTIFICATES = {
+    "BP256_terminal_profile_id_1", "BP256_terminal_forced_is_oid_with_at_bits", "P521_cvca",
+}
+
 # --------------------------------------------------------------------------
 # XML configuration
 # --------------------------------------------------------------------------
@@ -309,8 +320,12 @@ def malformed(good: dict[str, bytes]) -> list[tuple[str, bytes, str, str]]:
     add("body_pubkey_point_compressed", rebuild({0x7F49: rewrap(0x06, bytes.fromhex("04007f00070202020203")) + rewrap(0x86, b"\x02" + b"\x11" * 32)}), "86 public point in compressed form (TR-03110 requires uncompressed 04||x||y)", "parse-only")
     add("body_pubkey_point_wrong_length", rebuild({0x7F49: rewrap(0x06, bytes.fromhex("04007f00070202020203")) + rewrap(0x86, b"\x04" + b"\x11" * 63)}), "86 public point one byte short", "parse-only")
     add("body_pubkey_point_not_on_curve", rebuild({0x7F49: rewrap(0x06, bytes.fromhex("04007f00070202020203")) + rewrap(0x86, b"\x04" + b"\x11" * 64)}), "86 public point that is not on brainpoolP256r1", "parse-only")
-    add("body_pubkey_unknown_oid", rebuild({0x7F49: rewrap(0x06, bytes.fromhex("2b0601040181e60701")) + inner[0x7F49][12:]}), "7F49 with an unknown algorithm OID", "parse-only")
-    add("body_pubkey_rsa_oid_with_ec_point", rebuild({0x7F49: rewrap(0x06, bytes.fromhex("04007f00070202010201")) + inner[0x7F49][12:]}), "7F49 OID id-TA-RSA-v1-5-SHA-1 but the element is an EC point (86)", "parse-only")
+    public_key = inner[0x7F49]
+    _, _, _, oid_end = find(public_key, 0x06)
+    key_elements = public_key[oid_end:]
+    add("body_pubkey_unknown_oid", rebuild({0x7F49: rewrap(0x06, bytes.fromhex("2b0601040181e60701")) + key_elements}), "7F49 with an unknown algorithm OID", "parse-only")
+    # BSI TR-03110 Part 3 v2.21, A.1.1.3 assigns id-TA.1.1 to RSA v1.5 SHA-1.
+    add("body_pubkey_rsa_oid_with_ec_point", rebuild({0x7F49: rewrap(0x06, bytes.fromhex("04007f00070202020101")) + key_elements}), "7F49 OID id-TA-RSA-v1-5-SHA-1 but the element is an EC point (86)")
     # domain parameters present in a non-CVCA cert (copy the CVCA's 7F49)
     add("body_pubkey_domain_params_in_terminal", rebuild({0x7F49: deep_find(cvca, 0x7F49)}), "terminal certificate carrying full domain parameters (81..85, 87) in 7F49 - only CVCA certificates may", "parse-only")
     add("body_chat_missing", rebuild({0x7F4C: None}), "7F4C certificate holder authorization template absent (mandatory in TR-03110 v2)", "parse-only")
@@ -381,7 +396,8 @@ def main() -> None:
         good[m["stem"]] = data
         dst = args.out / "certs" / f"{m['stem']}.cvcert"
         dst.write_bytes(data)
-        manifest.append({"file": f"certs/{m['stem']}.cvcert", "kind": "cvc", "expect": m["expect"], "reason": m["reason"], "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
+        manifest.append({"file": f"certs/{m['stem']}.cvcert", "kind": "cvc", "expect": m["expect"], "reason": m["reason"], "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
+                         "tiny_crypto_parse": m["stem"] not in REJECTED_GENERATED_CERTIFICATES})
     for f in sorted((work / "keys").glob("*.x509.cv")):
         shutil.copy(f, args.out / "public_keys" / f.name)
         manifest.append({"file": f"public_keys/{f.name}", "kind": "cvc-public-key", "expect": "parse", "reason": "7F49 public key template with domain parameters (as exported for CVCA and sector keys)", "sha256": hashlib.sha256(f.read_bytes()).hexdigest(), "size": f.stat().st_size})
@@ -391,7 +407,8 @@ def main() -> None:
     for name, data, reason, expect in malformed(good):
         p = args.out / "malformed" / f"{name}.cvcert"
         p.write_bytes(data)
-        manifest.append({"file": f"malformed/{name}.cvcert", "kind": "cvc", "expect": expect, "reason": reason, "derived_from": "certs/BP256_terminal.cvcert", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
+        manifest.append({"file": f"malformed/{name}.cvcert", "kind": "cvc", "expect": expect, "reason": reason, "derived_from": "certs/BP256_terminal.cvcert", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
+                         "tiny_crypto_parse": name in READABLE_MALFORMED_CERTIFICATES})
     # independent verification; anything the tool emitted that does not verify
     # (it strips leading zero octets from r, s and coordinates, which TR-03110
     # forbids) is downgraded to parse-only with the finding recorded

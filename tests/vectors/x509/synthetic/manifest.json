@@ -70,7 +70,8 @@
    "sha256": "d9c206532d3c487ed0d1691d76dab95717a8b66f57da7a03ed7d34ed4ecd61d5",
    "size": 494,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_brainpoolp256r1_sha256.pem",
@@ -90,7 +91,8 @@
    "sha256": "5243a3c9946e4974b6dd752b541523e1da4709a0c52733db541266d6d6ec43d4",
    "size": 558,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_brainpoolp384r1_sha384.pem",
@@ -130,7 +132,8 @@
    "sha256": "73d2e11ce1bda0aa46c4badc694037122fd8e8dff8490443d1d9b89846ef90a4",
    "size": 456,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_ecp224_sha224.pem",
@@ -160,7 +163,8 @@
    "sha256": "87b44646745245793828b8b24cd438398a5e71a8811a5dc06b96acd378cb6e3e",
    "size": 739,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": false
   },
   {
    "file": "algorithms/root_ecp256_explicit_sha256.pem",
@@ -180,7 +184,8 @@
    "sha256": "506735a9cc680b2da15b1f503428e308a1a2d61147d458f2d3cdb554096e17d7",
    "size": 470,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_ecp256_sha1.pem",
@@ -200,7 +205,8 @@
    "sha256": "ea38f2a562c5ef5bd815a157922c8275d42ef3ff41549405cdd49cd6e3838cc3",
    "size": 475,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_ecp256_sha256.pem",
@@ -220,7 +226,8 @@
    "sha256": "277903c1e83a8aacfee8f0728ac69544ece73630c0a43d30f6387f08abf906fd",
    "size": 482,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_ecp256_sha3_256.pem",
@@ -240,7 +247,8 @@
    "sha256": "837235f15e0af2a4e2fe7a0964deb62420c49a6fb9e967b769436ad46aabca7a",
    "size": 537,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_ecp384_sha384.pem",
@@ -260,7 +268,8 @@
    "sha256": "faa9da5528540e9dad7b094ab3365f90e16df54ff37a13dddcf6eb39382a40ce",
    "size": 612,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_ecp521_sha512.pem",
@@ -280,7 +289,8 @@
    "sha256": "bb8d70a6985b4b7aa2a8d5136eaffdd52abd575a83f50041572c37ccca3d9f58",
    "size": 400,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_ed25519.pem",
@@ -300,7 +310,8 @@
    "sha256": "6d5a5fc12e5021b011994a8088e05d4835b86935dfe31bfe795713507d9b9b17",
    "size": 471,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_ed448.pem",
@@ -320,7 +331,8 @@
    "sha256": "fe2c2ceedc40123db46cd972f37da32592400a29e9fbc595d5e0491363e1db1f",
    "size": 4060,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_mldsa44.pem",
@@ -340,7 +352,8 @@
    "sha256": "dcecd8a62a6fdfb25a3791e06aba0dc40f5562b855a17590877e6cf391792903",
    "size": 5589,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_mldsa65.pem",
@@ -360,7 +373,8 @@
    "sha256": "22b6c159865c58f469b19b78dbe7945371c357e88716d054247734743dd373bc",
    "size": 7547,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_mldsa87.pem",
@@ -380,7 +394,8 @@
    "sha256": "41b277caede7a56ae207185fa5c4ac374e986427fa183f2f7149f538c72a3ecc",
    "size": 613,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_rsa1024_sha256.pem",
@@ -400,7 +415,8 @@
    "sha256": "a1158fb447727eefba25dccdbbaadfc800c526986520ba3120acf1be21941bb0",
    "size": 878,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_rsa2048_e3_sha256.pem",
@@ -450,7 +466,8 @@
    "sha256": "ac3bbd6df3029ea7e685363fa1b0c732b873d64458cce4ee276ccc4fa0f3f7da",
    "size": 870,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_rsa2048_sha1.pem",
@@ -470,7 +487,8 @@
    "sha256": "14a4a843caf22c8412ae0f5dc150e1c203b2d4a1490edcb599458f4e4261bb5a",
    "size": 874,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_rsa2048_sha224.pem",
@@ -490,7 +508,8 @@
    "sha256": "b8732924a4be044a2a276d36ad5f16df193e57c0c4581a6ba8ea620c079ad83f",
    "size": 874,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_rsa2048_sha256.pem",
@@ -510,7 +529,8 @@
    "sha256": "618623efc2727d66be9a7631013148df7e80f32d0b725b6cfd27add573f80ef2",
    "size": 878,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_rsa2048_sha3_256.pem",
@@ -530,7 +550,8 @@
    "sha256": "98e68e52bce3e81cf71933aacb850bdf70d145e2e2914faec3b4bf6a9b049ea1",
    "size": 882,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_rsa2048_sha512_256.pem",
@@ -560,7 +581,8 @@
    "sha256": "ef230b334367fb60f2b219bf0348d040dd9a2d2c3f5eb447dd551430e5686ba8",
    "size": 1130,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_rsa3072_sha384.pem",
@@ -580,7 +602,8 @@
    "sha256": "da9326d30357fcf76898c6a953c189709399b2728387a0720e7a6bae4c59a34a",
    "size": 1386,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_rsa4096_sha512.pem",
@@ -600,7 +623,8 @@
    "sha256": "1fa5f5d29a1abce1dec0fdbdf433bc94352634d54aa7028c551cf0f4d2ec3562",
    "size": 478,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_rsa512_sha256.pem",
@@ -620,7 +644,8 @@
    "sha256": "0ec9e48dfcf256e448c506ca62d09def84879d7ff4036af31bb2d19aeb959716",
    "size": 2410,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_rsa8192_sha256.pem",
@@ -650,7 +675,8 @@
    "sha256": "b66d0a9b481585f5472de655304aea3fc418b2497914f4023cb520c5959e34b8",
    "size": 479,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_secp256k1_sha256.pem",
@@ -670,7 +696,8 @@
    "sha256": "843a1bc72e446feb596cb8f3f755acbe9e35791869e192b0dfed4c419e77ac2a",
    "size": 8230,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_slhdsa_sha2_128s.pem",
@@ -690,7 +717,8 @@
    "sha256": "9ba2c6d0222efbdb14b97a000bace0a0deedf245775a5aff65981c82df1efdf7",
    "size": 17464,
    "openssl": "parsed",
-   "self_signed": true
+   "self_signed": true,
+   "tiny_crypto_parse": true
   },
   {
    "file": "algorithms/root_slhdsa_shake_128f.pem",
@@ -1145,9 +1173,9 @@
    "file": "crls/crl_v1_no_extensions.pem",
    "kind": "crl",
    "expect": "parse",
-   "reason": "v1 CRL: no version field, no CRL extensions, entries still carry reason codes",
-   "sha256": "715594a261c8319533e26305a64edef1ed1ab0c495992d9fa3c1b42b0a3b251d",
-   "size": 1125,
+   "reason": "v1 CRL with a single revoked certificate and no extensions",
+   "sha256": "0781311d73fd53f90b7197e2c07c4ab79562e94f478dcaa729616b8a8ccb7c95",
+   "size": 593,
    "openssl": "parsed"
   },
   {
@@ -1995,8 +2023,8 @@
   {
    "file": "fields/serial_high_bit_20_bytes.pem",
    "kind": "cert",
-   "expect": "parse",
-   "reason": "serialNumber whose magnitude needs 20 bytes with the high bit set, so DER needs 21 content octets (leading 00) - still legal per RFC 5280 \u00a74.1.2.2 erratum discussions; many parsers cap at 20",
+   "expect": "parse-only",
+   "reason": "positive serialNumber with a 20-octet magnitude and a DER sign octet; the 21 content octets exceed the RFC 5280 section 4.1.2.2 issuance limit",
    "sha256": "d63ffb6502618dcc66e20524dcf6c8c5fe40a18144fbeb39544cb478ccdfa002",
    "size": 737,
    "openssl": "parsed",
@@ -2238,7 +2266,8 @@
    "sha256": "2a35e42ecad518ffdb5de83e90e620d0f5f7d8dc0e00d90191d0047dedf04c09",
    "size": 665,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ber_long_form_lengths_everywhere.der",
@@ -2248,7 +2277,8 @@
    "sha256": "bba6771531626db409151dea10efc877087e293568a8d7671d0c47f48ae4400a",
    "size": 735,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/empty.der",
@@ -2258,7 +2288,8 @@
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
    "size": 0,
    "openssl": "error: Could not find certificate from tests/vectors/x509/synthetic/malformed/empty.der",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_2000_extensions.der",
@@ -2268,7 +2299,8 @@
    "sha256": "4fc171c34785b3e39ee4ca3c8220aa103388694db39fd662173bfe42fb723f30",
    "size": 38485,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_akid_empty_keyid.der",
@@ -2278,7 +2310,8 @@
    "sha256": "3964a145895612dcf7f08336f46adde8527c99d520df11344cc6937f5fb2a4a8",
    "size": 591,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/ext_akid_marked_critical.der",
@@ -2288,7 +2321,8 @@
    "sha256": "ab6d3c4095956188b9f32bbf74de3077f230b4a5cbcd8eb7e87726d0ab7d509b",
    "size": 614,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/ext_basic_constraints_ca_boolean_0x01.der",
@@ -2298,7 +2332,8 @@
    "sha256": "38aa96795046a7599e4791c474d38d75a427c141fe0fb889f1980f1cec009d97",
    "size": 614,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_basic_constraints_garbage.der",
@@ -2308,7 +2343,8 @@
    "sha256": "bda39a03728c5767755ca8e016e61fca0f9efa10956248bb6bbeedba9a0f091a",
    "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_basic_constraints_pathlen_negative.der",
@@ -2318,7 +2354,8 @@
    "sha256": "7bcf16ce1c0296acde15f7740b70ab395c57243283f5d57b8b6a8afe6073db37",
    "size": 617,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_basic_constraints_trailing_byte.der",
@@ -2328,7 +2365,8 @@
    "sha256": "1af25df8ca98da00495a6cda98d5cf6f3cbd2de7de80df1514e223418e61c093",
    "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_critical_boolean_0x01.der",
@@ -2338,7 +2376,8 @@
    "sha256": "373d2923f5b8d55d84dfaec3497d86d60dfee48f553ab3c8bc1c6b67994edf5c",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_critical_false_explicit.der",
@@ -2348,7 +2387,8 @@
    "sha256": "49ad4d99863dbb6f24d87d082e327f974ef8ce36c66e95d2e1057c1da855a13f",
    "size": 614,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_deeply_nested_500.der",
@@ -2358,7 +2398,8 @@
    "sha256": "40d21649f71da4dc112513183915dbf075d1f63691d5a11c8873ae1b1df6aad2",
    "size": 2466,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_duplicate.der",
@@ -2368,7 +2409,8 @@
    "sha256": "497777f6574951aaa122a3250353734efb7cd93015425f4bfa0f2d7a784762de",
    "size": 622,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_empty_sequence.der",
@@ -2378,17 +2420,19 @@
    "sha256": "d6b4e91ad9d8c65608c61ecc5641ce9d0862fb625dafd01f0edefe4684c10106",
    "size": 430,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_key_usage_no_bits_set.der",
    "kind": "cert",
    "expect": "parse-only",
    "reason": "critical KeyUsage with zero bits set (RFC 5280: at least one bit MUST be set)",
-   "sha256": "f625c4173b98010f09aa6cded33cb9e6c58604e08cc17362f35933307db92665",
-   "size": 626,
+   "sha256": "945758260c6d46d0595fd6d9a5fccc578e1d337c55933cd55bd2d9d9be2d5987",
+   "size": 610,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_key_usage_trailing_zero_octet.der",
@@ -2398,7 +2442,8 @@
    "sha256": "8ad42905747b0978dd7f0c3b4cc743a8bfc296641a8751dc75c590320d7e2bed",
    "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_oid_single_octet.der",
@@ -2408,7 +2453,8 @@
    "sha256": "79594810fe6d19121b37c4ca43356ec6a7860f24a4c4bcb42bdd51e62ad4ab54",
    "size": 609,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/ext_san_dnsname_embedded_nul.der",
@@ -2418,7 +2464,8 @@
    "sha256": "57c2ac6c4613482455d172cb5467ea030248fe243b6995e46cf09a13d06d5b43",
    "size": 597,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_san_dnsname_single_space.der",
@@ -2428,7 +2475,8 @@
    "sha256": "40f6d420a85dfb9e472572fcb8b03a8ddf888587460f38bd161ae7489c7354dd",
    "size": 568,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_san_dnsname_utf8_not_ia5.der",
@@ -2438,7 +2486,8 @@
    "sha256": "56f91a1f47305f279ed6fda4b0017087bd86cc2817d6d0f2e02608cf4322337c",
    "size": 582,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_san_empty_dnsname.der",
@@ -2448,7 +2497,8 @@
    "sha256": "a5ca2a254dcfbc269ba74402a25f6fca017ebcd3d0f4bb72019cfbb8341116d0",
    "size": 567,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_san_empty_sequence.der",
@@ -2458,7 +2508,8 @@
    "sha256": "379881516b52ea21a3c87503d424522bec52c08c96756336997bbc5ed8dc9847",
    "size": 565,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_san_ipaddress_5_bytes.der",
@@ -2468,7 +2519,8 @@
    "sha256": "bd7854a4739e06a02089eaffd2b40095533877e73251a80e6045a74a4d92c81e",
    "size": 572,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_san_ipaddress_8_bytes_cidr_in_ee.der",
@@ -2478,7 +2530,8 @@
    "sha256": "4ca70690715a1cd9db0f72cd6c406dd8d0c8b0d54e859f9d67f2370c49e1f497",
    "size": 575,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_san_unknown_generalname_tag.der",
@@ -2488,7 +2541,8 @@
    "sha256": "36b672bb419c198b088d30e666cab1e18e792de08babbcdf040ae375f6fa7b8e",
    "size": 570,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_value_not_octet_string.der",
@@ -2498,7 +2552,8 @@
    "sha256": "0ac382639a4c43c2c840c565118057b819209c8c66d449853038aa1b148b827b",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_wrapper_context_tag_4.der",
@@ -2508,7 +2563,8 @@
    "sha256": "8de6a5dfe4327fc2b65c3132ede1075abbce12c2963f185cdf3acf96663931b3",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/ext_wrapper_implicit_tagging.der",
@@ -2518,7 +2574,8 @@
    "sha256": "e1f2c27ae731e543683d1279367bce991341cc3f6ad28f4a18ffb6e174a01fb4",
    "size": 608,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/generalizedtime_for_2030.der",
@@ -2528,7 +2585,8 @@
    "sha256": "561c5cd292a8698c1a918370fe3d0bc9b9d89f1c2526e5470eb4eaaae4a17347",
    "size": 613,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/generalizedtime_fractional_seconds.der",
@@ -2538,7 +2596,8 @@
    "sha256": "89986289a62990d6d74da3cdae7d03c484aaf70057cd3a9336c0622b3c10dce6",
    "size": 615,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/generalizedtime_local_time.der",
@@ -2548,7 +2607,8 @@
    "sha256": "f7a064a9feeb22f7b5c07e48311ced2493990606ccd652936b884c65780aa9f8",
    "size": 612,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/generalizedtime_no_seconds.der",
@@ -2558,7 +2618,8 @@
    "sha256": "981bb60d45957a6aba873fac068e496cd1d5535c23d45b0743746ee9a2009f44",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/issuer_empty.der",
@@ -2568,7 +2629,8 @@
    "sha256": "4d7dbb61d164c06131e7078417c71a8dc2f89803af8d5a160d4d45f8a6c00140",
    "size": 540,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/just_sequence_header.der",
@@ -2578,7 +2640,8 @@
    "sha256": "e4f60d0aa6d7f3d3b6a6494b1c861b99f649c6f9ec51abaf201b20f297327c95",
    "size": 2,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/only_tag.der",
@@ -2588,7 +2651,8 @@
    "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
    "size": 1,
    "openssl": "error: Could not find certificate from tests/vectors/x509/synthetic/malformed/only_tag.der",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/outer_length_0x80_0xff.der",
@@ -2598,7 +2662,8 @@
    "sha256": "d1c4f04ccf092cb3577fd43f242a671575d1b66fe61c4dd2c079ee26ad59d3ac",
    "size": 613,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/outer_length_5_octets.der",
@@ -2608,7 +2673,8 @@
    "sha256": "128d2f138bdaa2c49b05d35109afd97a3f9ded6108f803aff5b18cac2a59ebc3",
    "size": 614,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/outer_length_indefinite.der",
@@ -2618,7 +2684,8 @@
    "sha256": "47f36f12632d26cf8ce37aad965c3b85bcaeb8683970522118594ac1de722c55",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/outer_length_long_form_non_minimal.der",
@@ -2628,7 +2695,8 @@
    "sha256": "90e7f713fe8cdc2c995ea722db024ea2f3260988aa446d6442c8c05aa3711148",
    "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/outer_length_too_long.der",
@@ -2638,7 +2706,8 @@
    "sha256": "c401324536c7e92f411a8d86fb3f4bd5036093dbfcf8059644fd7a3c605ce059",
    "size": 611,
    "openssl": "error: Could not find certificate from tests/vectors/x509/synthetic/malformed/outer_length_too_long.der",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/outer_length_too_short.der",
@@ -2648,7 +2717,8 @@
    "sha256": "ada0af6f3b43b1a19870cabb9b5589bbef2f5d0d953c8d589519fda85604c0d5",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/outer_tag_high_tag_number.der",
@@ -2658,7 +2728,8 @@
    "sha256": "d85a50d3f91e7791bd2147b4662243fbfe414e369edb78d2c5b0dcfcea0d0435",
    "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/outer_tag_primitive_sequence.der",
@@ -2668,7 +2739,8 @@
    "sha256": "f1d1f26f36744c5c0e4408e792c8b56ddef6eed59bb19e386e0cceff417a6f9c",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/outer_tag_set.der",
@@ -2678,7 +2750,8 @@
    "sha256": "a81c06700323009b13d96734860f51c9ff2f874cceb2ad4153d4b0244bebf701",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/pem_base64_bad_char.pem",
@@ -2778,7 +2851,8 @@
    "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880",
    "size": 256,
    "openssl": "error: 802139F001000000:error:1E08010C:DECODER routines:OSSL_DECODER_from_bio:unsupported:crypto/encode_decode/decoder_lib.c:104:No supported data to decode.  Input ty",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/resigned_2000_extensions.der",
@@ -2788,7 +2862,8 @@
    "sha256": "0f05cdb2602661fcf8df53de6122c84e0af3dea1f595fb79f714893f5e6acfdc",
    "size": 38486,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/resigned_ca_boolean_0x01.der",
@@ -2798,7 +2873,8 @@
    "sha256": "5052a230fdeb13f575aae217ca4e567932466d8f8f56a76beed8f0b7377ea1fc",
    "size": 614,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/resigned_cn_embedded_nul.der",
@@ -2808,7 +2884,8 @@
    "sha256": "cbfba01ae425d3d0b8a069aff34ae81e3a4d3ad23540955958258e29cdd0c22e",
    "size": 623,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/resigned_deeply_nested_500.der",
@@ -2818,7 +2895,8 @@
    "sha256": "d134491e6aa6338f06beda7a0933a38cda2ef95444cb0992a53a31610e1fa882",
    "size": 2467,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/resigned_duplicate_extension.der",
@@ -2828,7 +2906,8 @@
    "sha256": "8bedfaa7bf28fb5368bb4bc7b5b4693d90f8db102f0f3a1af2ed2d8fb89a7c7d",
    "size": 623,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/resigned_generalizedtime_for_2030.der",
@@ -2838,7 +2917,8 @@
    "sha256": "c48f9eee7493d718fa424f3c20100143abe4e7bce7426f1575ecd6daf2273db2",
    "size": 613,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/resigned_key_usage_trailing_zero_octet.der",
@@ -2848,7 +2928,8 @@
    "sha256": "6a480df1d5900d0718104f059b5bee4adde0f4a3ec673813b6c5ba9545fce3a6",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/resigned_san_dnsname_embedded_nul.der",
@@ -2858,7 +2939,8 @@
    "sha256": "5e9802ebf1d392462372a32ca5fe0d71ddb91300aebcf9ede37448341c4eadca",
    "size": 596,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/resigned_serial_negative_nonminimal.der",
@@ -2868,7 +2950,8 @@
    "sha256": "6c14e7ecf2ecfce859070cd4bd427bec13516bd72054d9900fa4f3179af7973b",
    "size": 604,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/resigned_sigalg_inner_outer_mismatch.der",
@@ -2878,7 +2961,8 @@
    "sha256": "1338d5b81f1b258f59df3febcb23c3d242117154de8ac8832e1606a3004da299",
    "size": 610,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/resigned_unique_ids.der",
@@ -2888,7 +2972,8 @@
    "sha256": "6003d6fab731c6761854a4f3738b54ac9dd8e5c6fac4e80039deeee7f984f324",
    "size": 633,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/resigned_utctime_for_2050.der",
@@ -2898,7 +2983,8 @@
    "sha256": "e554094e44bc3c4bae482435a83f2fb45d756543b13a06c21a6c0390234f0469",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/resigned_version_v2_with_extensions.der",
@@ -2908,7 +2994,8 @@
    "sha256": "3019b5890ab51ee159bd8d90ac5d4c90119c0cf8481de5bb9604c96c6ca5feb7",
    "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/serial_1000_bytes.der",
@@ -2918,7 +3005,8 @@
    "sha256": "76edc5746ace5aea41bc9a6f770b2895a95bc99e8e51710bab01f7da62d02ff1",
    "size": 1605,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/serial_empty.der",
@@ -2928,7 +3016,8 @@
    "sha256": "6305e370ad5101f1c7328d0f96f09e90db3024d5cdca95bd04391cecf473346c",
    "size": 603,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/serial_non_minimal_leading_ff.der",
@@ -2938,7 +3027,8 @@
    "sha256": "55917131d2bfe79ede509cd3c016d273ee2f9d6d9fe4151537c11de4e08e844c",
    "size": 605,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/serial_non_minimal_leading_zero.der",
@@ -2948,7 +3038,8 @@
    "sha256": "62445ac6f714e5cca5e0022fbec3140843cebaa780a145d7636efdbd26282d3f",
    "size": 605,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/serial_tag_octet_string.der",
@@ -2958,7 +3049,8 @@
    "sha256": "0a00f87b6d80b3bd9840e24e19bb4a99929546d3b7c31bc08a856bebc51b18d1",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sig_bitstring_unused_bits_4.der",
@@ -2968,7 +3060,8 @@
    "sha256": "c7a661845382b3a0f443d5051b38db2ebd98e93a4ad4210e472c5c59f15e9d8a",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sig_ecdsa_r_negative.der",
@@ -2978,7 +3071,8 @@
    "sha256": "733918b15377d2136d246c8a61ac3788c936779549dbe042597d15d70cecccaf",
    "size": 610,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sig_ecdsa_r_non_minimal.der",
@@ -2988,7 +3082,8 @@
    "sha256": "ddfc3396253821a236df715d299d647114b751eae2c4d88c331eeb4018ffde20",
    "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sig_ecdsa_r_zero.der",
@@ -2998,7 +3093,8 @@
    "sha256": "683b326096d54db69d5b4540472c19f11ab8b94e69462321c97033d01753c3a9",
    "size": 563,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sig_ecdsa_raw_r_s_concatenated.der",
@@ -3008,7 +3104,8 @@
    "sha256": "6608a716a64d1d5901688e46f228985c8ea12ed42d4b9aa9c5dfe86f3460b6ea",
    "size": 604,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sig_ecdsa_three_integers.der",
@@ -3018,7 +3115,8 @@
    "sha256": "0b6e928eaf823e15f53af8969c7943f6a2a1618029eae31f71e7a300041327f5",
    "size": 614,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sig_ecdsa_trailing_byte.der",
@@ -3028,7 +3126,8 @@
    "sha256": "540b5e435d9c7c648659de89bd3d2233389ab2e056ebe56a5ed364226ce6c34e",
    "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sig_ed25519_63_bytes.der",
@@ -3038,7 +3137,8 @@
    "sha256": "4f1c03a4c43915dc4a33efbbac8f53d9d79ffcae2c08d87fca0b1ed6c65b5f3a",
    "size": 399,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_ed25519.pem"
+   "derived_from": "algorithms/root_ed25519.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sig_empty.der",
@@ -3048,7 +3148,8 @@
    "sha256": "03180fffc282141c9c20633f69f3942bc58b39a9c259862f0789ad638cdc89ee",
    "size": 508,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sig_last_bit_flipped.der",
@@ -3058,7 +3159,8 @@
    "sha256": "c6c273d6301a706e5c3c22e129bc6223685461ec72b83dc43c84d3cda5bed1aa",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/sig_missing.der",
@@ -3068,7 +3170,8 @@
    "sha256": "0048137eb586ad8d99f93511da1f2ce8e5401ee75bf6af827a7066284aa92cef",
    "size": 505,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sig_rsa_all_ff_ge_modulus.der",
@@ -3078,7 +3181,8 @@
    "sha256": "6687255d60bb4094f69eeb0602278a0bb275989e99adcdd28f823e3811416965",
    "size": 874,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/sig_rsa_all_zero.der",
@@ -3088,7 +3192,8 @@
    "sha256": "d3c09e49f7a567100e818770fc0b8c1708deaf7d87c7808b41c8720ba25fb539",
    "size": 874,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/sig_rsa_one_byte_short.der",
@@ -3098,7 +3203,8 @@
    "sha256": "af910575efd9f27171b8e4cecf097da2793de53d78ad0129a0bbe0c10fc9578f",
    "size": 873,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/sigalg_ecdsa_with_null_params.der",
@@ -3108,7 +3214,8 @@
    "sha256": "68081221cd5b1b16f11330a48ee047ea6479416ecff52eb1dec0f38b307ddd2f",
    "size": 613,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sigalg_ed25519_null_params.der",
@@ -3118,7 +3225,8 @@
    "sha256": "11c5604a266b4e36913ce86accdd900cd60c2530a1a3997f6f9dfd43439143d8",
    "size": 404,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_ed25519.pem"
+   "derived_from": "algorithms/root_ed25519.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sigalg_empty_sequence.der",
@@ -3128,7 +3236,8 @@
    "sha256": "994169d4510cc5b156da1c7a4e420383007f87fde5a8f07da7a179893f24d6e0",
    "size": 601,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sigalg_extra_integer.der",
@@ -3138,7 +3247,8 @@
    "sha256": "f5471ebf870d96e8c0476135418c7ae4e31112deb144738281de2fbf04310f36",
    "size": 614,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sigalg_inner_outer_mismatch.der",
@@ -3148,7 +3258,8 @@
    "sha256": "978e02bea858486367c87e6bde2223044c554e8de88fbccaec552cfa09c0e257",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sigalg_oid_arc_overflow.der",
@@ -3158,7 +3269,8 @@
    "sha256": "45723ffe383de7c090bdf14b933db7a021b437528c6663738e636a7bfc75ca83",
    "size": 617,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sigalg_oid_empty.der",
@@ -3168,7 +3280,8 @@
    "sha256": "6322023ee0a144faca5e583b7a5fd5b4c473fb6c44e2a9ccf3dc803b32696683",
    "size": 603,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sigalg_oid_leading_0x80.der",
@@ -3178,7 +3291,8 @@
    "sha256": "6a225b37d5feb67f3820b0b7ded0f888d73d46e48a5d8ed232844bf113dc6680",
    "size": 612,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sigalg_oid_unterminated.der",
@@ -3188,7 +3302,8 @@
    "sha256": "35046f87e3332d939d2710ce4db18de5c08de0b185dd1acb4316c2b5ea640503",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/sigalg_unknown_oid.der",
@@ -3198,7 +3313,8 @@
    "sha256": "e7849badbb266ae501312183b2cca71d41c093b7f8ed45b46e244012a8b71a0c",
    "size": 615,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/spki_bitstring_constructed.der",
@@ -3208,7 +3324,8 @@
    "sha256": "2640a36aa89dcdeba7d18d4af5a1ee128c1b0694e9fa01aa75657b97d132834f",
    "size": 613,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_bitstring_empty.der",
@@ -3218,7 +3335,8 @@
    "sha256": "5c971f2d3b57d9ca46afa26497c775d833f20ae84eceeb9151216ab2579b15b7",
    "size": 545,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_bitstring_unused_bits_8.der",
@@ -3228,7 +3346,8 @@
    "sha256": "af9d45708a8364ec1703d76c00a8c2cc3d9fac35759733261f227049c1406a50",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_bitstring_unused_bits_nonzero.der",
@@ -3238,7 +3357,8 @@
    "sha256": "cdd105825ca80a22d62071cd025f3ca6162fa374361689d44674010e7caa4819",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_ec_params_absent.der",
@@ -3248,7 +3368,8 @@
    "sha256": "afcff7741ebe5d849f2204fb826ba1a46de0b6704287ad9e75bbb02b31366a69",
    "size": 601,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_ec_params_null.der",
@@ -3258,7 +3379,8 @@
    "sha256": "ab8d03aacf0a4a27f453bae612bf11472773c7e7de14c539ebfa1591d4946ef5",
    "size": 603,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_ec_point_at_infinity.der",
@@ -3268,7 +3390,8 @@
    "sha256": "057869d5ae8f60f62d24f35baf14a9d5d1a1f853b22e49f5e2427eaf4a70531d",
    "size": 547,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_ec_point_hybrid_form.der",
@@ -3278,7 +3401,8 @@
    "sha256": "911f5dd7b8ec494be62c8874c6e251a038ee5c113721c5607ee3c0c3b427bdee",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_ec_point_not_on_curve.der",
@@ -3288,7 +3412,8 @@
    "sha256": "a1a17fdcb9823a2410faf388d24b850b3b05fb4ebb0d595f83843411d732a429",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/spki_ec_point_truncated.der",
@@ -3298,7 +3423,8 @@
    "sha256": "a4cb8a09463ff0c8212e86adea11103b7da0629a5f95f20318a2d6291da9bfc6",
    "size": 610,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_ec_unknown_curve_oid.der",
@@ -3308,7 +3434,8 @@
    "sha256": "20dabe4b2b263a05c5ec5e739c86092608826cb8ab3f138303190c4950cb56a5",
    "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/spki_ed25519_key_31_bytes.der",
@@ -3318,7 +3445,8 @@
    "sha256": "cee88b8dae4aee70d49e86cbfabb92ca179a89153fb7605a676c205622554d70",
    "size": 399,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_ed25519.pem"
+   "derived_from": "algorithms/root_ed25519.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_ed25519_params_null.der",
@@ -3328,7 +3456,8 @@
    "sha256": "c2a272b6d22d53a2aa866fbbbc3dc46ed7df9c739fa7876ecf80c8471d23447f",
    "size": 402,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_ed25519.pem"
+   "derived_from": "algorithms/root_ed25519.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_key_as_octet_string.der",
@@ -3338,7 +3467,8 @@
    "sha256": "5d783284aa7e77e9a8ac4a51d62e58f47b841ce66b387b82fa7ac111275b7ba7",
    "size": 610,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_exponent_0.der",
@@ -3348,7 +3478,8 @@
    "sha256": "f26c125e93cf5dc3f0f98f74ab42257841c2340d455cf5e69f81bfc7894889d2",
    "size": 872,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_exponent_1.der",
@@ -3358,7 +3489,8 @@
    "sha256": "74c91a8d36a28332c08c8a8ba75438384fc2e604d725a9166a23803486fac612",
    "size": 872,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_exponent_2401_bits.der",
@@ -3368,7 +3500,8 @@
    "sha256": "d89a4f3d2f5894e6bcef4257eb7b1a6cf5b274566ad5491c6e1976022c9adbb5",
    "size": 1174,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_exponent_even.der",
@@ -3378,7 +3511,8 @@
    "sha256": "73bcccec1150cce964ce817cef3d6f2ab1e81ff42fb3784476de979857a94602",
    "size": 874,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_key_bare_integer.der",
@@ -3388,7 +3522,8 @@
    "sha256": "a97cef1845c2b845d4a7f328c75b3d088e09d6f912b64e2cb18f8cf1abbbf5d0",
    "size": 603,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_key_missing_exponent.der",
@@ -3398,7 +3533,8 @@
    "sha256": "b4b1a969f16e5654f3def8432c581ca6f5237a5b12f5823b2c40509ec304cc85",
    "size": 869,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_key_three_integers.der",
@@ -3408,7 +3544,8 @@
    "sha256": "694b7e550401e1873c2d918e741356ce1c028ff345b22167a703db753a7498b4",
    "size": 877,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_modulus_even.der",
@@ -3418,7 +3555,8 @@
    "sha256": "ceb7af8b79ede6a22bd6190f41461390c3b181cd8f1c8225014f329ab787479e",
    "size": 874,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_modulus_negative.der",
@@ -3428,7 +3566,8 @@
    "sha256": "7b46518f0e347106f3b682b83274c264a953e9aaa6349479981bb256b3dc4fa1",
    "size": 873,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_modulus_non_minimal.der",
@@ -3438,7 +3577,8 @@
    "sha256": "a9864b85cccf4f3f5ebc2d22c9282c3c28e6acc1313ba9305aac111cfcd74dec",
    "size": 875,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_modulus_tiny.der",
@@ -3448,7 +3588,8 @@
    "sha256": "240f6e5da8f22b8318736273c97b58b2cc49cf4ba6d268d329025bbc39a04baf",
    "size": 610,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_params_absent.der",
@@ -3458,7 +3599,8 @@
    "sha256": "1480460396ad8f5c46875228c723f73d78e4562edcd3680100224d5cc0021a54",
    "size": 872,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/spki_rsa_params_empty_sequence.der",
@@ -3468,7 +3610,8 @@
    "sha256": "8e6b111e28eed5175bcaafc616575817147e724c44e75ecdf5a3fdc3f70a25f5",
    "size": 874,
    "openssl": "parsed",
-   "derived_from": "algorithms/root_rsa2048_sha256.pem"
+   "derived_from": "algorithms/root_rsa2048_sha256.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/subject_atv_missing_value.der",
@@ -3478,7 +3621,8 @@
    "sha256": "059fdbcba09261e9e66a94a0e9e99e757fa7f24688401555ba00b84f7b3f8e2f",
    "size": 607,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/subject_cn_bmpstring_odd_length.der",
@@ -3488,7 +3632,8 @@
    "sha256": "82f17d31dfcd255bd16002833950bad4ff0f6a430076987881f3fe6da4736af3",
    "size": 597,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/subject_cn_embedded_nul.der",
@@ -3498,7 +3643,8 @@
    "sha256": "e0de72c21561566484c88473f6bf66d792fce4621a8da6286a8ad4124586c396",
    "size": 622,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/subject_cn_ia5string_high_bit.der",
@@ -3508,7 +3654,8 @@
    "sha256": "d190184b3b6751decebad6f29cdab8269606118f611f37ab74932e20333bc994",
    "size": 596,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/subject_cn_invalid_utf8.der",
@@ -3518,7 +3665,8 @@
    "sha256": "bbc19a4d852d651bc56a1be95be31893a8ebff95246a8e8edab3583a826c8e8d",
    "size": 602,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/subject_cn_printablestring_illegal_chars.der",
@@ -3528,7 +3676,8 @@
    "sha256": "8a62f3d96646297be74e083da5708a402fb36fe19e7e6813cb7df2b8e85035a0",
    "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/subject_cn_universalstring.der",
@@ -3538,7 +3687,8 @@
    "sha256": "fba2ac4008e530a301f26cc6ec289c29fe87a8a49be73384a2afbc0ab630718c",
    "size": 608,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/subject_multivalued_rdn_unsorted_set.der",
@@ -3548,7 +3698,8 @@
    "sha256": "49cd0983897e6d9395e5651dfe4f5f464210851b6e101c045edeb255a9872abc",
    "size": 637,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/subject_rdn_empty_set.der",
@@ -3558,7 +3709,8 @@
    "sha256": "e0ce4b2ed89a15afaa550920d8edc4fe8dd19210ac9f8b0fc6fe53b489dac707",
    "size": 613,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/subject_rdn_sequence_instead_of_set.der",
@@ -3568,7 +3720,8 @@
    "sha256": "3904971f6e82174a05b2d71ec36415b8a810441d56ea9156e36d7430d188908d",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/tbs_serial_changed_signature_stale.der",
@@ -3578,7 +3731,8 @@
    "sha256": "ea4fe70db26a25450798a8071f0b84f9713a77f3d37e01d6ded37be4ecae0cba",
    "size": 604,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/time_empty.der",
@@ -3588,7 +3742,8 @@
    "sha256": "0bdcce3ec342e84a27bc31e7d224ead6e661ff9d4cad1cc51fdaf005b15a4d5a",
    "size": 598,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/time_non_digit.der",
@@ -3598,7 +3753,8 @@
    "sha256": "3d35b36b5528fcf6b17147d2f1f0bb89323b293a33398100956c007345c021c1",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/time_wrong_tag_octet_string.der",
@@ -3608,7 +3764,8 @@
    "sha256": "961ea95bced530c1ba32b8e4c8a04763810c3481c5361600ab7b0b3ebab4e2db",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/trailing_garbage.der",
@@ -3618,7 +3775,8 @@
    "sha256": "2548948542bc4da60d6b196ca63a852dd909c55b0c376781b2890fd219332555",
    "size": 615,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/trailing_zero.der",
@@ -3628,7 +3786,8 @@
    "sha256": "4cae440cfd8796f763f45e1ba790819af1be22109ec998718646de45a9a293f9",
    "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/truncated_after_tbs.der",
@@ -3638,7 +3797,8 @@
    "sha256": "4ba6d6cb10e7e90433898ec146468a9cee38b72496863389a914ec9196a37357",
    "size": 493,
    "openssl": "error: Could not find certificate from tests/vectors/x509/synthetic/malformed/truncated_after_tbs.der",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/truncated_half.der",
@@ -3648,7 +3808,8 @@
    "sha256": "781752cf8753aa4daf7f6f2bfb28d1baa71aab138c3b465bca38b517b2527df1",
    "size": 305,
    "openssl": "error: Could not find certificate from tests/vectors/x509/synthetic/malformed/truncated_half.der",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/truncated_last_byte.der",
@@ -3658,7 +3819,8 @@
    "sha256": "26b3bc92bfe5a480e78b56145b936ca643299ec387de050285ecf6b8d2b92162",
    "size": 610,
    "openssl": "error: Could not find certificate from tests/vectors/x509/synthetic/malformed/truncated_last_byte.der",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/two_certificates_concatenated.der",
@@ -3668,7 +3830,8 @@
    "sha256": "1c3361477161fff7d119fad38d6a632b1a10707ea3376d0aa6cb21ef999d41d1",
    "size": 1222,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/uids_in_v1_certificate.der",
@@ -3678,7 +3841,8 @@
    "sha256": "5053e96bec0b4fda72cc582f5fe6777d84750f32d133bafe607b4f37155ea8a2",
    "size": 432,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/uids_issuer_and_subject_unique_id.der",
@@ -3688,7 +3852,8 @@
    "sha256": "80edcd2ce16580a82872cffec746bb305e641150c5712aeb32edf59376156a29",
    "size": 633,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/utctime_feb_30.der",
@@ -3698,7 +3863,8 @@
    "sha256": "fe23ff22b4c34efb72ff4ddceafd41fcff421bfbb1cf0f28377e2a5bcaa73392",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/utctime_for_2050.der",
@@ -3708,7 +3874,8 @@
    "sha256": "affc680a659bca4b369ce9b401f5516eea33e70ea8c930685478b10d6b52e2ea",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/utctime_hour_24.der",
@@ -3718,7 +3885,8 @@
    "sha256": "ff919e412d5cc03b447a098fa5fe0947705d2aca813cc00c22c231306ad57845",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/utctime_invalid_month.der",
@@ -3728,7 +3896,8 @@
    "sha256": "fdba970246ee02515bff0138ba4664ddaa9858b7be65fcf81b9accb0c75e1b17",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/utctime_lowercase_z.der",
@@ -3738,7 +3907,8 @@
    "sha256": "afb0cde8430045a9ccf531c46d0de2f20a9457077a8a644dfb82acd2b4ff6e28",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/utctime_no_seconds.der",
@@ -3748,7 +3918,8 @@
    "sha256": "e9fb8efa092a670c5dd0291b8bfaedc0a25c42b013b369c0e0f6001eb0de13a4",
    "size": 609,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/utctime_second_60.der",
@@ -3758,7 +3929,8 @@
    "sha256": "0bc0318eda72cf6237771892f24b90d7d79db3bae8f27d6e376374bcd39d55e9",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/utctime_with_offset.der",
@@ -3768,7 +3940,8 @@
    "sha256": "8ac4f8557b95ad37b72bd67ad672eafced9d2bf50d19998837319d325c77043f",
    "size": 615,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/validity_three_times.der",
@@ -3778,7 +3951,8 @@
    "sha256": "bf884619cde2202249fd2ba9cbfe9fb7060e4316719da734105f8d5926d8be8c",
    "size": 626,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/version_absent_with_extensions.der",
@@ -3788,7 +3962,8 @@
    "sha256": "bb1006d05c0a5434123ec28b055b0237c1f5b511344ff67b7fd27c3cc47a71c7",
    "size": 606,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/version_negative.der",
@@ -3798,7 +3973,8 @@
    "sha256": "1432ce7f84c8290e96ed889d6acfce957c41b1695fc45c232f291b699f417a85",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/version_non_minimal_integer.der",
@@ -3808,7 +3984,8 @@
    "sha256": "4a065b9bf371986b7187b522953d592779f86004c5179a896e5f10bbf4f85018",
    "size": 612,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/version_v1_explicit_with_extensions.der",
@@ -3818,17 +3995,19 @@
    "sha256": "280ee620831b67197c28e40d8e50125d7806efb0392b244a38cf5d0f7590b799",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/version_v255.der",
    "kind": "cert",
    "expect": "reject",
    "reason": "version INTEGER 255 (encoded 00 FF)",
-   "sha256": "1432ce7f84c8290e96ed889d6acfce957c41b1695fc45c232f291b699f417a85",
-   "size": 611,
+   "sha256": "5f2204cf4579c03aca4b6f88cf627f76c3092a13751d4d3d585878e4f1cca623",
+   "size": 612,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/version_v2_with_extensions.der",
@@ -3838,7 +4017,8 @@
    "sha256": "b89334ce25f42818cde42cfba160ee017cd255346f9eecc5d3d9a1cdc2ca4a2e",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/version_v4.der",
@@ -3848,7 +4028,8 @@
    "sha256": "273b46074a8161a30c4754a73c0e59c45b9499dfb7bf091f3ba4bb005570f097",
    "size": 611,
    "openssl": "parsed",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
   },
   {
    "file": "malformed/version_wrong_context_tag.der",
@@ -3858,21 +4039,43 @@
    "sha256": "77f152461bdaa5f96ecd302bcf24c1bdcdfa9f5c4d279897f2d084977910b1a1",
    "size": 611,
    "openssl": "error: 802139F001000000:error:1608010C:STORE routines:ossl_store_handle_load_result:unsupported:crypto/store/store_result.c:160:provider=default",
-   "derived_from": "chains/ec/leaf.pem"
+   "derived_from": "chains/ec/leaf.pem",
+   "tiny_crypto_parse": false
+  },
+  {
+   "file": "path_violations/akid_mismatch/intermediate.pem",
+   "kind": "cert",
+   "expect": "parse",
+   "reason": "issuer with a subject key identifier",
+   "sha256": "82e6c3f2ba84249c28de7e06f30c2089bc5415dcd171d7d42a7235c7ab80bb9f",
+   "size": 871,
+   "openssl": "parsed",
+   "chain": [
+    "path_violations/akid_mismatch/root.pem"
+   ]
   },
   {
    "file": "path_violations/akid_mismatch/leaf.pem",
    "kind": "cert",
    "expect": "parse-only",
-   "reason": "authorityKeyIdentifier keyIdentifier last byte flipped: does not match issuer SKID (signature is now also invalid since TBS changed)",
-   "sha256": "73e77d005d3dbc5670121f1cb6ee0e6666e4bab3ea14508e22655704b19cc6ee",
-   "size": 660,
+   "reason": "authorityKeyIdentifier differs from the issuer SKID; the issuer signed the modified TBSCertificate",
+   "sha256": "d011e63067b93a63a323a080ac25d10d0346bd2281f5d863fb59e54993d192c0",
+   "size": 664,
    "openssl": "parsed",
    "chain": [
-    "path_violations/issuer_name_mismatch/intermediate.pem",
-    "algorithms/root_rsa2048_sha256.pem"
+    "path_violations/akid_mismatch/intermediate.pem",
+    "path_violations/akid_mismatch/root.pem"
    ],
    "openssl_verify": "error 20 at 0 depth lookup: unable to get local issuer certificate"
+  },
+  {
+   "file": "path_violations/akid_mismatch/root.pem",
+   "kind": "cert",
+   "expect": "parse",
+   "reason": "trust anchor for the AKID issuance case",
+   "sha256": "e11c1a7d113d00b9996f6acb525600ed7d08a0b361cce26fe876fe70c2d39912",
+   "size": 1115,
+   "openssl": "parsed"
   },
   {
    "file": "path_violations/eku_ca_restricts/intermediate.pem",
@@ -4405,5 +4608,6 @@
    ],
    "openssl_verify": "error 34 at 1 depth lookup: unhandled critical extension"
   }
- ]
+ ],
+ "validation_time": "2027-01-01T00:00:00+00:00"
 }
