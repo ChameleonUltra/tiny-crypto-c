@@ -11,6 +11,7 @@ use crate::piv::{
 /// One container value in a Security Object inventory.
 #[derive(Clone, Copy)]
 pub struct InventoryObject<'a> {
+    /// Identifier of the data object on the card.
     pub container_id: u16,
     /// Ordered value segments as supplied to [AuthenticatedSecurity::check_digest].
     pub parts: &'a [DataPart<'a>],

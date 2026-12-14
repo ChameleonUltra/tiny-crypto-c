@@ -34,6 +34,7 @@ pub struct SearchWorkspace<const N: usize> {
 }
 
 impl<const N: usize> SearchWorkspace<N> {
+    /// Initialize the search stack for the chosen maximum path depth.
     pub const fn new() -> Self {
         Self {
             path: [const { MaybeUninit::uninit() }; N],
@@ -58,7 +59,9 @@ impl<const N: usize> Default for SearchWorkspace<N> {
 
 /// One accepted path. Discovery borrows the input bytes and both workspaces.
 pub struct DiscoveredPath<'a, 'scratch> {
+    /// Zero-based index of the selected trust anchor.
     pub anchor_index: usize,
+    /// Successful validation result for the discovered path.
     pub validation: ValidPath<'a, 'scratch>,
     path: &'scratch [CertificateDer<'a>],
 }

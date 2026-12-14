@@ -33,8 +33,11 @@ use super::{
 };
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
+/// Secure channel protocol used to interpret the session keys and command framing.
 pub enum Protocol {
+    /// GlobalPlatform SCP03 using symmetric AES keys.
     Scp03,
+    /// GlobalPlatform SCP11 using elliptic curve key agreement.
     Scp11,
 }
 
@@ -63,7 +66,9 @@ impl Protocol {
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 #[repr(u8)]
 pub enum Mode {
+    /// Use eight-byte secure messaging MACs.
     S8 = ffi::TC_FFI_SCP03_S8,
+    /// Use 16-byte secure messaging MACs.
     S16 = ffi::TC_FFI_SCP03_S16,
 }
 
@@ -71,17 +76,24 @@ pub enum Mode {
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 #[repr(u8)]
 pub enum ResponseSecurity {
+    /// Authenticate the response with a MAC.
     Mac = ffi::TC_FFI_SCP03_R_MAC,
+    /// Authenticate and encrypt the response.
     Encryption = ffi::TC_FFI_SCP03_R_ENCRYPTION,
 }
 
 /// Borrow the two static keys and challenges for one INITIALIZE UPDATE exchange.
 /// Use the card's implementation byte and fresh challenges of the selected width.
 pub struct Scp03<'a> {
+    /// Implementation option negotiated with the card.
     pub implementation: u8,
+    /// Static encryption key used for session key derivation.
     pub static_encryption: &'a [u8],
+    /// Static MAC key used for session key derivation.
     pub static_mac: &'a [u8],
+    /// Challenge contributed by the host.
     pub host_challenge: &'a [u8],
+    /// Challenge contributed by the card.
     pub card_challenge: &'a [u8],
 }
 
@@ -308,9 +320,13 @@ impl Scp03<'_> {
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Operation {
+    /// Apply the negotiated command protection.
     ProtectCommand = ffi::TC_FFI_SCP_COMMAND_PROTECT,
+    /// Verify and recover the protected command.
     UnprotectCommand = ffi::TC_FFI_SCP_COMMAND_UNPROTECT,
+    /// Apply the negotiated response protection.
     ProtectResponse = ffi::TC_FFI_SCP_RESPONSE_PROTECT,
+    /// Verify and recover the protected response.
     UnprotectResponse = ffi::TC_FFI_SCP_RESPONSE_UNPROTECT,
 }
 

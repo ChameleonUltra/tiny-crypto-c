@@ -19,9 +19,13 @@ pub const COMMAND_SCRATCH_BYTES: usize =
 
 /// Caller storage for the handshake and protected link.
 pub struct SecureScratch<'a> {
+    /// State retained across secure messages.
     pub session: &'a mut SessionStorage,
+    /// Scratch storage for cryptographic operations.
     pub crypto: &'a mut Workspace,
+    /// Buffer for the key agreement reply.
     pub key_response: &'a mut [u8],
+    /// Original authentication command sent by the host.
     pub command: &'a mut [u8],
 }
 

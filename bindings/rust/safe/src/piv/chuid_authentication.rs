@@ -32,10 +32,12 @@ pub struct CardCertificate<'input> {
 }
 
 impl<'input> CardCertificate<'input> {
+    /// Return the identity derived from the certificate.
     pub const fn identity(&self) -> &Identity<'input> {
         &self.identity
     }
 
+    /// Return the certificate associated with this result.
     pub const fn certificate(&self) -> &Authenticated<'input> {
         &self.certificate
     }
@@ -139,18 +141,22 @@ pub struct AuthenticatedChuid<'input> {
 }
 
 impl<'input> AuthenticatedChuid<'input> {
+    /// Return the CHUID associated with this credential.
     pub const fn chuid(&self) -> &Chuid<'input> {
         self.envelope.chuid()
     }
 
+    /// Return the authenticated signer and trust evidence.
     pub const fn signer(&self) -> &Authenticated<'input> {
         &self.signer
     }
 
+    /// Return the profile used for this credential.
     pub const fn profile(&self) -> Profile {
         self.profile
     }
 
+    /// Time at which to evaluate the supplied evidence.
     pub fn evaluation_time(&self) -> UtcTime {
         self.trust.cms_path_inputs().1.at
     }
@@ -163,6 +169,7 @@ impl<'input> AuthenticatedChuid<'input> {
         self.trust
     }
 
+    /// Return the expiration time of the bound card certificate.
     pub const fn card_not_after(&self) -> UtcTime {
         self.card_not_after
     }
@@ -226,8 +233,11 @@ pub(super) fn check_binding(
 /// Its TWIC application uses `ChuidProfile::TwicSigned`. Choose the profile
 /// for the application that returned these bytes.
 pub struct Request<'input> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'input [u8],
+    /// Framing rules applied while decoding the signed data.
     pub encoding: ContainerEncoding,
+    /// Credential profile used to interpret this record.
     pub profile: ChuidProfile,
 }
 

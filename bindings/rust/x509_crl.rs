@@ -42,18 +42,25 @@ fn read<const N: usize>(
 /// Fields of one complete DER CertificateList.
 #[derive(Debug)]
 pub struct RevocationList<'a> {
+    /// Complete original certificate revocation list encoding.
     pub encoded: &'a [u8],
     /// The original TBSCertList, including its tag and length.
     pub signed_bytes: &'a [u8],
+    /// Issuer identifier in the original encoding.
     pub issuer: &'a [u8],
+    /// Signature bytes to check against the original signed data.
     pub signature: &'a [u8],
+    /// Algorithm identifier for the signature, including any parameters.
     pub signature_algorithm: Algorithm<'a>,
     /// The entire revokedCertificates SEQUENCE, if present.
     pub revoked_certificates: Option<&'a [u8]>,
     /// Pass this complete SEQUENCE to [read_crl_extensions].
     pub extensions: Option<&'a [u8]>,
+    /// Time for which the issuer asserted this status.
     pub this_update: UtcTime,
+    /// Time a newer status is expected, if supplied.
     pub next_update: Option<UtcTime>,
+    /// Version declared by the encoded object.
     pub version: u8,
 }
 
@@ -88,11 +95,17 @@ pub fn read_revocation_list<'a>(
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum CrlExtension {
+    /// CRL sequence number assigned by the issuer.
     Number = constants::X509_CRL_EXT_NUMBER as u32,
+    /// Identifies the base number required by a delta CRL.
     DeltaIndicator = constants::X509_CRL_EXT_DELTA as u32,
+    /// Identifies the public key used to sign the CRL.
     AuthorityKeyIdentifier = constants::X509_CRL_EXT_AUTHORITY as u32,
+    /// CRL scope and issuer restrictions carried by this extension.
     IssuingDistributionPoint = constants::X509_CRL_EXT_DISTRIBUTION as u32,
+    /// Identifies where to obtain delta CRLs.
     FreshestCrl = constants::X509_CRL_EXT_FRESHEST as u32,
+    /// Additional names for the CRL issuer.
     IssuerAlternativeName = constants::X509_CRL_EXT_ISSUER_ALT as u32,
 }
 
@@ -100,37 +113,52 @@ pub enum CrlExtension {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExtensionSet(u32);
 impl ExtensionSet {
+    /// Return the extension mask as its native bit representation.
     pub const fn bits(self) -> u32 {
         self.0
     }
+    /// Return whether the mask includes the requested CRL extension.
     pub const fn contains(self, kind: CrlExtension) -> bool {
         self.0 & kind as u32 != 0
     }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Class of certificates for which the issuing distribution point applies.
 pub enum DistributionScope {
+    /// Covers all applicable certificate classes.
     Any,
+    /// Restrict the scope to end-entity certificates.
     EndEntity,
+    /// Restrict the scope to certification authority certificates.
     CertificateAuthority,
+    /// Restrict the scope to attribute certificates.
     AttributeCertificate,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Distribution point name in its original encoding, with the corresponding name form.
 pub struct DistributionName<'a> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
     /// GeneralNames contents, or an RDN relative to the issuer.
     pub contents: &'a [u8],
+    /// Whether the name is relative to the issuer.
     pub relative: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// CRL scope and issuer restrictions carried by this extension.
 pub struct IssuingDistributionPoint<'a> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Distribution point name limiting the CRL scope.
     pub name: Option<DistributionName<'a>>,
+    /// Certificate classes covered by this distribution point.
     pub scope: DistributionScope,
     /// ReasonFlags positions, with bit zero reserved.
     pub reasons: Option<u16>,
+    /// Whether this list may cover certificates from other issuers.
     pub indirect: bool,
 }
 
@@ -171,14 +199,21 @@ fn distribution<'a>(
 pub struct CrlExtensions<'a> {
     /// DER INTEGER contents, including any sign octet.
     pub number: Option<&'a [u8]>,
+    /// Minimum compatible base CRL number in a delta CRL.
     pub base_number: Option<&'a [u8]>,
+    /// Issuer key identifier and optional certificate reference from the CRL.
     pub authority_key_identifier: Option<AuthorityKeyIdentifier<'a>>,
+    /// Issuer-defined scope of the list.
     pub issuing_distribution_point: Option<IssuingDistributionPoint<'a>>,
+    /// Distribution points for delta CRLs.
     pub freshest: Option<&'a [u8]>,
+    /// Alternative issuer names from the CRL extension.
     pub issuer_alternative_names: Option<&'a [u8]>,
     /// First unknown critical OID. Reject unsupported critical extensions before use.
     pub unknown_critical_oid: Option<&'a [u8]>,
+    /// Bit mask of extensions present in the list.
     pub present: ExtensionSet,
+    /// Mask of extensions marked critical by the issuer.
     pub critical: ExtensionSet,
 }
 

@@ -59,11 +59,17 @@ pub struct PendingCardResponse<'a>(Storage<'a>);
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum SecurityLevel {
+    /// No command or response protection requested.
     None = 0x00,
+    /// Authenticate commands.
     CommandMac = 0x01,
+    /// Authenticate and encrypt commands.
     CommandEncryption = 0x03,
+    /// Authenticate both commands and responses.
     CommandAndResponseMac = 0x11,
+    /// Encrypt commands and authenticate both directions.
     CommandEncryptionAndResponseMac = 0x13,
+    /// Authenticate and encrypt both directions.
     CommandAndResponseEncryption = 0x33,
 }
 
@@ -71,7 +77,9 @@ pub enum SecurityLevel {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum ResponseProtection {
+    /// Authenticate the response with a MAC.
     Mac = 0x10,
+    /// Authenticate and encrypt the response.
     MacAndEncryption = 0x30,
 }
 
@@ -91,11 +99,13 @@ impl<'a> Challenges<'a> {
     }
 
     #[cfg(tc_capability = "scp03-s8")]
+    /// Pair the eight-byte challenges from one SCP03 exchange.
     pub fn s8(host: &'a [u8; 8], card: &'a [u8; 8]) -> Self {
         Self { host, card }
     }
 
     #[cfg(tc_capability = "scp03-s16")]
+    /// Pair the sixteen-byte challenges from one SCP03 exchange.
     pub fn s16(host: &'a [u8; 16], card: &'a [u8; 16]) -> Self {
         Self { host, card }
     }

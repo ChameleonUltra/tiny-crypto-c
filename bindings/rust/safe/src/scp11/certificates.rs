@@ -18,7 +18,9 @@ use crate::{
 /// Intended use declared in a GlobalPlatform certificate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GpUsage {
+    /// Key agreement with the peer's public key.
     KeyAgreement,
+    /// Check signatures made with the corresponding private key.
     SignatureVerification,
 }
 
@@ -103,15 +105,19 @@ impl<'a> GpCertificate<'a> {
     pub const fn encoded(&self) -> &'a [u8] {
         self.encoded
     }
+    /// Operations authorized by the key usage bits.
     pub const fn usage(&self) -> GpUsage {
         self.usage
     }
+    /// Certificate serial number as encoded by the issuer.
     pub const fn serial(&self) -> &'a [u8] {
         self.serial
     }
+    /// Issuer identifier in the original encoding.
     pub const fn issuer(&self) -> &'a [u8] {
         self.issuer
     }
+    /// Certificate subject identifier.
     pub const fn subject(&self) -> &'a [u8] {
         self.subject
     }
@@ -131,6 +137,7 @@ impl<'a> GpCertificate<'a> {
     pub const fn public_key(&self) -> &'a [u8] {
         self.public_key
     }
+    /// Identifier of the public key parameters.
     pub const fn key_parameter_reference(&self) -> &'a [u8] {
         self.key_parameter_reference
     }
@@ -147,7 +154,9 @@ impl<'a> GpCertificate<'a> {
 /// The encoding used by all certificates in one BF21 store.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CertificateFormat {
+    /// Use the GlobalPlatform certificate format.
     GlobalPlatform,
+    /// Use X.509 certificates.
     X509,
 }
 
@@ -197,10 +206,12 @@ impl<'a> CertificateStore<'a> {
         })
     }
 
+    /// Return the number of certificates in this store.
     pub const fn count(&self) -> usize {
         self.count
     }
 
+    /// Encoding of the certificates in this store.
     pub const fn format(&self) -> CertificateFormat {
         self.format
     }
@@ -289,8 +300,11 @@ impl<'a> CertificateStore<'a> {
 #[cfg(tc_capability = "scp11-gp-certificates-core")]
 #[derive(Clone, Copy)]
 pub struct GpAnchor<'a> {
+    /// Identifier used to select the correct public key.
     pub identifier: &'a [u8],
+    /// Public key associated with the certificate.
     pub public_key: &'a [u8],
+    /// Curve that determines point format and scalar width.
     pub curve: Curve,
 }
 
@@ -310,10 +324,12 @@ impl<'a> AuthorizedGpPeer<'a> {
         self.public_key
     }
 
+    /// Certificate subject identifier.
     pub const fn subject(&self) -> &'a [u8] {
         self.subject
     }
 
+    /// Certificate serial number as encoded by the issuer.
     pub const fn serial(&self) -> &'a [u8] {
         self.serial
     }

@@ -7,16 +7,24 @@ use super::{
 };
 
 #[derive(Clone, Copy, Debug)]
+/// Permitted encoding for RSA proof signatures.
 pub enum RsaPadding {
+    /// RSA signature with PKCS #1 v1.5 encoding.
     Pkcs1V15 = ffi::constants::PIV_RSA_PKCS1_V15 as isize,
+    /// RSA-PSS signature with explicit mask digest and salt length.
     Pss = ffi::constants::PIV_RSA_PSS as isize,
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Permitted key sizes and algorithms for checking possession.
 pub struct KeyPolicy {
+    /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
+    /// Credential profile used to interpret this record.
     pub profile: CardProfile,
+    /// Padding mode for the RSA signature.
     pub rsa_padding: RsaPadding,
+    /// Whether this profile permits legacy 1024-bit RSA keys.
     pub allow_rsa1024: bool,
 }
 
@@ -45,29 +53,44 @@ use super::{
 };
 
 #[derive(Clone, Copy, Debug)]
+/// Card key slot challenged by the proof.
 pub enum ProofKey {
+    /// PIV authentication key in slot 9A.
     PivAuthentication = ffi::constants::PIV_KEY_PIV_AUTHENTICATION as isize,
+    /// Digital signature key in slot 9C.
     DigitalSignature = ffi::constants::PIV_KEY_DIGITAL_SIGNATURE as isize,
+    /// Card authentication key in slot 9E.
     CardAuthentication = ffi::constants::PIV_KEY_CARD_AUTHENTICATION as isize,
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Application route for a NEXGEN card authentication request.
 pub enum NexgenRoute {
+    /// Request proof from the TWIC application.
     TwicApplication = ffi::constants::TWIC_NEXGEN_PROOF_TWIC_APPLICATION as isize,
+    /// Request proof using the alternate PIV application route.
     PivAlternate = ffi::constants::TWIC_NEXGEN_PROOF_PIV_ALTERNATE as isize,
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Key and signature combination for the NEXGEN proof.
 pub enum NexgenAlgorithm {
+    /// Use ECDSA with a P-384 key.
     EcdsaP384 = ffi::constants::TWIC_NEXGEN_PROOF_ECDSA_P384 as isize,
+    /// Use a 2048-bit RSA key with PKCS #1 v1.5.
     Rsa2048Pkcs1V15 = ffi::constants::TWIC_NEXGEN_PROOF_RSA_2048_PKCS1_V15 as isize,
+    /// Use a 2048-bit RSA key with PSS padding.
     Rsa2048Pss = ffi::constants::TWIC_NEXGEN_PROOF_RSA_2048_PSS as isize,
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Negotiated card algorithm and verifier settings for this key.
 pub struct Parameters {
+    /// Algorithm reference sent to the card for GENERAL AUTHENTICATE.
     pub algorithm: u8,
+    /// Signature scheme for the challenge.
     pub scheme: Scheme,
+    /// Digest algorithm selected for the card proof.
     pub digest: Algorithm,
 }
 

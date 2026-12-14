@@ -13,9 +13,13 @@ key_storage!(TC_SCP02_session_keys, TC_SCP02_session_keys_clear);
 
 /// Read-only views of the keys held by [`KeyStorage`].
 pub struct SessionKeys<'a> {
+    /// Encryption key for the selected protocol.
     pub encryption: &'a [u8; 16],
+    /// Session key for authenticating commands.
     pub command_mac: &'a [u8; 16],
+    /// Session key for authenticating responses.
     pub response_mac: &'a [u8; 16],
+    /// Data encryption key for protected payloads.
     pub data_encryption: &'a [u8; 16],
 }
 
@@ -54,8 +58,11 @@ impl KeyStorage {
 /// and supply S-ENC for all proofs.
 #[derive(Clone, Copy)]
 pub struct Challenges<'a> {
+    /// Host challenge bytes for this exchange.
     pub host: &'a [u8; 8],
+    /// Card sequence counter used to derive the session keys.
     pub sequence_counter: &'a [u8; 2],
+    /// Card challenge bytes for this exchange.
     pub card: &'a [u8; 6],
 }
 

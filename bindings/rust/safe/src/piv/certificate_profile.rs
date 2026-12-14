@@ -27,12 +27,17 @@ pub fn civ_content_signing_policy_oid() -> &'static [u8] {
 /// Credential rules for the certificate. Select the profile you expect.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Profile {
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv,
+    /// PIV-Interoperable profile.
     PivI,
+    /// Commercial identity verification profile.
     Civ,
     #[cfg(tc_capability = "twic-certificate-profile")]
+    /// Legacy TWIC profile.
     TwicLegacy,
     #[cfg(tc_capability = "twic-certificate-profile")]
+    /// NEXGEN TWIC profile.
     TwicNexgen,
 }
 
@@ -40,19 +45,33 @@ pub enum Profile {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum OidRole {
+    /// Policy for a digital signature certificate.
     DigitalSignaturePolicy,
+    /// Federal Common Policy identifier.
     CommonPolicy,
+    /// Policy for a device certificate.
     DevicesPolicy,
+    /// Policy for the PIV authentication certificate.
     AuthenticationPolicy,
+    /// Policy for the card authentication certificate.
     CardAuthenticationPolicy,
+    /// Content type for the signed CHUID.
     ChuidContent,
+    /// Content type for a signed biometric.
     BiometricContent,
+    /// Attribute identifying the signer.
     SignerName,
+    /// Attribute carrying the FASC-N.
     Fascn,
+    /// Extended key usage for signing card content.
     ContentSigning,
+    /// Extended key usage for card authentication.
     CardAuthentication,
+    /// Background check identifier.
     BackgroundCheck,
+    /// Policy for a content signing certificate.
     ContentSigningPolicy,
+    /// Policy for a software-based certificate.
     SoftwarePolicy,
 }
 
@@ -141,10 +160,13 @@ impl Usage<'_> {
 /// Borrowed fields of the certificate's subjectAltName.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Identifiers<'a> {
+    /// Federal Agency Smart Credential Number.
     pub fascn: Option<&'a [u8]>,
     /// Encoded FASC-N OID contents, including the namespace actually used.
     pub fascn_oid: Option<&'a [u8]>,
+    /// Card UUID in URN form.
     pub card_uuid_urn: Option<&'a [u8]>,
+    /// Optional cardholder UUID in URN form.
     pub cardholder_uuid_urn: Option<&'a [u8]>,
 }
 
@@ -188,6 +210,7 @@ impl<'a> Identity<'a> {
         self.certificate
     }
 
+    /// Return the profile used for this credential.
     pub const fn profile(&self) -> Profile {
         self.profile
     }
@@ -197,6 +220,7 @@ impl<'a> Identity<'a> {
         self.not_after
     }
 
+    /// Return the identifiers selected for this certificate profile.
     pub const fn identifiers(&self) -> Identifiers<'a> {
         self.identifiers
     }

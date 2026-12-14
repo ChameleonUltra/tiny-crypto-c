@@ -16,10 +16,13 @@ use tiny_crypto_c_sys as sys;
 
 /// Time and resource limits for one OCSP response.
 pub struct VerificationOptions {
+    /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
+    /// Clock difference allowed by the time checks, in seconds.
     pub clock_skew_seconds: u32,
     /// Maximum age in seconds. Zero requires a response with nextUpdate.
     pub max_age_seconds: u32,
+    /// Limits for processing encoded inputs.
     pub parsing: Limits,
     /// Maximum number of SingleResponses in the response.
     pub max_responses: usize,
@@ -32,17 +35,23 @@ pub struct VerificationOptions {
 pub struct Delegate<'a> {
     /// Complete DER certificate borrowed from the response or a candidate.
     pub certificate: &'a [u8],
+    /// Whether the responder certificate contains the OCSP no-check extension.
     pub nocheck: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Status asserted for the queried certificate by the verified responder.
 pub enum CertificateStatus {
+    /// The responder asserted good status for this identifier.
     Good,
     /// Establish the delegate certificate's revocation status before relying
     /// on this answer. The result supplies the certificate to check.
     GoodPendingResponderRevocation,
+    /// Evidence records this certificate as revoked.
     Revoked {
+        /// Revocation time reported by the responder.
         at: UtcTime,
+        /// Revocation reason when the response supplies one.
         reason: Option<u32>,
     },
 }
@@ -50,9 +59,13 @@ pub enum CertificateStatus {
 /// An authenticated and fresh OCSP answer for the requested certificate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VerifiedResponse<'a> {
+    /// Certificate status asserted by the OCSP responder.
     pub status: CertificateStatus,
+    /// Time the responder signed the OCSP response.
     pub produced_at: UtcTime,
+    /// Time for which the issuer asserted this status.
     pub this_update: UtcTime,
+    /// Time a newer status is expected, if supplied.
     pub next_update: Option<UtcTime>,
     /// Present for a delegated signer. The issuer signed directly otherwise.
     pub delegate: Option<Delegate<'a>>,
@@ -60,7 +73,9 @@ pub struct VerifiedResponse<'a> {
 
 /// Inputs for verifying a complete OCSP response for one certificate.
 pub struct ResponseToVerify<'a> {
+    /// Encoded OCSP response to authenticate.
     pub response: &'a [u8],
+    /// Certificate whose revocation status is being checked.
     pub certificate: &'a [u8],
     /// The issuer from an already validated path.
     pub issuer: Issuer<'a>,

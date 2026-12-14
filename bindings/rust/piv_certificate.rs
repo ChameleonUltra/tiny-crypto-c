@@ -15,8 +15,11 @@ pub const RECOMMENDED_ENCODED_BYTES: NonZeroUsize =
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Profile {
+    /// Certificate stored in a PIV key slot.
     PivSlot = constants::PIV_CERTIFICATE_SLOT as u32,
+    /// Certificate for the PIV secure messaging signer.
     PivSmSigner = constants::PIV_CERTIFICATE_SM_SIGNER as u32,
+    /// Transportation Worker Identification Credential profile.
     Twic = constants::PIV_CERTIFICATE_TWIC as u32,
 }
 
@@ -39,13 +42,18 @@ fn metadata<'a>(layout: &Layout<'a, '_>) -> Result<Metadata<'a>, Error> {
 /// Original tag 70 bytes and the compression indicated by tag 71.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EncodedCertificate<'a> {
+    /// The container carries DER certificate bytes directly.
     Plain(&'a [u8]),
+    /// The container carries a GZIP-compressed certificate.
     Gzip(&'a [u8]),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Certificate payload and associated fields before decompression.
 pub struct Container<'a> {
+    /// Certificate bytes borrowed from the decoded object.
     pub certificate: EncodedCertificate<'a>,
+    /// Additional information from the certificate container.
     pub metadata: Metadata<'a>,
 }
 
@@ -83,7 +91,9 @@ pub fn read(
 /// A complete DER sequence, borrowed from its original or decompressed storage.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Der<'input, 'output> {
+    /// DER bytes borrowed directly from the input.
     Borrowed(&'input [u8]),
+    /// DER bytes recovered by expanding the compressed contents.
     Decompressed(&'output [u8]),
 }
 
@@ -97,8 +107,11 @@ impl AsRef<[u8]> for Der<'_, '_> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Certificate in DER form with metadata retained from its container.
 pub struct Decoded<'input, 'output> {
+    /// Certificate bytes borrowed from the decoded object.
     pub certificate: Der<'input, 'output>,
+    /// Additional information from the certificate container.
     pub metadata: Metadata<'input>,
 }
 

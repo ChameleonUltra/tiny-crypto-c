@@ -13,6 +13,7 @@ pub struct Implementation {
     pub variants: u8,
     /// Decoded TC_SCP11 capability bits from the native interface.
     pub capabilities: u8,
+    /// Secure messaging MAC width, S8 or S16.
     pub mode: Mode,
 }
 
@@ -41,6 +42,7 @@ impl Implementation {
 pub struct AuthenticationResponse<'a> {
     /// Uncompressed SD public point, static for SCP11c and ephemeral for a/b.
     pub sd_public: &'a [u8],
+    /// Card receipt authenticating the key agreement transcript.
     pub receipt: &'a [u8; 16],
 }
 
@@ -101,8 +103,11 @@ pub fn x963_sha256(secret: &[u8], info: &[u8], out: &mut [u8]) -> Result<(), Err
 
 /// Receipt transcript. Preserve the command's exact A6 object and uncompressed points.
 pub struct ReceiptInput<'a> {
+    /// Control reference template used in the transcript.
     pub crt: &'a [u8],
+    /// Off-card entity public point for this exchange.
     pub oce_public: &'a [u8],
+    /// Security domain public point for this exchange.
     pub sd_public: &'a [u8],
 }
 impl ReceiptInput<'_> {

@@ -37,15 +37,20 @@ pub fn contains(csv: &[u8], fascn: &Fascn, max_records: usize) -> Result<bool, E
 /// Trusted publication and completed retrieval times in Unix seconds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Metadata {
+    /// Publication time attributed to the cancellation list.
     pub published_at: u64,
+    /// Time the local reader received the list.
     pub received_at: u64,
 }
 
 /// The current Unix time, inclusive age limit in seconds and publication floor.
 #[derive(Clone, Copy, Debug)]
 pub struct FreshnessPolicy {
+    /// Time against which the publication age is measured.
     pub now: u64,
+    /// Maximum permitted age of the cancellation list.
     pub max_age: u64,
+    /// Earliest acceptable publication, to prevent rollback.
     pub minimum_publication: u64,
 }
 
@@ -75,9 +80,13 @@ type Packed = [u8; ffi::TC_FFI_TWIC_CCL_RECORD_BYTES as usize];
 /// One identifier and the date it was added to the list.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub struct Record {
+    /// Federal Agency Smart Credential Number.
     pub fascn: Fascn,
+    /// Calendar year.
     pub year: u16,
+    /// Month number, starting with January as 1.
     pub month: u8,
+    /// Day of the month, starting at 1.
     pub day: u8,
 }
 
@@ -416,10 +425,12 @@ impl Reader<'_> {
         self.slot
     }
 
+    /// Return the publication revision associated with this view.
     pub fn revision(&self) -> usize {
         self.revision
     }
 
+    /// Return the list's publication and receipt times.
     pub fn metadata(&self) -> Metadata {
         self.metadata
     }

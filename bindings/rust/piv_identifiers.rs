@@ -11,7 +11,9 @@ use super::{check, ffi, span, CardProfile, Error, Layout, UtcTime};
 /// Reader rules for an authenticated TWIC may accept an absent card UUID.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Policy {
+    /// Require the identifiers defined by the selected profile.
     Strict,
+    /// Apply the TWIC reader rules for paired PIV and TWIC identifiers.
     TwicReader,
 }
 
@@ -22,10 +24,15 @@ impl Policy {
 }
 
 #[derive(Clone, Copy)]
+/// FASC-N and UUID values extracted from certificate names.
 pub struct Identifiers<'a> {
+    /// Federal Agency Smart Credential Number.
     pub fascn: Option<&'a [u8]>,
+    /// Encoded OID contents, excluding the ASN.1 tag and length.
     pub fascn_oid: Option<&'a [u8]>,
+    /// Card UUID in URN form.
     pub uuid_urn: Option<&'a [u8]>,
+    /// Optional cardholder UUID in URN form.
     pub cardholder_uuid_urn: Option<&'a [u8]>,
 }
 
@@ -118,19 +125,26 @@ impl<'a> Identifiers<'a> {
 
 /// Select the slot. PIV Authentication needs the GUID from the authenticated CHUID.
 pub enum Slot<'a> {
+    /// Card authentication key in slot 9E.
     CardAuthentication,
+    /// PIV authentication key in slot 9A.
     PivAuthentication(&'a [u8; 16]),
 }
 
 /// Slot usage and identifiers. Certificate trust requires separate validation.
 pub struct CertificateIdentity<'a> {
+    /// Identity values extracted from the certificate.
     pub identifiers: Identifiers<'a>,
+    /// Extended purpose constraints asserted by the certificate.
     pub extended_key_usage: Option<&'a [u8]>,
+    /// End of the certificate validity period.
     pub not_after: UtcTime,
+    /// Key usage bits required for the selected certificate role.
     pub required_key_usage: KeyUsage,
 }
 
 impl<'a> CertificateIdentity<'a> {
+    /// Read identity values for this slot and profile. Check the certificate path separately.
     pub fn read(
         input: &'a [u8],
         profile: CardProfile,

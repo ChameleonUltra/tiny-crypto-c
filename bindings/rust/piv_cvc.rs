@@ -17,25 +17,34 @@ type Row = [usize; 22];
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Curve {
+    /// NIST P-256, with 32-byte coordinates.
     P256 = ffi::TC_FFI_P256,
+    /// NIST P-384, with 48-byte coordinates.
     P384 = ffi::TC_FFI_P384,
 }
 
 /// The role determines the size and meaning of the subject identifier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Subject<'a> {
+    /// Card identifier carried by the subject.
     Card(&'a [u8; 16]),
+    /// Intermediate authority in the verification chain.
     Intermediate(&'a [u8; 8]),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Algorithm-specific representation of the issuer's signature.
 pub enum Signature<'a> {
     /// Original DER sequence and unsigned integer magnitudes.
     Ecdsa {
+        /// Complete encoded ECDSA signature.
         der: &'a [u8],
+        /// First ECDSA signature integer.
         r: &'a [u8],
+        /// Second ECDSA signature integer.
         s: &'a [u8],
     },
+    /// RSA signature using SHA-256.
     RsaSha256(&'a [u8]),
 }
 
@@ -44,13 +53,19 @@ pub enum Signature<'a> {
 pub struct Certificate<'a> {
     /// Original bytes covered by the signature.
     pub signed_data: &'a [u8],
+    /// Issuer reference in the encoded certificate.
     pub issuer: &'a [u8; 8],
+    /// Card or intermediate subject identified by this certificate.
     pub subject: Subject<'a>,
+    /// Curve that determines point format and scalar width.
     pub curve: Curve,
+    /// Encoded OID contents, excluding the ASN.1 tag and length.
     pub curve_oid: &'a [u8],
     /// Uncompressed SEC 1 point.
     pub public_key: &'a [u8],
+    /// Algorithm used by the issuer to sign this certificate.
     pub signature_algorithm: Algorithm<'a>,
+    /// Issuer signature covering this certificate.
     pub signature: Signature<'a>,
 }
 
@@ -104,18 +119,22 @@ impl<'a> Certificate<'a> {
 /// Use a UUID from an independent, authenticated source to bind a particular card.
 #[derive(Clone, Copy, Debug)]
 pub struct Chain<'card, 'request> {
+    /// Card challenge bytes for this exchange.
     pub card: &'card [u8],
     /// Use None for a direct signature by the content signer.
     pub intermediate: Option<&'request [u8]>,
     /// None omits the UUID comparison.
     pub expected_uuid: Option<&'request [u8; 16]>,
+    /// Curve that determines point format and scalar width.
     pub curve: Curve,
 }
 
 /// The card fields borrow only the original card certificate.
 #[derive(Debug, Eq, PartialEq)]
 pub struct Validated<'a> {
+    /// Verified card certificate.
     pub certificate: Certificate<'a>,
+    /// Unspent units from the verification budget.
     pub remaining: usize,
 }
 

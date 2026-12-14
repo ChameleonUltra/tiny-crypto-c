@@ -60,14 +60,23 @@ impl<const N: usize> Drop for Secret<N> {
 /// One native operation, or one randomized candidate attempt.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Operation {
+    /// Multiply the curve generator by the private scalar.
     DerivePublicKey,
+    /// Check whether the public point is valid for the selected curve.
     ValidatePublicKey,
+    /// Derive the ECDH shared X coordinate.
     Agree,
+    /// Add two points on the selected curve.
     PointAdd,
+    /// Multiply a point by the supplied scalar.
     PointMultiply,
+    /// Check a signature against a digest already computed by the caller.
     VerifyPrehashed,
+    /// Draw fresh nonce material to sign the supplied digest.
     SignWithEntropy,
+    /// Derive the signing nonce deterministically from the key and digest.
     SignDeterministic,
+    /// Generate a fresh elliptic curve key pair.
     Generate,
 }
 
@@ -240,6 +249,7 @@ macro_rules! curve {
                   tc_capability = $points, tc_capability = $verify, tc_capability = $generate,
                   tc_capability = $sign, tc_capability = $sha1, tc_capability = $sha224,
                   tc_capability = $sha256, tc_capability = $sha384, tc_capability = $sha512))]
+        /// Curve-specific scalar and point operations.
         pub mod $module {
             use super::*;
             #[cfg(any(tc_capability = $public, tc_capability = $validate, tc_capability = $dh,

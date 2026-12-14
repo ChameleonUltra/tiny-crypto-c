@@ -24,26 +24,43 @@ use super::{
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Mode {
+    /// Process independent 16-byte AES blocks.
     AesEcb = ffi::TC_FFI_AES_ECB,
+    /// Chain complete AES blocks using a 16-byte IV.
     AesCbc = ffi::TC_FFI_AES_CBC,
+    /// Apply the AES counter-mode keystream.
     AesCtr = ffi::TC_FFI_AES_CTR,
+    /// Apply the AES output-feedback keystream.
     AesOfb = ffi::TC_FFI_AES_OFB,
+    /// Select the AES block key width at runtime.
     AesDynamicBlock = ffi::TC_FFI_AES_DYNAMIC_BLOCK,
+    /// Select the CBC key width at runtime.
     AesDynamicCbc = ffi::TC_FFI_AES_DYNAMIC_CBC,
+    /// Process independent eight-byte DES or TDEA blocks.
     DesEcb = ffi::TC_FFI_DES_ECB,
+    /// Chain complete DES or TDEA blocks using an eight-byte IV.
     DesCbc = ffi::TC_FFI_DES_CBC,
+    /// CBC with the direction of the block primitive reversed.
     DesCbcInverse = ffi::TC_FFI_DES_CBC_INVERSE,
+    /// Apply the DES or TDEA counter-mode keystream.
     DesCtr = ffi::TC_FFI_DES_CTR,
+    /// Apply the DES or TDEA output-feedback keystream.
     DesOfb = ffi::TC_FFI_DES_OFB,
+    /// Feed back one ciphertext bit per step.
     DesCfb1 = ffi::TC_FFI_DES_CFB1,
+    /// Feed back one ciphertext byte per step.
     DesCfb8 = ffi::TC_FFI_DES_CFB8,
+    /// Feed back one full DES block per step.
     DesCfb64 = ffi::TC_FFI_DES_CFB64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
+/// Select which direction to apply the block cipher.
 pub enum Direction {
+    /// Transform plaintext into ciphertext.
     Encrypt = ffi::TC_FFI_ENCRYPT,
+    /// Recover plaintext from ciphertext.
     Decrypt = ffi::TC_FFI_DECRYPT,
 }
 

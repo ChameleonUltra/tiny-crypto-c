@@ -151,6 +151,7 @@ wipe_stream!(tc_aes_ofb, Ofb, sys::tc_aes_ofb_stream);
 macro_rules! key_width {
     ($name:ident, $schedule_len:literal, $cbc_encrypt:literal, $cbc_decrypt:literal, $ctr:literal, $ofb:literal) => {
         #[cfg(any(tc_capability = $cbc_encrypt, tc_capability = $cbc_decrypt, tc_capability = $ctr, tc_capability = $ofb))]
+        /// Key for AES block cipher modes.
         pub type $name = Key<$schedule_len>;
 
         #[cfg(any(tc_capability = $cbc_encrypt, tc_capability = $cbc_decrypt, tc_capability = $ctr, tc_capability = $ofb))]

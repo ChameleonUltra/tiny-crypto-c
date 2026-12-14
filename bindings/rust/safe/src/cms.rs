@@ -43,14 +43,19 @@ pub use signer::{read_signer_info, EnvelopeEncoding, SignerIdentifier, SignerInf
 #[cfg(tc_cms_signed_data)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SignedData<'a> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Version declared by the encoded object.
     pub version: u32,
+    /// Encoded set of digest algorithms declared by SignedData.
     pub digest_algorithms: &'a [u8],
     /// The content-type OID value without its tag and length.
     pub content_type_oid: &'a [u8],
     /// Encoded OCTET STRING. `None` means the content is detached.
     pub content: Option<&'a [u8]>,
+    /// Optional certificate set embedded in the CMS object.
     pub certificates: Option<&'a [u8]>,
+    /// Encoded revocation information carried by SignedData.
     pub revocations: Option<&'a [u8]>,
     /// The encoded SignerInfos SET.
     pub signers: &'a [u8],

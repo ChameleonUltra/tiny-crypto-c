@@ -14,15 +14,20 @@ use tiny_crypto_c_sys as sys;
 /// Failure to retrieve a record from a certificate source.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SourceError {
+    /// The source could not supply the requested certificate.
     Read,
+    /// A configured resource bound was reached.
     Limit,
+    /// The source or algorithm cannot support this request.
     Unsupported,
 }
 
 /// An error reading the source or building the path.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SourcePathError {
+    /// Source callback failed during certificate discovery.
     Source(SourceError),
+    /// Certificate path processing failed.
     Path(Error),
 }
 
@@ -49,6 +54,7 @@ impl core::error::Error for SourcePathError {}
 pub struct SourceBudget<'a>(&'a mut usize);
 
 impl SourceBudget<'_> {
+    /// Return how much work remains available for source reads.
     pub fn remaining(&self) -> usize {
         *self.0
     }
@@ -70,7 +76,9 @@ impl SourceBudget<'_> {
 /// Each callback starts with one work unit already charged. Charge any
 /// additional storage work before doing it. Callbacks must not panic.
 pub trait CertificateSource {
+    /// Return the number of candidate certificates available from the source.
     fn candidate_count(&self) -> usize;
+    /// Return the number of trust anchors available from the source.
     fn anchor_count(&self) -> usize;
 
     /// Return a candidate certificate in DER. Candidates carry no trust.

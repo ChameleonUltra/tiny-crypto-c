@@ -39,29 +39,44 @@ use tiny_crypto_c_sys as sys;
 /// Native validation storage presets.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Profile {
+    /// Smallest validation workspace profile.
     Micro,
+    /// Intermediate validation workspace profile.
     Mini,
+    /// Larger validation profile for host applications.
     Desktop,
 }
 
 /// Array element counts, except for the signature buffer measured in bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Capacity {
+    /// Maximum number of nested processing frames.
     pub frames: usize,
+    /// Capacity for extension identifiers used to detect duplicates.
     pub extension_oids: usize,
+    /// Capacity for Unicode scalars used in name comparison.
     pub name_scalars: usize,
+    /// Capacity for attributes used in name comparison.
     pub name_attributes: usize,
+    /// Number of policy tree nodes available.
     pub policy_nodes: usize,
+    /// Capacity for links between policy tree nodes.
     pub policy_edges: usize,
+    /// Capacity for expected policy identifiers.
     pub policy_expected: usize,
+    /// Capacity for issuer-to-subject policy mappings.
     pub policy_mappings: usize,
+    /// Capacity for accepted policy identifiers.
     pub policies: usize,
     /// Maximum number of certificates in one path.
     pub path: usize,
     /// Candidate certificates available during signer discovery.
     pub certificates: usize,
+    /// Byte capacity available for signature verification.
     pub signature_bytes: usize,
+    /// Capacity for CRL metadata entries.
     pub crls: usize,
+    /// Capacity for tracking revocation evidence.
     pub revocation_nodes: usize,
 }
 
@@ -140,6 +155,7 @@ impl Capacity {
 pub struct Storage(MaybeUninit<sys::TC_validation_storage>);
 
 impl Storage {
+    /// Initialize storage for the selected validation profile.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }

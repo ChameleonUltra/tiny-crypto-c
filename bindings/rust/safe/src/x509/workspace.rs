@@ -16,6 +16,7 @@ pub struct CertificateWorkspace<const DEPTH: usize, const EXTENSIONS: usize> {
 }
 
 impl<const DEPTH: usize, const EXTENSIONS: usize> CertificateWorkspace<DEPTH, EXTENSIONS> {
+    /// Initialize buffers for reading certificates at the chosen capacities.
     pub const fn new() -> Self {
         Self {
             frames: Frames::new(),

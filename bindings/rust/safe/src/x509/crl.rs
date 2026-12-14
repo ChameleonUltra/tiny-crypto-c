@@ -22,6 +22,7 @@ pub struct RevocationList<'der> {
 }
 
 impl<'der> RevocationList<'der> {
+    /// Complete original certificate revocation list encoding.
     pub const fn encoded(&self) -> &'der [u8] {
         self.encoded
     }
@@ -41,6 +42,7 @@ impl<'der> RevocationList<'der> {
         self.signature
     }
 
+    /// Algorithm identifier for the signature, including any parameters.
     pub const fn signature_algorithm(&self) -> AlgorithmIdentifier<'der> {
         self.signature_algorithm
     }
@@ -55,10 +57,12 @@ impl<'der> RevocationList<'der> {
         self.extensions
     }
 
+    /// Time for which the issuer asserted this status.
     pub const fn this_update(&self) -> UtcTime {
         self.this_update
     }
 
+    /// Time a newer status is expected, if supplied.
     pub const fn next_update(&self) -> Option<UtcTime> {
         self.next_update
     }

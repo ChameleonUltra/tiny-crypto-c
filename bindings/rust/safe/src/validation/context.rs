@@ -63,8 +63,11 @@ impl ValidationCompatibility {
 /// The parsed fields borrow the original DER and survive workspace reuse.
 #[derive(Debug)]
 pub struct CertificateReport<'der> {
+    /// Certificate bytes borrowed from the decoded object.
     pub certificate: Certificate<'der>,
+    /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
+    /// Zero-based index of the selected trust anchor.
     pub anchor_index: usize,
     /// False when optional evidence was missing for a path member.
     pub revocation_checked: bool,

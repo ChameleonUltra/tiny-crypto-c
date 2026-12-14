@@ -31,12 +31,19 @@ pub use authentication::{x963_sha256, AuthenticationResponse, Implementation, Re
     reason = "bindgen uses signed C enums on MSVC"
 )]
 #[repr(u32)]
+/// Named curve selecting the field size and encoded point length.
 pub enum Curve {
+    /// NIST P-256, with 32-byte coordinates.
     P256 = sys::TC_EC_curve_TC_EC_P256 as u32,
+    /// NIST P-384, with 48-byte coordinates.
     P384 = sys::TC_EC_curve_TC_EC_P384 as u32,
+    /// NIST P-521, with 66-byte coordinates.
     P521 = sys::TC_EC_curve_TC_EC_P521 as u32,
+    /// Brainpool P256r1, with 32-byte coordinates.
     BrainpoolP256 = sys::TC_EC_curve_TC_EC_BRAINPOOL_P256 as u32,
+    /// Brainpool P384r1, with 48-byte coordinates.
     BrainpoolP384 = sys::TC_EC_curve_TC_EC_BRAINPOOL_P384 as u32,
+    /// Brainpool P512r1 with 64-byte coordinates.
     BrainpoolP512 = sys::TC_EC_curve_TC_EC_BRAINPOOL_P512 as u32,
 }
 
@@ -46,9 +53,13 @@ pub enum Curve {
     reason = "bindgen uses signed C enums on MSVC"
 )]
 #[repr(u32)]
+/// SCP11 authentication variant negotiated for the handshake.
 pub enum Variant {
+    /// SCP11a with mutual authentication.
     A = sys::TC_SCP11_variant_TC_SCP11_A as u32,
+    /// SCP11b with card authentication.
     B = sys::TC_SCP11_variant_TC_SCP11_B as u32,
+    /// SCP11c with mutual authentication and group support.
     C = sys::TC_SCP11_variant_TC_SCP11_C as u32,
 }
 
@@ -61,10 +72,15 @@ impl KeyWidth {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
+/// Combination of command and response protection requested during key agreement.
 pub enum KeyUsage {
+    /// Authenticate both commands and responses.
     CommandAndResponseMac = 0x34,
+    /// Authenticate and encrypt both directions.
     CommandAndResponseEncryption = 0x3c,
+    /// Authenticate and encrypt commands.
     CommandEncryption = 0x1c,
+    /// Encrypt commands and authenticate both directions.
     CommandEncryptionAndResponseMac = 0x74,
 }
 
@@ -74,8 +90,11 @@ pub enum KeyUsage {
     reason = "bindgen uses signed C enums on MSVC"
 )]
 #[repr(u32)]
+/// Select eight-byte or sixteen-byte MACs for secure messaging.
 pub enum Mode {
+    /// Use eight-byte secure messaging MACs.
     S8 = sys::TC_SCP03_mode_TC_SCP03_S8 as u32,
+    /// Use 16-byte secure messaging MACs.
     S16 = sys::TC_SCP03_mode_TC_SCP03_S16 as u32,
 }
 
@@ -138,6 +157,7 @@ impl Parameters<'_> {
         out.get(..written).ok_or(Error::NativeFailure)
     }
 
+    /// Set the handshake variant, AES key width, protection level and key version.
     pub const fn new(variant: Variant, width: KeyWidth, usage: KeyUsage, version: u8) -> Self {
         Self {
             settings: HostSettings {
@@ -236,6 +256,7 @@ pub struct HostHandshake<'a> {
 
 #[cfg(tc_capability = "scp11-host-core")]
 impl<'a> HostHandshake<'a> {
+    /// Encode the authentication command into `output` and retain it for receipt verification.
     pub fn prepare(
         curve: Curve,
         parameters: Parameters<'_>,

@@ -18,10 +18,12 @@ pub struct Implementation {
     pub variants: u8,
     /// Native SCP11 capability flags, including supported certificate formats.
     pub capabilities: u8,
+    /// Secure messaging MAC width, S8 or S16.
     pub mode: Mode,
 }
 
 impl Implementation {
+    /// Decode the card's implementation option and supported messaging mode.
     pub fn parse(option: &[u8]) -> Result<Self, Error> {
         let mut row = [0; 3];
         // SAFETY: The input and writable result are disjoint.
@@ -43,14 +45,18 @@ impl Implementation {
 /// Encoding shared by all certificates in a BF21 store.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CertificateFormat {
+    /// Use the GlobalPlatform certificate format.
     GlobalPlatform,
+    /// Use X.509 certificates.
     X509,
 }
 
 /// Permitted use of the subject key.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GpUsage {
+    /// Key agreement with the peer's public key.
     KeyAgreement,
+    /// Check signatures made with the corresponding private key.
     SignatureVerification,
 }
 
@@ -59,8 +65,11 @@ pub enum GpUsage {
 pub struct CertificateStore<'a> {
     encoded: &'a [u8],
     count: usize,
+    /// Encoding of the certificates in this store.
     pub format: CertificateFormat,
+    /// Intermediate certificates available for path building.
     pub intermediates: &'a [u8],
+    /// End-entity certificate to authenticate.
     pub leaf: &'a [u8],
 }
 
@@ -94,6 +103,7 @@ impl<'a> CertificateStore<'a> {
         })
     }
 
+    /// Return the number of certificates in this store.
     pub fn count(&self) -> usize {
         self.count
     }
@@ -165,17 +175,24 @@ impl<'a> CertificateStore<'a> {
 /// A provisioned GlobalPlatform trust anchor.
 #[derive(Clone, Copy, Debug)]
 pub struct GpAnchor<'a> {
+    /// Curve that determines point format and scalar width.
     pub curve: Curve,
+    /// Identifier used to select the correct public key.
     pub identifier: &'a [u8],
+    /// Public key associated with the certificate.
     pub public_key: &'a [u8],
 }
 
 /// A verified key agreement leaf, subject to the deployment's revocation policy.
 #[derive(Debug)]
 pub struct AuthorizedGpPeer<'a> {
+    /// Public key associated with the certificate.
     pub public_key: &'a [u8],
+    /// Certificate subject identifier.
     pub subject: &'a [u8],
+    /// Certificate serial number as encoded by the issuer.
     pub serial: &'a [u8],
+    /// Permissions encoded in the GlobalPlatform certificate.
     pub authorizations: Option<&'a [u8]>,
 }
 
@@ -183,20 +200,33 @@ pub struct AuthorizedGpPeer<'a> {
 #[derive(Debug)]
 pub struct GpCertificate<'a> {
     encoded: &'a [u8],
+    /// Operations authorized by the key usage bits.
     pub usage: GpUsage,
+    /// Certificate serial number as encoded by the issuer.
     pub serial: &'a [u8],
+    /// Issuer identifier in the original encoding.
     pub issuer: &'a [u8],
+    /// Certificate subject identifier.
     pub subject: &'a [u8],
+    /// Start of the certificate validity period.
     pub effective_date: Option<&'a [u8]>,
+    /// End of the certificate validity period.
     pub expiration_date: &'a [u8],
+    /// Permissions encoded in the GlobalPlatform certificate.
     pub authorizations: Option<&'a [u8]>,
+    /// Public key associated with the certificate.
     pub public_key: &'a [u8],
+    /// Identifier of the public key parameters.
     pub key_parameter_reference: &'a [u8],
+    /// Signature bytes to check against the original signed data.
     pub signature: &'a [u8],
+    /// Original encoding covered by the signature. Preserve it byte for byte.
     pub signed_data: &'a [u8],
 }
 
 impl<'a> GpCertificate<'a> {
+    /// Borrow the fields of a GlobalPlatform certificate. Verify its issuer before relying on its
+    /// permissions.
     pub fn parse(encoded: &'a [u8]) -> Result<Self, Error> {
         let mut row = [0; 21];
         // SAFETY: The native parser writes only into the exclusive result row.
@@ -250,7 +280,9 @@ impl<'a> GpCertificate<'a> {
 
 /// Decoded SCP11 critical extension. Validate the path before applying it.
 pub enum CertificateExtension<'a> {
+    /// Extension carrying the peer's permissions.
     Authorization(Authorizations<'a>),
+    /// Extension identifying the certificate subject.
     SubjectId(&'a [u8]),
 }
 

@@ -190,6 +190,7 @@ pub struct Reader<'store> {
 }
 
 impl Reader<'_> {
+    /// Return the publication revision associated with this view.
     pub fn revision(&self) -> usize {
         self.revision
     }

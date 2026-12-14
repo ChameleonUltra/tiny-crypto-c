@@ -21,11 +21,12 @@ use core::num::{NonZeroU16, NonZeroU8};
 use tiny_crypto_c_sys as sys;
 
 macro_rules! report_field {
-    ($name:ident, $repr:ident, $($variant:ident = $constant:ident),+ $(,)?) => {
+    ($(#[$doc:meta])* $name:ident, $repr:ident, $($(#[$note:meta])* $variant:ident = $constant:ident),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         #[repr($repr)]
+        $(#[$doc])*
         pub enum $name {
-            $($variant = sys::$constant as $repr),+
+            $($(#[$note])* $variant = sys::$constant as $repr),+
         }
 
         impl $name {
@@ -40,69 +41,115 @@ macro_rules! report_field {
 }
 
 report_field!(
+    /// Verification step associated with a report entry.
     Kind,
     u8,
+    /// Require the object selected by the active profile.
     MandatoryObject = TC_PIV_check_kind_TC_PIV_CHECK_MANDATORY_OBJECT,
+    /// Check the certificate path against the configured trust anchors.
     CertificatePath = TC_PIV_check_kind_TC_PIV_CHECK_CERTIFICATE_PATH,
+    /// Check certificate status using revocation evidence.
     Revocation = TC_PIV_check_kind_TC_PIV_CHECK_REVOCATION,
+    /// Compare the card and certificate identifiers.
     CertificateIdentifiers = TC_PIV_check_kind_TC_PIV_CHECK_CERTIFICATE_IDENTIFIERS,
+    /// Cardholder Unique Identifier object.
     Chuid = TC_PIV_check_kind_TC_PIV_CHECK_CHUID,
+    /// Check the Security Object signer and signature.
     SecuritySignature = TC_PIV_check_kind_TC_PIV_CHECK_SECURITY_SIGNATURE,
+    /// Match object bytes to the signed digest list.
     SecurityDigest = TC_PIV_check_kind_TC_PIV_CHECK_SECURITY_DIGEST,
+    /// Biometric data and its accompanying signature.
     Biometric = TC_PIV_check_kind_TC_PIV_CHECK_BIOMETRIC,
+    /// Compare the printed expiration date with the authenticated date.
     PrintedExpiration = TC_PIV_check_kind_TC_PIV_CHECK_PRINTED_EXPIRATION,
+    /// Check the advertised application and access settings for consistency.
     DiscoveryConsistency = TC_PIV_check_kind_TC_PIV_CHECK_DISCOVERY_CONSISTENCY,
+    /// Certificate for authenticating the secure messaging signer.
     SecureMessagingSigner = TC_PIV_check_kind_TC_PIV_CHECK_SM_SIGNER,
+    /// Verify the card-verifiable certificate used for secure messaging.
     SecureMessagingCvc = TC_PIV_check_kind_TC_PIV_CHECK_SM_CVC,
+    /// Check possession of the private key in the selected slot.
     KeyProof = TC_PIV_check_kind_TC_PIV_CHECK_KEY_PROOF,
+    /// Compare multiple copies of the same object.
     CopyMatch = TC_PIV_check_kind_TC_PIV_CHECK_COPY_MATCH,
 );
 
 report_field!(
+    /// Whether the requested check passed, failed or lacked evidence.
     Outcome,
     u8,
+    /// The check succeeded.
     Passed = TC_PIV_check_outcome_TC_PIV_CHECK_PASSED,
+    /// The supplied evidence failed this check.
     Failed = TC_PIV_check_outcome_TC_PIV_CHECK_FAILED,
+    /// The check could not establish a result.
     NotCheckable = TC_PIV_check_outcome_TC_PIV_CHECK_NOT_CHECKABLE,
 );
 
 report_field!(
+    /// Explanation for the recorded outcome.
     Reason,
     u8,
+    /// No additional reason was reported.
     None = TC_PIV_check_reason_TC_PIV_REASON_NONE,
+    /// The requested object was absent.
     Absent = TC_PIV_check_reason_TC_PIV_REASON_ABSENT,
+    /// The response contained an empty object.
     Empty = TC_PIV_check_reason_TC_PIV_REASON_EMPTY,
+    /// Access to the object requires additional authorization.
     Restricted = TC_PIV_check_reason_TC_PIV_REASON_RESTRICTED,
+    /// The card denied access.
     Denied = TC_PIV_check_reason_TC_PIV_REASON_DENIED,
+    /// Required evidence was unavailable.
     NoEvidence = TC_PIV_check_reason_TC_PIV_REASON_NO_EVIDENCE,
+    /// The source or algorithm cannot support this request.
     Unsupported = TC_PIV_check_reason_TC_PIV_REASON_UNSUPPORTED,
+    /// A prerequisite check did not succeed.
     Dependency = TC_PIV_check_reason_TC_PIV_REASON_DEPENDENCY,
+    /// The caller did not request this check.
     NotRequested = TC_PIV_check_reason_TC_PIV_REASON_NOT_REQUESTED,
+    /// A configured resource bound was reached.
     Limit = TC_PIV_check_reason_TC_PIV_REASON_LIMIT,
+    /// The card returned a status preventing completion.
     CardStatus = TC_PIV_check_reason_TC_PIV_REASON_CARD_STATUS,
+    /// The object exceeded the configured size bound.
     Oversized = TC_PIV_check_reason_TC_PIV_REASON_OVERSIZED,
 );
 
 report_field!(
+    /// Underlying validation status for this result.
     Status,
     i32,
+    /// The verification succeeded.
     Valid = TC_result_TC_RESULT_OK,
+    /// The supplied data failed verification.
     Invalid = TC_result_TC_RESULT_INVALID,
+    /// Evidence records this certificate as revoked.
     Revoked = TC_result_TC_RESULT_REVOKED,
+    /// Required evidence was unavailable.
     Unavailable = TC_result_TC_RESULT_UNAVAILABLE,
+    /// The source or algorithm cannot support this request.
     Unsupported = TC_result_TC_RESULT_UNSUPPORTED,
+    /// A configured resource bound was reached.
     Limit = TC_result_TC_RESULT_LIMIT,
 );
 
 /// One scalar result, independent of the report's backing storage.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Check {
+    /// Category of the requested check.
     pub kind: Kind,
+    /// Disposition of this individual check.
     pub outcome: Outcome,
+    /// Reason this check passed, failed or could not run.
     pub reason: Reason,
+    /// Underlying validation status for the reported outcome.
     pub status: Status,
+    /// Data object identifier, when the check targets a specific container.
     pub container: Option<NonZeroU16>,
+    /// Card key reference associated with this item.
     pub key_reference: Option<NonZeroU8>,
+    /// Card response status, when an exchange occurred.
     pub card_status: Option<NonZeroU16>,
 }
 
@@ -135,6 +182,7 @@ impl Requirement {
     }
 
     #[must_use]
+    /// Restrict this requirement to the given key reference.
     pub fn for_key(&self, key: NonZeroU8) -> Self {
         let mut result = self.clone();
         result.0.key_reference = key.get();
@@ -142,6 +190,7 @@ impl Requirement {
     }
 
     #[must_use]
+    /// Restrict this requirement to the specified object container.
     pub fn for_container(&self, id: NonZeroU16) -> Self {
         let mut result = self.clone();
         result.0.container = id.get();

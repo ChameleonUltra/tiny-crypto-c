@@ -11,6 +11,7 @@ use tiny_crypto_c_sys as sys;
 pub struct Workspace(sys::TC_SCP_TDEA_workspace);
 
 impl Workspace {
+    /// Initialize clear TDEA storage for the selected session.
     pub const fn new() -> Self {
         // SAFETY: The workspace consists of integer and byte arrays.
         Self(unsafe { core::mem::zeroed() })
@@ -30,6 +31,7 @@ macro_rules! key_storage {
         pub struct KeyStorage(sys::$keys);
 
         impl KeyStorage {
+            /// Initialize clear TDEA storage for the selected session.
             pub const fn new() -> Self {
                 // SAFETY: Native key storage contains only fixed-size byte arrays.
                 Self(unsafe { core::mem::zeroed() })

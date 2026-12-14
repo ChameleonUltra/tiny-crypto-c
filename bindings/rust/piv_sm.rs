@@ -15,7 +15,9 @@ use super::{
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Suite {
+    /// PIV cipher suite 2 using a 65-byte public point.
     Cs2 = ffi::TC_FFI_PIV_SM_CS2,
+    /// PIV cipher suite 7 using a 97-byte public point.
     Cs7 = ffi::TC_FFI_PIV_SM_CS7,
 }
 
@@ -32,17 +34,25 @@ impl Suite {
 /// One command can be pending at a time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum State {
+    /// No active session. Begin a fresh handshake.
     Idle,
+    /// The handshake is waiting for peer authentication.
     Establishing,
+    /// The session can protect the next command.
     Ready,
+    /// A protected command is waiting for its response.
     Pending,
 }
 
 /// Original peer fields, including the complete card-verifiable certificate.
 pub struct PeerResponse<'a> {
+    /// Certificate bytes borrowed from the decoded object.
     pub certificate: &'a [u8],
+    /// Nonce carried in this exchange.
     pub nonce: &'a [u8],
+    /// Authentication cryptogram returned by the card.
     pub cryptogram: &'a [u8; 16],
+    /// Control byte returned by the card during setup.
     pub card_control: u8,
 }
 
@@ -50,7 +60,9 @@ pub struct PeerResponse<'a> {
 /// The library inserts the ciphertext itself between these two slices.
 #[derive(Clone, Copy, Default)]
 pub struct Frame<'a> {
+    /// Bytes authenticated before the ciphertext.
     pub prefix: &'a [u8],
+    /// Bytes authenticated after the ciphertext.
     pub suffix: &'a [u8],
 }
 

@@ -29,6 +29,7 @@ pub struct SignedAttributes<'input> {
     pub smime_capabilities: Option<&'input [u8]>,
     /// Encoded Name from the pivSigner-DN attribute.
     pub signer_name: Option<&'input [u8]>,
+    /// Federal Agency Smart Credential Number.
     pub fascn: Option<FascnAttribute<'input>>,
     /// Encoded entryUUID OCTET STRING, including any BER chunks.
     pub entry_uuid_octets: Option<&'input [u8]>,

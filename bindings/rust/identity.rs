@@ -11,14 +11,23 @@ use super::{
 /// Numeric FASC-N fields in PACS order. Encoding restores fixed decimal widths.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Fascn {
+    /// FASC-N agency code.
     pub agency: u16,
+    /// FASC-N system code.
     pub system: u16,
+    /// FASC-N credential number.
     pub credential: u32,
+    /// Credential series code.
     pub series: u8,
+    /// Individual credential issue number.
     pub issue: u8,
+    /// FASC-N person identifier.
     pub person: u64,
+    /// Organizational category code.
     pub category: u8,
+    /// Organizational identifier from the FASC-N.
     pub organization: u16,
+    /// Person-to-organization association category.
     pub association: u8,
 }
 
@@ -205,7 +214,9 @@ impl Drop for PrivacyKey {
 /// Select the complete 53 object or its contents.
 #[derive(Clone, Copy, Debug)]
 pub enum Encoding {
+    /// Parse only the contents of the data object.
     Contents = 0,
+    /// Parse the complete data object including its outer tag and length.
     Container = 1,
 }
 
@@ -213,19 +224,29 @@ pub enum Encoding {
 #[derive(Clone, Copy, Debug)]
 #[repr(u32)]
 pub enum ChuidProfile {
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv = ffi::TC_FFI_CHUID_PIV,
+    /// Use the signed TWIC CHUID schema.
     TwicSigned = ffi::TC_FFI_CHUID_TWIC_SIGNED,
+    /// Use the unsigned TWIC CHUID schema.
     TwicUnsigned = ffi::TC_FFI_CHUID_TWIC_UNSIGNED,
+    /// Use the SP 800-73-4 PIV CHUID schema.
     PivSp800_73_4 = ffi::TC_FFI_CHUID_PIV_SP800_73_4,
 }
 
 /// Borrowed, unauthenticated fields. Verify the signature before using the key map.
 pub struct Chuid<'a> {
+    /// Federal Agency Smart Credential Number.
     pub fascn: &'a [u8],
+    /// Card UUID bytes from the CHUID.
     pub card_uuid: &'a [u8],
+    /// Optional UUID identifying the cardholder.
     pub cardholder_uuid: Option<&'a [u8]>,
+    /// Expiration date as supplied by the issuer.
     pub expiration: &'a [u8],
+    /// Signature bytes to check against the original signed data.
     pub signature: Option<&'a [u8]>,
+    /// Authentication key mapping, when included by this profile.
     pub authentication_key_map: Option<&'a [u8]>,
     /// Feed these exact spans in order to the detached verifier. None for unsigned TWIC.
     pub signed_content: Option<[&'a [u8]; 2]>,

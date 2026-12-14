@@ -16,7 +16,10 @@ pub enum IdentifierRules<'a> {
     /// Strict 9E card profile. TWIC NEXGEN requires a FASC-N-derived UUID.
     CardAuthentication(Profile),
     /// PIV 9A requires a UUID matching the authenticated CHUID GUID.
-    PivAuthentication { card_guid: &'a [u8; 16] },
+    PivAuthentication {
+        /// Card GUID to match against the certificate identity.
+        card_guid: &'a [u8; 16],
+    },
     /// TWIC Legacy 9E reader policy permits an absent UUID.
     #[cfg(tc_capability = "twic-certificate-profile")]
     TwicLegacyCardReader,
@@ -25,7 +28,10 @@ pub enum IdentifierRules<'a> {
     TwicNexgenCardReader,
     /// TWIC 9A reader policy checks a present UUID against the CHUID GUID.
     #[cfg(tc_capability = "twic-certificate-profile")]
-    TwicAuthenticationReader { card_guid: &'a [u8; 16] },
+    TwicAuthenticationReader {
+        /// Card GUID to match against the certificate identity.
+        card_guid: &'a [u8; 16],
+    },
 }
 
 /// Identifiers borrowed from a GeneralNames value, with their matching policy.

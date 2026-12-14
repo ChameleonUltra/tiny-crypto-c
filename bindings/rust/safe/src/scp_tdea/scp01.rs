@@ -13,7 +13,9 @@ key_storage!(TC_SCP01_session_keys, TC_SCP01_session_keys_clear);
 
 /// Read-only views of the keys held by [`KeyStorage`].
 pub struct SessionKeys<'a> {
+    /// Encryption key for the selected protocol.
     pub encryption: &'a [u8; 16],
+    /// Session key for authenticating commands.
     pub command_mac: &'a [u8; 16],
 }
 
@@ -47,7 +49,9 @@ impl KeyStorage {
 /// The challenges exchanged during INITIALIZE UPDATE. Use S-ENC for all proofs.
 #[derive(Clone, Copy)]
 pub struct Challenges<'a> {
+    /// Host challenge bytes for this exchange.
     pub host: &'a [u8; 8],
+    /// Card challenge bytes for this exchange.
     pub card: &'a [u8; 8],
 }
 

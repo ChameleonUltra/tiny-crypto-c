@@ -15,14 +15,19 @@ pub struct Error(pub i32);
 /// Parsed fields borrow the input or the joined DER storage.
 #[derive(Debug)]
 pub struct SecurityObject<'a> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Encoded data group digest entries.
     pub hashes: &'a [u8],
+    /// Version of the logical data structure, when present.
     pub lds_version: Option<&'a [u8]>,
+    /// Unicode version declared by the logical data structure.
     pub unicode_version: Option<&'a [u8]>,
     /// One of the TC_FFI_SHA identifiers.
     pub algorithm: u32,
     /// Bit n-1 represents group n.
     pub groups: u16,
+    /// Version number encoded in the LDS Security Object.
     pub version: u8,
 }
 

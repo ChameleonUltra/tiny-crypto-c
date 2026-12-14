@@ -89,6 +89,7 @@ impl<'a> DataGroupMap<'a> {
 /// map to check a card object's digest.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SecurityObject<'a> {
+    /// Mapping from card object identifiers to signed data groups.
     pub mapping: DataGroupMap<'a>,
     /// The encoded CMS value of the `BB` field.
     pub cms: &'a [u8],

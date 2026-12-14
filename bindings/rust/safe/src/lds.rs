@@ -70,7 +70,9 @@ impl GroupNumber {
 /// The security object version and its optional version strings.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Version<'input> {
+    /// LDS Security Object without version information.
     V0,
+    /// LDS Security Object carrying version information.
     V1 {
         /// The four decimal digits of the LDS version.
         lds: &'input str,
@@ -143,6 +145,7 @@ impl<'input> SecurityObject<'input> {
         self.encoded
     }
 
+    /// Version number encoded in the LDS Security Object.
     pub const fn version(&self) -> Version<'input> {
         self.version
     }

@@ -32,14 +32,23 @@ pub use compare::*;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum GeneralNameKind {
+    /// Name form identified by a separate OID.
     OtherName = 0,
+    /// Mailbox name.
     Rfc822Name = 1,
+    /// Domain name encoded as an IA5String.
     DnsName = 2,
+    /// X.400 address.
     X400Address = 3,
+    /// Distinguished name encoded as a Name.
     DirectoryName = 4,
+    /// Electronic data interchange party name.
     EdiPartyName = 5,
+    /// Uniform Resource Identifier.
     Uri = 6,
+    /// IPv4 or IPv6 address, with mask for a name constraint.
     IpAddress = 7,
+    /// Registered object identifier.
     RegisteredId = 8,
 }
 
@@ -50,7 +59,9 @@ pub enum GeneralNameKind {
 #[cfg(tc_x509_general_name)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GeneralNameValue<'a> {
+    /// GeneralName choice identifying the value encoding.
     pub kind: GeneralNameKind,
+    /// Borrowed value bytes, excluding the tag and length.
     pub contents: &'a [u8],
 }
 
@@ -61,7 +72,10 @@ pub struct GeneralNameValue<'a> {
 ))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SubtreeValue<'a> {
+    /// Name at the root of the subtree.
     pub base: GeneralNameValue<'a>,
+    /// Minimum distance from the subtree root.
     pub minimum: u32,
+    /// Maximum distance from the subtree root, when specified.
     pub maximum: Option<u32>,
 }

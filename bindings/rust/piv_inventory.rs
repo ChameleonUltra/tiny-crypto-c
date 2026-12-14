@@ -18,23 +18,36 @@ use super::{
 layout_enum!(
     /// Result of a single catalog read.
     ObjectState {
+        /// Data was read and retained.
         Present = PIV_OBJECT_PRESENT,
+        /// The response contained an empty object.
         Empty = PIV_OBJECT_EMPTY,
+        /// The requested object was absent.
         Absent = PIV_OBJECT_ABSENT,
+        /// Access to the object requires additional authorization.
         Restricted = PIV_OBJECT_RESTRICTED,
+        /// The card denied access.
         Denied = PIV_OBJECT_DENIED,
+        /// The object exceeded the configured size bound.
         Oversized = PIV_OBJECT_OVERSIZED,
+        /// The selection policy omitted this object.
         Skipped = PIV_OBJECT_SKIPPED,
     }
 );
 
 /// One inventory entry. Payloads borrow the inventory pool.
 pub struct Entry<'a> {
+    /// Data object identifier, when the check targets a specific container.
     pub container: u16,
+    /// Result of attempting to read the object.
     pub state: ObjectState,
+    /// Card status word with SW1 in the high byte and SW2 in the low byte.
     pub status: u16,
+    /// Whether secure messaging protected this exchange.
     pub secured: bool,
+    /// Complete encoding, when the card returned an object.
     pub encoded: Option<&'a [u8]>,
+    /// Object value without the container framing, if captured.
     pub value: Option<&'a [u8]>,
 }
 
@@ -42,10 +55,15 @@ const WIDTH: usize = ffi::TC_FFI_PIV_OBJECT_FIELDS as usize;
 const MAX: usize = ffi::TC_FFI_PIV_INVENTORY_MAX as usize;
 
 #[derive(Clone, Copy)]
+/// Allocation and read limits for a single inventory capture.
 pub struct Plan {
+    /// Capacity in bytes for retained object encodings.
     pub pool_bytes: usize,
+    /// Maximum number of bytes retained for one object.
     pub max_object_bytes: usize,
+    /// Whether to request the pairing code during inventory.
     pub include_pairing_code: bool,
+    /// Work budget available to this operation.
     pub work: usize,
 }
 
@@ -60,6 +78,7 @@ impl Default for Plan {
     }
 }
 
+/// Owns the retained bytes. Entries borrow them until the capture is dropped.
 pub struct Capture {
     pool: Storage,
     row: Vec<usize>,
@@ -72,13 +91,16 @@ impl Drop for Capture {
 }
 
 impl Capture {
+    /// Work budget left after the inventory read.
     pub fn remaining(&self) -> usize {
         self.row[1]
     }
+    /// Number of bytes used by the captured objects.
     pub fn used(&self) -> usize {
         self.row[2]
     }
 
+    /// Iterate the catalog in order and check each item's bounds before borrowing it.
     pub fn entries(&self) -> impl ExactSizeIterator<Item = Result<Entry<'_>, Error>> {
         self.row[3..]
             .chunks_exact(WIDTH)
@@ -99,6 +121,7 @@ impl Capture {
             })
     }
 
+    /// Find a captured entry by its container identifier. Absence returns `Ok(None)`.
     pub fn find(&self, container: u16) -> Result<Option<Entry<'_>>, Error> {
         for item in self.entries() {
             let entry = item?;
@@ -114,8 +137,11 @@ impl Capture {
 #[derive(Clone, Copy)]
 pub struct ProofKeys(u32);
 impl ProofKeys {
+    /// Include the digital signature key in the proof request.
     pub const DIGITAL_SIGNATURE: Self = Self(constants::PIV_CARD_PROVE_DIGITAL_SIGNATURE as u32);
+    /// Include the PIV authentication key in the proof request.
     pub const PIV_AUTHENTICATION: Self = Self(constants::PIV_CARD_PROVE_PIV_AUTHENTICATION as u32);
+    /// Include the card authentication key in the proof request.
     pub const CARD_AUTHENTICATION: Self =
         Self(constants::PIV_CARD_PROVE_CARD_AUTHENTICATION as u32);
 }
@@ -127,16 +153,24 @@ impl core::ops::BitOr for ProofKeys {
     }
 }
 
+/// Key selection and work limits for proof over the current card link.
 pub struct ProofPlan<'a> {
+    /// Key slots to challenge during the inventory.
     pub keys: ProofKeys,
+    /// Policy applied to this operation.
     pub policy: KeyPolicy,
+    /// Checks the card must satisfy.
     pub requirements: &'a [Requirement],
+    /// Work reserved for verifying possession of the card key.
     pub proof_work: u32,
+    /// Whether to use the legacy PIV proof flow.
     pub piv_legacy: bool,
+    /// Capacity in bytes for retained object encodings.
     pub pool_bytes: usize,
 }
 
 impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
+    /// Read the selected inventory into owned storage within the supplied limits.
     pub fn inventory(&mut self, plan: Plan) -> Result<Capture, Error> {
         if plan.pool_bytes == 0 {
             return Err(Error(ffi::TC_FFI_ARGUMENT));

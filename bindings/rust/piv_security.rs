@@ -11,14 +11,18 @@ pub struct Error(pub i32);
 /// Select the outer 53 container or its contents.
 #[derive(Debug, Clone, Copy)]
 pub enum Encoding {
+    /// Parse only the contents of the data object.
     Contents = 0,
+    /// Parse the complete data object including its outer tag and length.
     Container = 1,
 }
 
 /// Parsed fields borrow the original bytes. Authenticate the CMS before trusting the map.
 #[derive(Debug)]
 pub struct SecurityObject<'a> {
+    /// Mapping from card object identifiers to signed data groups.
     pub mapping: &'a [u8],
+    /// CMS encoding carrying the signed digest list.
     pub cms: &'a [u8],
     /// Bit n-1 represents group n.
     pub groups: u16,

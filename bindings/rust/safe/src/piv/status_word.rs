@@ -4,29 +4,51 @@ use tiny_crypto_c_sys as sys;
 /// Command whose status word is being interpreted.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
+    /// Select an application.
     Select,
+    /// Read a card data object.
     GetData,
+    /// Check reference data or query verification status.
     Verify,
+    /// Run the card's authentication operation.
     GeneralAuthenticate,
 }
 
 /// Meaning of a status word in its application and command context.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StatusMeaning {
+    /// Command completed successfully.
     Success,
+    /// The read reached the end of the object.
     EndOfObject,
-    VerificationFailed { retries: Option<u8> },
+    /// The supplied reference data failed verification.
+    VerificationFailed {
+        /// Attempts left, or `None` when the card omitted the count.
+        retries: Option<u8>,
+    },
+    /// The card does not support the requested secure messaging.
     SecureMessagingUnsupported,
+    /// Security requirements for the command were unmet.
     SecurityStatus,
+    /// The card blocked further attempts.
     Blocked,
+    /// Expected secure messaging objects were absent.
     SecureMessagingMissing,
+    /// Secure messaging verification or framing failed.
     SecureMessagingIncorrect,
+    /// The card rejected the command data.
     WrongData,
+    /// The card does not implement the requested operation.
     NotSupported,
+    /// The card could not find the requested object.
     NotFound,
+    /// Available card storage is insufficient.
     NoMemory,
+    /// The command parameter bytes were invalid.
     WrongParameters,
+    /// The selected key or reference data was unavailable.
     ReferenceNotFound,
+    /// Unclassified status. Inspect the raw response word.
     Other,
 }
 

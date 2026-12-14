@@ -22,6 +22,7 @@ mod array {
     unsafe impl Sync for AnchorRecord<'_> {}
 
     impl<'a> AnchorRecord<'a> {
+        /// Register the given trust anchor with its default controls.
         pub fn new(anchor: TrustAnchor<'a>) -> Self {
             Self(anchor.native(), PhantomData)
         }
@@ -31,7 +32,9 @@ mod array {
     /// Each anchor represents a local trust decision.
     #[derive(Clone, Copy)]
     pub struct CandidateSource<'a> {
+        /// Untrusted certificates available for path construction.
         pub candidates: &'a [CertificateDer<'a>],
+        /// Trust anchors explicitly selected by the caller.
         pub anchors: &'a [AnchorRecord<'a>],
     }
 

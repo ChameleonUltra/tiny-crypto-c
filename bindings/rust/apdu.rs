@@ -10,7 +10,9 @@ use super::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
+/// Length encoding to use for command data and expected response bytes.
 pub enum LengthFormat {
+    /// Use short APDU lengths. Le zero represents 256 response bytes.
     Short = ffi::TC_FFI_APDU_SHORT,
     /// Allow extended length fields when either length needs them.
     Extended = ffi::TC_FFI_APDU_EXTENDED,
@@ -18,20 +20,26 @@ pub enum LengthFormat {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
+/// Choice of interindustry or proprietary command class.
 pub enum Kind {
+    /// Encode an interindustry command.
     Standard = ffi::TC_FFI_APDU_STANDARD,
     /// Preserve a proprietary class byte with the high bit set.
     Proprietary = ffi::TC_FFI_APDU_PROPRIETARY,
 }
 
 #[derive(Debug, Clone, Copy)]
+/// APDU fields and borrowed command payload for a single exchange.
 pub struct Command<'a> {
     /// CLA, INS, P1 and P2 in wire order.
     pub header: [u8; 4],
+    /// Command payload prior to encoding.
     pub data: &'a [u8],
     /// Expected response bytes. Zero omits Le.
     pub ne: u32,
+    /// Length encoding for command APDUs.
     pub format: LengthFormat,
+    /// Selects how the command class byte is interpreted.
     pub kind: Kind,
 }
 
@@ -77,8 +85,11 @@ impl Command<'_> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Reply payload and its trailing two-byte status word.
 pub struct Response<'a> {
+    /// Response bytes preceding SW1 and SW2.
     pub data: &'a [u8],
+    /// Final status word returned with the reply.
     pub status_word: u16,
 }
 
@@ -97,14 +108,23 @@ impl<'a> Response<'a> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Interpretation of SW1 and SW2 for command processing.
 pub enum StatusClass {
+    /// Command completed successfully.
     Success,
+    /// The card has additional bytes ready for GET RESPONSE.
     MoreData,
+    /// The card returned a warning. Check the status before using the data.
     Warning,
+    /// Caller-supplied entropy and work budgets for a credential authentication.
     Execution,
+    /// The response length should be adjusted according to SW2.
     WrongLe,
+    /// The card rejected the command during initial checks.
     Checking,
+    /// Application-specific status requiring protocol interpretation.
     Proprietary,
+    /// Status word outside the recognized response classes.
     Invalid,
 }
 
@@ -129,7 +149,14 @@ pub fn classify_status(sw: u16) -> Result<StatusClass, Error> {
 /// Each send consumes one exchange. The response capacity includes SW1 SW2.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Step<'a> {
-    Send { command: &'a [u8], capacity: usize },
+    /// Transmit the prepared command and supply the raw response.
+    Send {
+        /// Encoded APDU borrowed until the next exchange.
+        command: &'a [u8],
+        /// Maximum response bytes, including both status bytes.
+        capacity: usize,
+    },
+    /// The operation finished and the result is available.
     Complete(Response<'a>),
 }
 
@@ -233,6 +260,7 @@ impl Channel {
         })
     }
 
+    /// Return the remaining exchange allowance on this channel.
     pub fn exchanges_left(&self) -> Result<usize, Error> {
         let mut left = 0;
         // SAFETY: The query reads the channel and writes a separate local.

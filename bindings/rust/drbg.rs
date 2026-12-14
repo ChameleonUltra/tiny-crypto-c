@@ -26,10 +26,15 @@ use super::{
 /// Hash and HMAC accept SHA-1 and SHA-2. CTR uses a 16, 24 or 32 byte AES key.
 #[derive(Clone, Copy, Debug)]
 pub enum Mechanism {
+    /// Hash_DRBG using the selected digest.
     Hash(Algorithm),
+    /// HMAC_DRBG using the selected digest.
     Hmac(Algorithm),
+    /// CTR_DRBG with an AES block cipher.
     Ctr {
+        /// Key length in bytes.
         key_bytes: u8,
+        /// Whether CTR_DRBG uses its derivation function.
         derivation_function: bool,
     },
 }
@@ -37,9 +42,13 @@ pub enum Mechanism {
 /// Zero entropy length or interval selects the native default.
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
+    /// Generator construction and algorithm parameters.
     pub mechanism: Mechanism,
+    /// Whether generation requires fresh entropy.
     pub prediction_resistance: bool,
+    /// Bytes of entropy requested at each reseed.
     pub entropy_bytes: usize,
+    /// Maximum number of requests between reseeds.
     pub reseed_interval: u64,
 }
 

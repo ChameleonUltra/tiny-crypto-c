@@ -166,6 +166,7 @@ macro_rules! unwrap_methods {
 macro_rules! width {
     ($type:ident, $size:literal, $wrap:literal, $unwrap:literal, $wrap_padded:literal, $unwrap_padded:literal) => {
         #[cfg(any(tc_capability = $wrap, tc_capability = $unwrap, tc_capability = $wrap_padded, tc_capability = $unwrap_padded))]
+        /// Key for AES key wrapping and unwrapping.
         pub type $type = Key<$size>;
 
         #[cfg(any(tc_capability = $wrap, tc_capability = $unwrap, tc_capability = $wrap_padded, tc_capability = $unwrap_padded))]

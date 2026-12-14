@@ -35,6 +35,7 @@ pub struct SourceError;
 /// implementation may reuse a buffer for successive reads.
 #[cfg(tc_capability = "twic-ccl-index-source")]
 pub trait KeySource {
+    /// Read the key at the requested position into the caller's buffer.
     fn read_key(&mut self, position: usize) -> Result<&Fascn, SourceError>;
 }
 

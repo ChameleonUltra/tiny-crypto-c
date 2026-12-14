@@ -13,16 +13,22 @@ use super::{
 /// Discovery policy from the selected application. Check secured before relying on it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Discovery {
+    /// Application identifier returned by the card.
     pub aid: [u8; 11],
+    /// PIN usage policy advertised by the card.
     pub policy: u8,
+    /// Preferred PIN reference advertised by the application.
     pub preference: u8,
+    /// Whether secure messaging protected this exchange.
     pub secured: bool,
 }
 
 /// How the virtual contact interface was established.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum VciMode {
+    /// Establish virtual contact using the pairing code.
     Paired,
+    /// Establish virtual contact when the card permits it without pairing.
     WithoutPairing,
 }
 

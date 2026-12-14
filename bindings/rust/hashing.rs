@@ -29,10 +29,15 @@ use super::{
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Algorithm {
+    /// SHA-1 for legacy profiles.
     Sha1 = ffi::TC_FFI_SHA1,
+    /// SHA-224 with a 28-byte digest.
     Sha224 = ffi::TC_FFI_SHA224,
+    /// SHA-256 with a 32-byte digest.
     Sha256 = ffi::TC_FFI_SHA256,
+    /// SHA-384 with a 48-byte digest.
     Sha384 = ffi::TC_FFI_SHA384,
+    /// SHA-512 with a 64-byte digest.
     Sha512 = ffi::TC_FFI_SHA512,
     /// Legacy file checksums.
     Md5 = ffi::TC_FFI_MD5,

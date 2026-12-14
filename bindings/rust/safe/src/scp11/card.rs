@@ -14,6 +14,7 @@ use core::{ffi::c_void, mem::MaybeUninit, ptr};
 pub struct CardCredentials<'a> {
     /// The authorized host's SEC 1 point for mutual authentication. SCP11b uses None.
     pub trusted_host: Option<&'a [u8]>,
+    /// Local long-term private scalar.
     pub static_private: &'a [u8],
     /// The card's ephemeral scalar for SCP11a and SCP11b.
     pub ephemeral_private: Option<&'a [u8]>,
@@ -59,6 +60,7 @@ impl<'a> CardHandshake<'a> {
         })
     }
 
+    /// Return the negotiated AES key width for this session.
     pub const fn key_width(&self) -> KeyWidth {
         self.key_width
     }
@@ -174,9 +176,13 @@ impl CardReply<'_, '_> {
 
 /// Authenticated command fields supplied to the card authorization policy.
 pub struct CardCommand<'a> {
+    /// Command class byte (CLA).
     pub class: u8,
+    /// Command instruction byte (INS).
     pub instruction: u8,
+    /// First and second command parameter bytes P1 and P2.
     pub parameters: [u8; 2],
+    /// Command data passed to the card policy.
     pub data: &'a [u8],
 }
 
@@ -186,6 +192,7 @@ pub struct CardCommand<'a> {
 pub struct CardPolicy<'a>(&'a mut dyn FnMut(CardCommand<'_>) -> bool);
 
 impl<'a> CardPolicy<'a> {
+    /// Borrow a callback that decides whether the card permits the supplied command.
     pub fn new(authorize: &'a mut dyn FnMut(CardCommand<'_>) -> bool) -> Self {
         Self(authorize)
     }

@@ -4,7 +4,7 @@
 from enum import IntEnum, IntFlag
 import re
 
-from bindings.generate_rust_ffi import enum_items
+from bindings.generate_rust_ffi import enum_items, enum_members
 from null_guard import generate
 
 
@@ -50,7 +50,10 @@ def check_values(test, bindings):
                                     "enum { TC_FFI_EXPECTED_ABI = TC_FFI_ABI_VERSION };\n")
     groups = {}
     for node in ast["inner"]:
-        if node["kind"] == "EnumDecl" and node["inner"][0].get("name", "").startswith("TC_FFI_"):
+        if node["kind"] != "EnumDecl" or not node.get("inner"):
+            continue
+        members = enum_members(node)
+        if members and members[0]["name"].startswith("TC_FFI_"):
             group = {key.removeprefix("TC_FFI_"): value for key, _, value in enum_items(node)}
             groups[next(iter(group))] = group
 
@@ -75,7 +78,10 @@ def check_values(test, bindings):
                                     "CHECK_VCI_WITHOUT_PAIRING = TC_PIV_POLICY_VCI_WITHOUT_PAIRING };\n",
                                     definitions=generate.feature_definitions())
     for node in piv["inner"]:
-        if node["kind"] == "EnumDecl" and node.get("inner") and node["inner"][0].get("name") in {
+        if node["kind"] != "EnumDecl" or not node.get("inner"):
+            continue
+        members = enum_members(node)
+        if members and members[0]["name"] in {
                 "TC_PIV_RSA_PKCS1_V15", "TC_PIV_KEY_PIV_AUTHENTICATION",
                 "TC_TWIC_NEXGEN_PROOF_TWIC_APPLICATION", "TC_TWIC_NEXGEN_PROOF_ECDSA_P384",
                 "TC_SIGNATURE_ECDSA", "TC_X509_CRL_COMPLETE_ONLY",

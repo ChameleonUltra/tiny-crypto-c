@@ -14,19 +14,33 @@ use super::{
 layout_enum!(
     /// Check performed on a card or object.
     CheckKind {
+        /// Require the object selected by the active profile.
         MandatoryObject = PIV_CHECK_MANDATORY_OBJECT,
+        /// Check the certificate path against the configured trust anchors.
         CertificatePath = PIV_CHECK_CERTIFICATE_PATH,
+        /// Check certificate status using revocation evidence.
         Revocation = PIV_CHECK_REVOCATION,
+        /// Compare the card and certificate identifiers.
         CertificateIdentifiers = PIV_CHECK_CERTIFICATE_IDENTIFIERS,
+        /// Cardholder Unique Identifier object.
         Chuid = PIV_CHECK_CHUID,
+        /// Check the Security Object signer and signature.
         SecuritySignature = PIV_CHECK_SECURITY_SIGNATURE,
+        /// Match object bytes to the signed digest list.
         SecurityDigest = PIV_CHECK_SECURITY_DIGEST,
+        /// Biometric data and its accompanying signature.
         Biometric = PIV_CHECK_BIOMETRIC,
+        /// Compare the printed expiration date with the authenticated date.
         PrintedExpiration = PIV_CHECK_PRINTED_EXPIRATION,
+        /// Check the advertised application and access settings for consistency.
         DiscoveryConsistency = PIV_CHECK_DISCOVERY_CONSISTENCY,
+        /// Authenticate the secure messaging signer.
         SmSigner = PIV_CHECK_SM_SIGNER,
+        /// Verify the card-verifiable certificate used for secure messaging.
         SmCvc = PIV_CHECK_SM_CVC,
+        /// Check possession of the private key in the selected slot.
         KeyProof = PIV_CHECK_KEY_PROOF,
+        /// Compare multiple copies of the same object.
         CopyMatch = PIV_CHECK_COPY_MATCH,
     }
 );
@@ -34,8 +48,11 @@ layout_enum!(
 layout_enum!(
     /// Result of one check. Only Passed satisfies a requirement.
     CheckOutcome {
+        /// The check succeeded.
         Passed = PIV_CHECK_PASSED,
+        /// The supplied evidence failed this check.
         Failed = PIV_CHECK_FAILED,
+        /// The check could not establish a result.
         NotCheckable = PIV_CHECK_NOT_CHECKABLE,
     }
 );
@@ -43,17 +60,29 @@ layout_enum!(
 layout_enum!(
     /// Reason a check was unavailable or failed.
     CheckReason {
+        /// No additional reason was reported.
         None = PIV_REASON_NONE,
+        /// The requested object was absent.
         Absent = PIV_REASON_ABSENT,
+        /// The response contained an empty object.
         Empty = PIV_REASON_EMPTY,
+        /// Access to the object requires additional authorization.
         Restricted = PIV_REASON_RESTRICTED,
+        /// The card denied access.
         Denied = PIV_REASON_DENIED,
+        /// Required evidence was unavailable.
         NoEvidence = PIV_REASON_NO_EVIDENCE,
+        /// The source or algorithm cannot support this request.
         Unsupported = PIV_REASON_UNSUPPORTED,
+        /// A prerequisite check did not succeed.
         Dependency = PIV_REASON_DEPENDENCY,
+        /// The caller did not request this check.
         NotRequested = PIV_REASON_NOT_REQUESTED,
+        /// A configured resource bound was reached.
         Limit = PIV_REASON_LIMIT,
+        /// The card returned a status preventing completion.
         CardStatus = PIV_REASON_CARD_STATUS,
+        /// The object exceeded the configured size bound.
         Oversized = PIV_REASON_OVERSIZED,
     }
 );
@@ -61,42 +90,63 @@ layout_enum!(
 /// One GET DATA reply. Data excludes the two-byte status.
 #[derive(Clone, Copy)]
 pub struct Response<'a> {
+    /// Data object identifier, when the check targets a specific container.
     pub container: u16,
+    /// Card status word with SW1 in the high byte and SW2 in the low byte.
     pub status: u16,
+    /// Response bytes preceding SW1 and SW2.
     pub data: &'a [u8],
 }
 
 /// A zero key or container selects every matching entry.
 #[derive(Clone, Copy)]
 pub struct Requirement {
+    /// Category of the requested check.
     pub kind: CheckKind,
+    /// Card key reference associated with this item.
     pub key_reference: u8,
+    /// Data object identifier, when the check targets a specific container.
     pub container: u16,
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Result of one requested check, including the card status when available.
 pub struct Check {
+    /// Category of the requested check.
     pub kind: CheckKind,
+    /// Card key reference associated with this item.
     pub key_reference: u8,
+    /// Data object identifier, when the check targets a specific container.
     pub container: u16,
+    /// Disposition of this individual check.
     pub outcome: CheckOutcome,
+    /// Reason this check passed, failed or could not run.
     pub reason: CheckReason,
+    /// Native validation status, separate from the card response.
     pub status: i32,
+    /// Card response status, when an exchange occurred.
     pub card_status: u16,
 }
 
+/// Captured check results and remaining work. Inspect each outcome before accepting the credential.
 pub struct Report {
     /// All requirements matched and all matching checks passed.
     pub accepted: bool,
+    /// Work units left after the operation.
     pub remaining: usize,
+    /// Individual outcomes, including checks that could not be completed.
     pub checks: Vec<Check>,
     /// One result per requirement in the supplied order.
     pub first_matches: Vec<Option<Check>>,
 }
 
+/// Offline input containing the application, profile and captured object responses.
 pub struct Inventory<'a> {
+    /// Selected card application.
     pub application: PivApplication,
+    /// Credential profile used to interpret this record.
     pub profile: CardProfile,
+    /// Captured responses for the requested objects.
     pub responses: &'a [Response<'a>],
 }
 

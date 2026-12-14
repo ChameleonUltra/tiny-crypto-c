@@ -80,6 +80,7 @@ impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
         self.lds_der
     }
 
+    /// Return the authenticated signer and trust evidence.
     pub const fn signer(&self) -> &Authenticated<'input> {
         &self.signer
     }
@@ -153,14 +154,19 @@ impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
 #[cfg(any(tc_piv_security_digest, tc_capability = "piv-credential-validation"))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DigestCheck {
+    /// The object matches the authenticated digest.
     Match,
+    /// The computed digest differs from the signed value.
     Mismatch,
+    /// The object has no data group mapping.
     Unmapped,
 }
 
 /// The original Security Object in the selected container encoding.
 pub struct Request<'input> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'input [u8],
+    /// Framing rules applied while decoding the signed data.
     pub encoding: ContainerEncoding,
 }
 

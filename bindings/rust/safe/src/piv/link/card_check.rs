@@ -21,8 +21,11 @@ use tiny_crypto_c_sys as sys;
 /// Trust inputs and evidence. The contexts must agree on evaluation time.
 /// The card policy uses native per-slot purposes. Leave its required EKU unset.
 pub struct Request<'a> {
+    /// Credential profile used to interpret this record.
     pub profile: Profile,
+    /// Trust context for card authentication.
     pub card: &'a Context<'a>,
+    /// Trust policy for signed card content.
     pub content: &'a Context<'a>,
     /// Ordinary PIV CHUID rules. The default is SP 800-73-5.
     pub piv_chuid: Option<ChuidProfile>,
@@ -32,10 +35,12 @@ pub struct Request<'a> {
     /// Exact CVC from the current secure messaging handshake.
     pub sm_card_cvc: Option<&'a [u8]>,
     #[cfg(tc_capability = "x509-revocation-ocsp")]
+    /// Per-slot OCSP responses and processing limits.
     pub ocsp: Option<Ocsp<'a>>,
 }
 
 impl<'a> Request<'a> {
+    /// Set the card and content signer trust contexts for the selected profile.
     pub fn new(profile: Profile, card: &'a Context<'a>, content: &'a Context<'a>) -> Self {
         Self {
             profile,
@@ -53,11 +58,17 @@ impl<'a> Request<'a> {
 /// Bounded DER OCSP responses for the four active certificate slots.
 #[cfg(tc_capability = "x509-revocation-ocsp")]
 pub struct Ocsp<'a> {
+    /// OCSP evidence for the PIV authentication certificate.
     pub piv_authentication: Option<&'a [u8]>,
+    /// OCSP evidence for the digital signature certificate.
     pub digital_signature: Option<&'a [u8]>,
+    /// OCSP evidence for the key management certificate.
     pub key_management: Option<&'a [u8]>,
+    /// OCSP evidence for the card authentication certificate.
     pub card_authentication: Option<&'a [u8]>,
+    /// Maximum number of OCSP single responses to inspect.
     pub max_responses: core::num::NonZeroUsize,
+    /// Upper bound on the number of certificates processed.
     pub max_certificates: usize,
 }
 
@@ -100,7 +111,9 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// Storage size required in bytes for this build.
     pub const BYTES: usize = core::mem::size_of::<Self>();
+    /// Initialize empty storage for reuse by the caller.
     pub const fn new() -> Self {
         Self {
             check: MaybeUninit::uninit(),
@@ -118,9 +131,13 @@ impl Default for Workspace {
 /// Both trust paths share the validation arena. Decoded certificates and
 /// Security Object content must stay intact through any key proofs.
 pub struct Scratch<'a, 'arena> {
+    /// Caller-provided storage reused during processing.
     pub workspace: &'a mut Workspace,
+    /// Workspace for checking a candidate path.
     pub validation: &'a mut validation::Workspace<'arena>,
+    /// Caller-owned certificate workspace for inventory validation.
     pub certificates: &'a mut [u8],
+    /// Scratch space for the signed data group digest list.
     pub lds_content: &'a mut [u8],
 }
 
@@ -217,9 +234,13 @@ impl Inventory<'_> {
 
 /// Storage and a separate inventory work counter for a fresh read.
 pub struct Read<'a> {
+    /// Selection and size limits for the inventory read.
     pub options: Options,
+    /// Storage for individual inventory entries.
     pub slots: &'a mut [Slot],
+    /// Shared byte storage for captured objects.
     pub pool: &'a mut [u8],
+    /// Budget available for reads and inventory processing.
     pub work: &'a mut usize,
 }
 

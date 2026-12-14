@@ -198,6 +198,7 @@ impl Drop for Sealer {
 macro_rules! width {
     ($name:ident, $bytes:literal, $oneshot:meta, $stream:meta, $open:meta) => {
         #[cfg(any($oneshot, $stream, $open))]
+        /// Key for GCM authenticated encryption.
         pub type $name = Key<$bytes>;
 
         #[cfg(any($oneshot, $stream, $open))]

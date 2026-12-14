@@ -32,6 +32,7 @@ pub use verify::{
 pub struct Issuer<'a> {
     /// Complete DER subject Name.
     pub name: &'a [u8],
+    /// Public key associated with the certificate.
     pub public_key: PublicKey<'a>,
 }
 

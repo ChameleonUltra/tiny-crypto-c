@@ -21,34 +21,51 @@ fn read<'a, T>(
 
 /// SubjectPublicKeyInfo with the original BIT STRING payload.
 pub struct PublicKey<'a> {
+    /// Algorithm identifier for this public key.
     pub algorithm: Algorithm<'a>,
+    /// Key bytes from the subject public key field.
     pub key: &'a [u8],
 }
 
 /// PKCS #8 or OneAsymmetricKey. Keep the original key bytes protected.
 pub struct PrivateKey<'a> {
+    /// Algorithm identifier for this private key.
     pub algorithm: Algorithm<'a>,
+    /// Private key bytes inside the OCTET STRING.
     pub key: &'a [u8],
+    /// Optional encoded PKCS #8 attributes.
     pub attributes: Option<&'a [u8]>,
+    /// Optional public key carried with the private key.
     pub public_key: Option<&'a [u8]>,
+    /// Number of unused bits at the end of the public key BIT STRING.
     pub public_key_unused: u8,
 }
 
 /// PKCS #1 public magnitudes.
 pub struct RsaPublic<'a> {
+    /// RSA modulus n, in big-endian order.
     pub modulus: &'a [u8],
+    /// RSA public exponent e, in big-endian order.
     pub exponent: &'a [u8],
 }
 
 /// Two-prime PKCS #1 components. The caller owns the sensitive input.
 pub struct RsaPrivate<'a> {
+    /// RSA modulus n, in big-endian order.
     pub modulus: &'a [u8],
+    /// RSA public exponent e, in big-endian order.
     pub public_exponent: &'a [u8],
+    /// RSA private exponent d, in big-endian order.
     pub private_exponent: &'a [u8],
+    /// First RSA prime factor p.
     pub prime1: &'a [u8],
+    /// Second RSA prime factor q.
     pub prime2: &'a [u8],
+    /// Private exponent reduced modulo p − 1.
     pub exponent1: &'a [u8],
+    /// Private exponent reduced modulo q − 1.
     pub exponent2: &'a [u8],
+    /// Multiplicative inverse of q modulo p.
     pub coefficient: &'a [u8],
     /// The PKCS #8 algorithm restricts this key to PSS signatures.
     pub pss_only: bool,

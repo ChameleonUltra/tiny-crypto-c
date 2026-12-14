@@ -102,63 +102,91 @@ pub fn verify_signature(
 /// Trusted evaluation time in whole seconds. Native validation checks calendar bounds.
 #[derive(Clone, Copy, Debug)]
 pub struct UtcTime {
+    /// Calendar year.
     pub year: u16,
+    /// Month number, starting with January as 1.
     pub month: u8,
+    /// Day of the month, starting at 1.
     pub day: u8,
+    /// Hour on the 24-hour clock.
     pub hour: u8,
+    /// Minutes past the hour.
     pub minute: u8,
+    /// Seconds past the minute.
     pub second: u8,
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Policy for requiring revocation evidence during certificate validation.
 pub enum Revocation {
+    /// Require the configured evidence for successful verification.
     Required = ffi::TC_FFI_REVOCATION_REQUIRED as isize,
     /// Accept missing CRLs and expose the coverage gap in the report.
     WhenAvailable = ffi::TC_FFI_REVOCATION_WHEN_AVAILABLE as isize,
 }
 
 #[derive(Debug, PartialEq, Eq)]
+/// Results of the configured checks and the work remaining.
 pub struct Report {
     /// The chosen anchor for certificate validation. CMS omits this index.
     pub anchor_index: Option<usize>,
+    /// Whether revocation evidence was checked during validation.
     pub revocation_checked: bool,
+    /// Work units left after the operation.
     pub remaining: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Credential profile used to select certificate purpose and identifier rules.
 pub enum CardProfile {
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv = ffi::TC_FFI_CARD_PIV as isize,
+    /// Legacy TWIC profile.
     TwicLegacy = ffi::TC_FFI_CARD_TWIC_LEGACY as isize,
+    /// NEXGEN TWIC profile.
     TwicNexgen = ffi::TC_FFI_CARD_TWIC_NEXGEN as isize,
+    /// PIV-Interoperable profile.
     PivI = ffi::TC_FFI_CARD_PIVI as isize,
+    /// Commercial identity verification profile.
     Civ = ffi::TC_FFI_CARD_CIV as isize,
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Expected key slot and card identity to match against certificate fields.
 pub enum CardKey<'a> {
     /// 9E. The profile selects the accepted card authentication EKU.
     CardAuthentication,
     /// 9A. Use the GUID from the CHUID and an empty trust purpose.
     PivAuthentication {
+        /// Card GUID to match against the certificate identity.
         card_guid: &'a [u8; 16],
+        /// Whether to apply TWIC reader rules for equivalent identifiers.
         twic_reader_policy: bool,
     },
 }
 
 /// DER response for the leaf. CRLs still cover issuer revocation.
 pub struct OcspEvidence<'a> {
+    /// Complete DER-encoded OCSP response for the leaf certificate.
     pub response: &'a [u8],
+    /// Maximum number of OCSP single responses to inspect.
     pub max_responses: usize,
+    /// Upper bound on the number of certificates processed.
     pub max_certificates: usize,
 }
 
 /// Identifiers borrow the original DER certificate.
 #[derive(Debug, PartialEq, Eq)]
 pub struct CardCertificateReport<'a> {
+    /// Validation result for this operation.
     pub validation: Report,
+    /// Federal Agency Smart Credential Number.
     pub fascn: Option<&'a [u8]>,
+    /// Encoded OID contents, excluding the ASN.1 tag and length.
     pub fascn_oid: Option<&'a [u8]>,
+    /// Card UUID in URN form.
     pub uuid_urn: Option<&'a [u8]>,
+    /// Optional cardholder UUID in URN form.
     pub cardholder_uuid_urn: Option<&'a [u8]>,
 }
 
@@ -190,47 +218,70 @@ impl PivApplication {
 
 /// A biometric BC value and the policy for its signed record.
 pub struct Biometric<'a> {
+    /// Encoded biometric record to authenticate.
     pub value: &'a [u8],
+    /// Record format to apply to the biometric data.
     pub format: Format,
+    /// Expected signature profile for this biometric.
     pub signature_kind: cms::PivCmsKind,
+    /// Require the validity interval to cover the evaluation time.
     pub require_current: bool,
 }
 
 /// Hash input excludes the container's tag and length.
 pub enum SecurityCheck<'a> {
+    /// Authenticate the signed Security Object.
     Authenticate,
+    /// Compare the supplied object with its authenticated digest.
     Digest(u16, &'a [u8]),
+    /// Check the selected inventory against authenticated digests.
     Inventory {
+        /// Object identifiers and their encoded contents to check against the signed inventory.
         objects: &'a [(u16, &'a [u8])],
+        /// Unsigned CHUID data to check against the Security Object.
         unsigned_chuid: bool,
     },
 }
 
 /// The certificate and CHUID are validated before either dependent check.
 pub struct Credential<'a> {
+    /// Credential profile used to interpret this record.
     pub profile: CardProfile,
+    /// CHUID bytes to check against the signing certificate.
     pub signed_chuid: &'a [u8],
+    /// Object syntax selected for the CHUID.
     pub schema: ChuidProfile,
+    /// Whether to apply TWIC reader rules for equivalent identifiers.
     pub twic_reader_policy: bool,
+    /// Optional biometric evidence to evaluate.
     pub biometric: Option<Biometric<'a>>,
+    /// Authentication requested for the Security Object.
     pub security: Option<(&'a [u8], SecurityCheck<'a>)>,
 }
 
 /// DER certificates in issuer-to-signer order, before revocation checks.
 #[derive(Debug, PartialEq, Eq)]
 pub struct CmsPath {
+    /// Certificate path returned for the selected signer.
     pub certificates: Vec<Vec<u8>>,
+    /// Zero-based index of the selected trust anchor.
     pub anchor_index: usize,
+    /// Work units left after the operation.
     pub remaining: usize,
 }
 
 /// Select the original ContentInfo, or a single SignerInfo with the digest
 /// independently computed over the content and the optional certificates field.
 pub enum CmsPathInput<'a> {
+    /// Select a signer from a complete CMS ContentInfo.
     ContentInfo(&'a [u8]),
+    /// Supply a SignerInfo and its verification inputs directly.
     Signer {
+        /// Full encoding borrowed from the input.
         encoded: &'a [u8],
+        /// Digest of the detached content covered by the signature.
         digest: &'a [u8],
+        /// Certificates supplied with the selected SignerInfo.
         certificates: &'a [u8],
     },
 }
@@ -248,10 +299,15 @@ enum Target<'a> {
 pub struct ValidationCompatibility(pub(crate) u32);
 
 impl ValidationCompatibility {
+    /// Use canonical encodings and CRL number ordering.
     pub const STRICT: Self = Self(ffi::TC_FFI_COMPAT_STRICT);
+    /// Order CRLs by their issuance time when the selected policy permits it.
     pub const CRL_THIS_UPDATE: Self = Self(ffi::TC_FFI_COMPAT_CRL_THIS_UPDATE);
+    /// Permit BER framing of CMS envelopes independently of attribute encoding.
     pub const CMS_BER_ENVELOPE: Self = Self(ffi::TC_FFI_COMPAT_CMS_BER_ENVELOPE);
+    /// Permit BER framing of signed attributes under the selected compatibility profile.
     pub const CMS_BER_ATTRIBUTES: Self = Self(ffi::TC_FFI_COMPAT_CMS_BER_ATTRIBUTES);
+    /// Accept an omitted RSA algorithm parameter where the profile permits it.
     pub const CMS_ABSENT_RSA_PARAMETERS: Self = Self(ffi::TC_FFI_COMPAT_CMS_ABSENT_RSA_PARAMETERS);
 }
 
@@ -265,25 +321,39 @@ impl core::ops::BitOr for ValidationCompatibility {
 
 /// Borrowed DER records. Include CRL signers in candidates even when trusted.
 pub struct Trust<'a> {
+    /// Trust anchors explicitly selected by the caller.
     pub anchors: &'a [&'a [u8]],
+    /// Untrusted certificates available for path construction.
     pub candidates: &'a [&'a [u8]],
+    /// Certificate revocation lists available for checking the path.
     pub crls: &'a [&'a [u8]],
+    /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
+    /// How to handle missing revocation evidence.
     pub revocation: Revocation,
+    /// Explicit policy exceptions, with zero selecting strict verification.
     pub compatibility: ValidationCompatibility,
     /// Optional extended key usage OID value.
     pub purpose: &'a [u8],
+    /// Key usage required of the target certificate.
     pub key_usage: u16,
+    /// Work budget available to this operation.
     pub work: usize,
 }
 
 /// One signer and the expected content type OID value.
 pub struct CmsRequest<'a> {
+    /// Expected content type as OID value bytes.
     pub expected_type: &'a [u8],
+    /// Signer selection used for this request.
     pub signer: Option<&'a [u8]>,
+    /// Zero-based position in the SignerInfos set.
     pub signer_index: usize,
+    /// Detached content parts concatenated in the supplied order.
     pub detached: &'a [&'a [u8]],
+    /// Attribute identifier profile used to recognize signed fields.
     pub attribute_oids: cms::AttributeOids,
+    /// Treatment of attributes outside the selected profile.
     pub other_attributes: cms::OtherAttributes,
 }
 
@@ -326,8 +396,11 @@ impl<'a> CmsRequest<'a> {
 /// Borrowed DER lists, separate from the evaluation time and validation policy.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Records<'a> {
+    /// Trust anchors explicitly selected by the caller.
     pub anchors: &'a [&'a [u8]],
+    /// Untrusted certificates available for path construction.
     pub candidates: &'a [&'a [u8]],
+    /// Certificate revocation lists available for checking the path.
     pub crls: &'a [&'a [u8]],
 }
 
@@ -391,6 +464,7 @@ impl<'a> Trust<'a> {
         }
     }
 
+    /// Validate a DER certificate against this policy, evaluation time and trust anchors.
     pub fn validate_certificate(&self, encoded: &[u8]) -> Result<Report, Error> {
         self.validate(encoded, Target::Certificate)
     }
@@ -459,6 +533,7 @@ impl<'a> Trust<'a> {
         })
     }
 
+    /// Verify the selected CMS signer and validate its certificate against this trust policy.
     pub fn validate_cms(&self, encoded: &[u8], request: &CmsRequest<'_>) -> Result<Report, Error> {
         request.check()?;
         self.validate(encoded, Target::Cms(request))
@@ -693,36 +768,55 @@ impl<'a> Trust<'a> {
 
 #[derive(Clone, Copy, Debug, Default)]
 #[repr(u32)]
+/// Rules for combining complete and delta revocation lists.
 pub enum DeltaPolicy {
     #[default]
+    /// Use complete CRLs without delta lists.
     CompleteOnly = ffi::constants::X509_CRL_COMPLETE_ONLY as u32,
+    /// Apply a compatible delta list when available.
     IfAvailable = ffi::constants::X509_CRL_DELTA_IF_AVAILABLE as u32,
+    /// Require a matching delta CRL.
     Required = ffi::constants::X509_CRL_DELTA_REQUIRED as u32,
 }
 
 #[derive(Default)]
+/// Limits and freshness rules for processing revocation evidence.
 pub struct RevocationOptions<'a> {
     /// Empty or one response per chain member. An empty member means no response.
     pub responses: &'a [&'a [u8]],
+    /// Maximum number of OCSP single responses to inspect.
     pub max_responses: usize,
+    /// Upper bound on the number of certificates processed.
     pub max_certificates: usize,
+    /// Select whether and when to process a delta CRL.
     pub delta: DeltaPolicy,
+    /// Clock difference allowed by the time checks, in seconds.
     pub skew_seconds: u32,
+    /// Maximum accepted age of revocation evidence, in seconds.
     pub max_age_seconds: u32,
 }
 
 #[derive(Debug)]
+/// Path position and issuer-reported details for a revoked certificate.
 pub struct RevokedMember {
+    /// Zero-based position in the certificate path.
     pub certificate_index: usize,
+    /// Reason code reported by the issuer, when present.
     pub reason: u32,
+    /// Revocation time reported by the issuer.
     pub revoked_at: UtcTime,
+    /// Earlier time at which the key may have become invalid, if reported.
     pub invalidity_date: Option<UtcTime>,
 }
 
 #[derive(Debug)]
+/// Result of evaluating revocation evidence for a certificate path.
 pub struct RevocationReport {
+    /// Revoked path member, if found.
     pub revoked: Option<RevokedMember>,
+    /// Revocation reasons covered by the supplied evidence.
     pub reasons: u16,
+    /// Work units left after the operation.
     pub remaining: usize,
 }
 

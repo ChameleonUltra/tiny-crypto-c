@@ -27,9 +27,13 @@ impl GetResponseClass {
 /// Configuration for a bounded channel.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ChannelOptions {
+    /// Length encoding for command APDUs.
     pub format: LengthFormat,
+    /// Number of command and response exchanges allowed.
     pub exchanges: NonZeroUsize,
+    /// Bounds on command and response data.
     pub limits: CardLimits,
+    /// Rule for choosing the GET RESPONSE class byte.
     pub get_response_class: GetResponseClass,
 }
 

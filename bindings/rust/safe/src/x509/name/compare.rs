@@ -30,6 +30,7 @@ pub struct NameWorkspace<'a> {
 }
 
 impl<'a> NameWorkspace<'a> {
+    /// Borrow separate scalar buffers and an attribute match table for comparing names.
     pub fn new(
         left: &'a mut [u32],
         right: &'a mut [u32],
@@ -164,7 +165,9 @@ pub fn general_within(
 #[cfg(tc_capability = "x509-name-constraints-check")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ConstraintLists<'a> {
+    /// Allowed name subtrees.
     pub permitted: &'a [u8],
+    /// Name subtrees excluded by the issuer.
     pub excluded: &'a [u8],
 }
 

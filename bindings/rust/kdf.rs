@@ -43,8 +43,11 @@ fn kdf_inputs(
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 #[repr(u32)]
 pub enum HkdfStep {
+    /// Convert input key material and salt into a pseudorandom key.
     Extract = ffi::TC_FFI_HKDF_EXTRACT,
+    /// Expand the pseudorandom key using the supplied context.
     Expand = ffi::TC_FFI_HKDF_EXPAND,
+    /// Run extract followed by expand.
     Derive = ffi::TC_FFI_HKDF_DERIVE,
 }
 
@@ -279,8 +282,11 @@ pub fn sskdf_parts(
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 #[repr(u32)]
 pub enum An10922 {
+    /// Use a 16-byte AES key.
     Aes128 = ffi::TC_FFI_AN10922_AES128,
+    /// Use two independent DES keys for TDEA.
     Tdea2Key = ffi::TC_FFI_AN10922_TDEA_2KEY,
+    /// Use three independent DES keys for TDEA.
     Tdea3Key = ffi::TC_FFI_AN10922_TDEA_3KEY,
 }
 
@@ -321,17 +327,24 @@ impl An10922 {
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 #[repr(u32)]
 pub enum CounterBits {
+    /// Encode the counter in 8 bits.
     Bits8 = 8,
+    /// Encode the counter in 16 bits.
     Bits16 = 16,
+    /// Encode the counter in 24 bits.
     Bits24 = 24,
+    /// Encode the counter in 32 bits.
     Bits32 = 32,
 }
 
 /// Position of the optional counter in feedback and double-pipeline mode.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum Counter {
+    /// Place the counter before the iteration variable.
     BeforeIteration(CounterBits),
+    /// Place the counter after the iteration variable.
     AfterIteration(CounterBits),
+    /// Place the counter after the fixed input.
     AfterFixed(CounterBits),
 }
 
@@ -340,14 +353,24 @@ pub enum Counter {
 #[derive(Clone, Copy)]
 pub enum Kbkdf<'a> {
     /// Authenticate `prefix || counter || fixed` on each iteration.
-    Counter { bits: CounterBits, prefix: &'a [u8] },
+    Counter {
+        /// Counter width in bits.
+        bits: CounterBits,
+        /// Fixed input that precedes the counter.
+        prefix: &'a [u8],
+    },
     /// Use the supplied IV as the first feedback value.
     Feedback {
+        /// Initialization vector for the feedback calculation.
         iv: &'a [u8],
+        /// Optional iteration counter and placement.
         counter: Option<Counter>,
     },
     /// Derive each iteration value from the previous one, starting with fixed input.
-    Pipeline { counter: Option<Counter> },
+    Pipeline {
+        /// Optional iteration counter and placement.
+        counter: Option<Counter>,
+    },
 }
 
 impl Kbkdf<'_> {

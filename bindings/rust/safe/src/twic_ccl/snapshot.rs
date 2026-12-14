@@ -38,6 +38,7 @@ const EMPTY_SLOT: sys::TC_TWIC_CCL_snapshot = sys::TC_TWIC_CCL_snapshot {
 };
 
 impl SnapshotSlot<'_> {
+    /// Initialize a vacant cancellation list snapshot slot.
     pub const fn new() -> Self {
         Self {
             native: UnsafeCell::new(EMPTY_SLOT),

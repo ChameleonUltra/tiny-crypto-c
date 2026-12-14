@@ -26,6 +26,7 @@ use tiny_crypto_c_sys as sys;
 macro_rules! key_width {
     ($name:ident, $storage:literal, $encrypt:literal, $decrypt:literal) => {
         #[cfg(any(tc_capability = $encrypt, tc_capability = $decrypt))]
+        /// Key for encrypting or decrypting individual AES blocks.
         pub type $name = AesKey<$storage>;
 
         #[cfg(any(tc_capability = $encrypt, tc_capability = $decrypt))]

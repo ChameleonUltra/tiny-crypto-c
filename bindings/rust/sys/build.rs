@@ -354,6 +354,16 @@ struct NativeOption {
 struct NativeTuning(Rc<RefCell<BTreeMap<&'static str, i64>>>);
 
 impl bindgen::callbacks::ParseCallbacks for NativeTuning {
+    fn process_comment(&self, comment: &str) -> Option<String> {
+        // C array subscripts otherwise become links in Rust documentation.
+        Some(
+            comment
+                .replace('[', "\\[")
+                .replace(']', "\\]")
+                .replace('<', "\\<"),
+        )
+    }
+
     fn int_macro(&self, name: &str, value: i64) -> Option<bindgen::callbacks::IntKind> {
         let field = match name {
             "TC_RUST_TUNING_SBOX" => "aes_sbox",

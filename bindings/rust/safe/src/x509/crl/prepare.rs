@@ -28,6 +28,7 @@ pub use super::CrlTarget as Target;
 pub struct State(MaybeUninit<sys::TC_X509_crl_storage>);
 
 impl State {
+    /// Initialize fresh CRL preparation state.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -58,6 +59,7 @@ impl Default for State {
 pub struct MatchSlot(MaybeUninit<sys::TC_X509_crl_match>);
 
 impl MatchSlot {
+    /// Reserve storage for one CRL target match.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -71,8 +73,11 @@ impl Default for MatchSlot {
 
 /// Buffers retained while a prepared CRL is in use.
 pub struct Storage<'a> {
+    /// Persistent state reused while preparing the CRL.
     pub state: &'a mut [State],
+    /// Storage for CRL metadata retained after preparation.
     pub metadata: &'a mut [u8],
+    /// Storage for entries matching the requested certificates.
     pub matches: &'a mut [MatchSlot],
 }
 
@@ -91,12 +96,15 @@ struct StorageLease<'a> {
 
 /// Temporary workspace reused between preparations.
 pub struct Scratch<'a, const DEPTH: usize, const OIDS: usize> {
+    /// Reusable read buffer for the CRL source.
     pub window: &'a mut [u8],
     /// Largest revoked entry whose bytes cross a read-window boundary.
     pub entry: &'a mut [u8],
     /// Largest certificateIssuer GeneralNames value for indirect CRLs.
     pub issuer: &'a mut [u8],
+    /// Storage for parsing structure while scanning the list.
     pub parsing: &'a mut CertificateWorkspace<DEPTH, OIDS>,
+    /// Scratch space for issuer name comparisons.
     pub names: NameWorkspace<'a>,
 }
 
@@ -104,17 +112,22 @@ pub struct Scratch<'a, const DEPTH: usize, const OIDS: usize> {
 pub struct PrepareLimits {
     /// Limits for each metadata or revoked entry object.
     pub parsing: Limits,
+    /// Maximum input size in bytes.
     pub max_input: u64,
     /// Bounds all reads, including read-ahead and rereads.
     pub max_read_bytes: u64,
+    /// Maximum number of reads from the source.
     pub max_reads: u64,
+    /// Maximum number of entries to inspect.
     pub max_entries: u64,
 }
 
 /// Date and reason recorded for a matched certificate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RevokedEntry {
+    /// Revocation time reported by the issuer.
     pub revoked_at: UtcTime,
+    /// Earlier time at which the key may have become invalid, if reported.
     pub invalidity_date: Option<UtcTime>,
     /// RFC 5280 reason code. Zero also represents an omitted reason.
     pub reason: u8,
@@ -212,10 +225,12 @@ impl PreparedCrl<'_> {
         borrowed_span(self.metadata, copy_span(&self.record.crl.issuer))
     }
 
+    /// Time for which the issuer asserted this status.
     pub fn this_update(&self) -> Result<UtcTime, Error> {
         UtcTime::from_native_ref(&self.record.crl.this_update)
     }
 
+    /// Time a newer status is expected, if supplied.
     pub fn next_update(&self) -> Result<Option<UtcTime>, Error> {
         (self.record.crl.has_next_update != 0)
             .then(|| UtcTime::from_native_ref(&self.record.crl.next_update))

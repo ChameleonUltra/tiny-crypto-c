@@ -31,8 +31,11 @@ use super::{
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Operation {
+    /// Compute a new authentication tag.
     Generate = ffi::TC_FFI_MAC_GENERATE,
+    /// Check a supplied tag against the computed MAC.
     Verify = ffi::TC_FFI_MAC_VERIFY,
+    /// Process the message in several updates.
     Stream = ffi::TC_FFI_MAC_STREAM,
 }
 
@@ -50,12 +53,19 @@ pub enum TagPolicy {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Algorithm {
+    /// HMAC using SHA-1.
     HmacSha1 = ffi::TC_FFI_HMAC_SHA1,
+    /// HMAC using SHA-224.
     HmacSha224 = ffi::TC_FFI_HMAC_SHA224,
+    /// HMAC using SHA-256.
     HmacSha256 = ffi::TC_FFI_HMAC_SHA256,
+    /// HMAC using SHA-384.
     HmacSha384 = ffi::TC_FFI_HMAC_SHA384,
+    /// HMAC using SHA-512.
     HmacSha512 = ffi::TC_FFI_HMAC_SHA512,
+    /// Compute CMAC using AES.
     AesCmac = ffi::TC_FFI_AES_CMAC,
+    /// Compute CMAC using DES or TDEA.
     DesCmac = ffi::TC_FFI_DES_CMAC,
     /// Select AES key width at runtime. Generate by streaming and verify in one call.
     AesDynamicCmac = ffi::TC_FFI_AES_DYNAMIC_CMAC,
@@ -150,6 +160,7 @@ impl Algorithm {
 /// Use the same values at both ends. Use an empty slice for no customization.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Kmac256<'a> {
+    /// KMAC customization string used for domain separation.
     pub customization: &'a [u8],
 }
 
@@ -256,14 +267,18 @@ pub enum IsoAlgorithm {
 pub enum Padding {
     /// Require a positive multiple of eight bytes.
     None = ffi::TC_FFI_ISO9797_PAD_NONE,
+    /// Pad a partial block with zero bits.
     Method1 = ffi::TC_FFI_ISO9797_PAD1,
+    /// Append a one bit and enough zero bits to reach a block boundary.
     Method2 = ffi::TC_FFI_ISO9797_PAD2,
 }
 
 /// Authentication for protocols specifying ISO/IEC 9797-1 and TDEA.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Iso9797 {
+    /// MAC construction and its key length constraints.
     pub algorithm: IsoAlgorithm,
+    /// Padding rule applied to the final block.
     pub padding: Padding,
 }
 

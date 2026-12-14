@@ -5,15 +5,20 @@ use tiny_crypto_c_sys as sys;
 /// Serial and GeneralNames contents for the authority certificate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AuthorityCertificate<'a> {
+    /// Alternative names used to identify the issuing certificate.
     pub issuer_names: &'a [u8],
+    /// Certificate serial number as encoded by the issuer.
     pub serial: &'a [u8],
+    /// Whether the ASN.1 INTEGER sign bit indicates a negative serial.
     pub serial_negative: bool,
 }
 
 /// Key identifier or certificate reference supplied by the issuer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AuthorityKeyIdentifier<'a> {
+    /// Key identifier octets used to find the issuer.
     pub key_identifier: Option<&'a [u8]>,
+    /// Optional issuer and serial number identifying the authority certificate.
     pub certificate: Option<AuthorityCertificate<'a>>,
 }
 

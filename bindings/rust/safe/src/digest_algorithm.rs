@@ -5,10 +5,15 @@ use tiny_crypto_c_sys as ffi;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum DigestAlgorithm {
+    /// SHA-1 for legacy profiles.
     Sha1,
+    /// SHA-224 with a 28-byte digest.
     Sha224,
+    /// SHA-256 with a 32-byte digest.
     Sha256,
+    /// SHA-384 with a 48-byte digest.
     Sha384,
+    /// SHA-512 with a 64-byte digest.
     Sha512,
 }
 

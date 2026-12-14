@@ -15,8 +15,11 @@ use tiny_crypto_c_sys as sys;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum SignerProfile {
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv,
+    /// PIV-Interoperable profile.
     PivI,
+    /// Commercial identity verification profile.
     Civ,
     /// TWIC Legacy and NEXGEN use the same compatible content-signing OIDs.
     #[cfg(tc_capability = "twic-cvc-signer-authenticate")]
@@ -43,14 +46,17 @@ pub struct AuthenticatedSigner<'der> {
 }
 
 impl<'der> AuthenticatedSigner<'der> {
+    /// Return the certificate associated with this result.
     pub const fn certificate(&self) -> &Certificate<'der> {
         &self.certificate
     }
 
+    /// Return the trust evidence used to authenticate the signer.
     pub const fn trust(&self) -> &Authenticated<'der> {
         &self.trust
     }
 
+    /// Return the profile used for this credential.
     pub const fn profile(&self) -> SignerProfile {
         self.profile
     }

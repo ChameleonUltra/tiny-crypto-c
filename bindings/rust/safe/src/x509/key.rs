@@ -21,21 +21,33 @@ use tiny_crypto_c_sys as sys;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum PublicKeyKind<'a> {
+    /// RSA public key with a modulus and exponent.
     Rsa {
+        /// RSA modulus n, in big-endian order.
         modulus: &'a [u8],
+        /// RSA public exponent e, in big-endian order.
         exponent: &'a [u8],
         /// The key's AlgorithmIdentifier restricts signatures to RSASSA-PSS.
         pss_only: bool,
     },
+    /// Elliptic curve public key.
     Ec {
+        /// Curve that determines point format and scalar width.
         curve: Option<NamedCurve>,
+        /// Encoded OID contents, excluding the ASN.1 tag and length.
         curve_oid: &'a [u8],
     },
+    /// Digital Signature Algorithm key.
     Dsa,
+    /// EdDSA key on Ed25519.
     Ed25519,
+    /// EdDSA key on Ed448.
     Ed448,
+    /// X25519 key agreement key.
     X25519,
+    /// X448 key agreement key.
     X448,
+    /// Value outside the set recognized by this reader.
     Unknown,
 }
 
@@ -43,14 +55,23 @@ pub enum PublicKeyKind<'a> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum NamedCurve {
+    /// NIST P-192, with 24-byte coordinates.
     P192,
+    /// NIST P-224, with 28-byte coordinates.
     P224,
+    /// NIST P-256, with 32-byte coordinates.
     P256,
+    /// NIST P-384, with 48-byte coordinates.
     P384,
+    /// NIST P-521, with 66-byte coordinates.
     P521,
+    /// SEC 2 secp256k1, with 32-byte coordinates.
     Secp256k1,
+    /// Brainpool P256r1, with 32-byte coordinates.
     BrainpoolP256,
+    /// Brainpool P384r1, with 48-byte coordinates.
     BrainpoolP384,
+    /// Brainpool P512r1 with 64-byte coordinates.
     BrainpoolP512,
 }
 
@@ -103,7 +124,9 @@ impl NamedCurve {
 /// Borrowed contents of a DER SubjectPublicKeyInfo.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PublicKey<'a> {
+    /// Algorithm identifier for this public key.
     pub algorithm: AlgorithmIdentifier<'a>,
+    /// Parsed key type and algorithm-specific parameters.
     pub kind: PublicKeyKind<'a>,
     /// The byte-aligned public key payload in the algorithm's format.
     pub encoded_key: &'a [u8],

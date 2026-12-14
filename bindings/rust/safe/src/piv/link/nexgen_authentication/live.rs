@@ -49,16 +49,20 @@ const CHUID_ID: u16 = 0x3000;
 /// Storage for the objects acquired by the on-link transaction. Keep buffers
 /// separate so the original card bytes survive parsing and digest checks.
 pub struct LiveReads<'input> {
+    /// Storage for the authentication certificate read from the card.
     pub certificate: &'input mut [u8],
     /// Explicit compatibility for a TWIC-application certificate whose
     /// CertInfo marks it as GZIP.
     #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
     pub certificate_gzip: Option<CertificateGzip<'input>>,
+    /// Storage for the signed CHUID read from the card.
     pub signed_chuid: &'input mut [u8],
+    /// Storage for the Security Object read from the card.
     pub security: &'input mut [u8],
     /// Needed only when CMS encodes the LDS data in multiple BER chunks.
     pub joined_lds: &'input mut [u8],
     #[cfg(tc_nexgen_live_biometric)]
+    /// Read options for the requested biometric objects.
     pub biometrics: Option<BiometricReads<'input>>,
 }
 
@@ -67,7 +71,9 @@ pub struct LiveReads<'input> {
 pub struct CertificateGzip<'input> {
     /// Receives the exact DER retained by the credential receipt.
     pub der: &'input mut [u8],
+    /// Caller-provided storage reused during processing.
     pub workspace: &'input mut gzip::Workspace,
+    /// Work budget available to this operation.
     pub work: &'input mut gzip::WorkBudget,
 }
 
@@ -96,13 +102,17 @@ pub struct BiometricReads<'input> {
     /// The application obtains this key for the card, such as from its barcode.
     pub privacy_key: &'input PrivacyKey,
     #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+    /// Optional storage for fingerprint records.
     pub fingerprint: Option<BiometricBuffers<'input>>,
     #[cfg(tc_capability = "piv-biometric-authenticate-face-twic")]
+    /// Optional storage for the facial image.
     pub face: Option<BiometricBuffers<'input>>,
 }
 
 #[cfg(tc_nexgen_live_biometric)]
+/// Temporary response space for the requested biometric reads.
 pub struct BiometricBuffers<'input> {
+    /// Caller-owned space for the returned biometric data.
     pub response: &'input mut [u8],
     /// Buffer for the BC payload. Its capacity must cover the encrypted value,
     /// including padding. The signed digest is checked over the original
@@ -128,16 +138,19 @@ pub struct LiveCredential<'input> {
 }
 
 impl<'input> LiveCredential<'input> {
+    /// Return the authenticated credential for this card exchange.
     pub const fn credential(&self) -> &AuthenticatedCredential<'input> {
         &self.credential
     }
 
     #[cfg(tc_nexgen_live_biometric)]
+    /// Return whether fingerprint evidence was checked during authentication.
     pub const fn checked_fingerprint(&self) -> bool {
         self.checked_fingerprint
     }
 
     #[cfg(tc_nexgen_live_biometric)]
+    /// Return whether a facial record was checked during authentication.
     pub const fn checked_face(&self) -> bool {
         self.checked_face
     }

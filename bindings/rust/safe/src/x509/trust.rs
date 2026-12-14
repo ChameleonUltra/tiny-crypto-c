@@ -59,9 +59,13 @@ pub struct Scratch<
     const DEPTH: usize,
     const POLICIES: usize,
 > {
+    /// Certificate path validation workspace.
     pub validation: &'work mut PathWorkspace<'arena>,
+    /// Scratch storage for exploring candidate paths.
     pub search: &'work mut SearchWorkspace<DEPTH>,
+    /// Caller storage retaining the selected certificate path.
     pub held_path: &'work mut [CertificateDer<'input>],
+    /// Workspace for checking revocation of the selected path.
     pub revocation: &'work mut revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>,
 }
 
@@ -71,7 +75,10 @@ pub enum Evidence {
     /// Applicable current evidence covered every checked path member.
     Covered,
     /// No applicable current evidence covered this path member.
-    Missing { certificate_index: usize },
+    Missing {
+        /// Zero-based position in the certificate path.
+        certificate_index: usize,
+    },
 }
 
 /// A certificate accepted by the configured path and revocation policies.

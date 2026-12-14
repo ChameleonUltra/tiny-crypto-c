@@ -11,10 +11,15 @@ use tiny_crypto_c_sys as sys;
 /// An OCSP responder's protocol error code. It carries no certificate status.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ResponseError {
+    /// The responder rejected the request syntax.
     MalformedRequest,
+    /// The responder encountered an internal error.
     InternalError,
+    /// The responder asked the caller to try again later.
     TryLater,
+    /// The responder requires a signed request.
     SignatureRequired,
+    /// The responder refused to answer the request.
     Unauthorized,
 }
 
@@ -34,11 +39,15 @@ pub struct BasicResponse<'der> {
     pub signed_bytes: &'der [u8],
     /// Byte-aligned signature payload.
     pub signature: &'der [u8],
+    /// Algorithm identifier for the signature, including any parameters.
     pub signature_algorithm: AlgorithmIdentifier<'der>,
+    /// Identifier used to locate the responder's signing key.
     pub responder: ResponderId<'der>,
+    /// Time the responder signed the OCSP response.
     pub produced_at: UtcTime,
     /// Complete SEQUENCE of SingleResponse records.
     pub responses: &'der [u8],
+    /// Number of SingleResponse records in the OCSP response.
     pub response_count: usize,
     /// Complete SEQUENCE of embedded certificates, if supplied.
     pub certificates: Option<&'der [u8]>,
@@ -49,7 +58,9 @@ pub struct BasicResponse<'der> {
 /// Outer OCSP response. Success indicates the presence of signed data.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Response<'der> {
+    /// Parsed BasicOCSPResponse. Verify the signature and freshness before use.
     Basic(BasicResponse<'der>),
+    /// Responder reported an error instead of returning a signed answer.
     Unsuccessful(ResponseError),
 }
 

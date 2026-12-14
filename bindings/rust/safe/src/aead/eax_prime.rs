@@ -52,6 +52,7 @@ fn open(
 macro_rules! width {
     ($name:ident, $bytes:literal, $seal:literal, $open:literal) => {
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]
+        /// Key for EAX-prime authenticated encryption.
         pub type $name = Key<$bytes>;
 
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]

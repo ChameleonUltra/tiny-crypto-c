@@ -61,6 +61,7 @@ pub struct TrustAnchor<'a> {
     pub title_language: Option<&'a str>,
     /// GeneralSubtrees contents. The SEQUENCE headers are omitted.
     pub permitted_subtrees: Option<&'a [u8]>,
+    /// Name subtrees excluded by the issuer.
     pub excluded_subtrees: Option<&'a [u8]>,
     /// The contents of the normalized CertificatePolicies sequence.
     pub policy_set: Option<&'a [u8]>,

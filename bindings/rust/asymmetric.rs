@@ -21,30 +21,47 @@ use super::{
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
+/// Named curve selecting the field size and encoded point length.
 pub enum Curve {
+    /// NIST P-192, with 24-byte coordinates.
     P192 = ffi::TC_FFI_P192,
+    /// NIST P-256, with 32-byte coordinates.
     P256 = ffi::TC_FFI_P256,
+    /// NIST P-384, with 48-byte coordinates.
     P384 = ffi::TC_FFI_P384,
+    /// NIST P-521, with 66-byte coordinates.
     P521 = ffi::TC_FFI_P521,
+    /// Brainpool P256r1, with 32-byte coordinates.
     BrainpoolP256 = ffi::TC_FFI_BRAINPOOL_P256,
+    /// Brainpool P384r1, with 48-byte coordinates.
     BrainpoolP384 = ffi::TC_FFI_BRAINPOOL_P384,
+    /// Brainpool P512r1 with 64-byte coordinates.
     BrainpoolP512 = ffi::TC_FFI_BRAINPOOL_P512,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
+/// Public point computation or agreement operation.
 pub enum PointOperation {
+    /// Add two points on the selected curve.
     Add = ffi::TC_FFI_EC_POINT_ADD,
+    /// Multiply a point by the supplied scalar.
     Multiply = ffi::TC_FFI_EC_POINT_MULTIPLY,
+    /// Multiply the curve generator by the private scalar.
     DerivePublicKey = ffi::TC_FFI_EC_PUBLIC_KEY,
+    /// Check whether the public point is valid for the selected curve.
     ValidatePublicKey = ffi::TC_FFI_EC_VALIDATE,
+    /// Derive the ECDH shared X coordinate.
     Agree = ffi::TC_FFI_EC_ECDH,
 }
 
 /// Borrow a private scalar and its uncompressed SEC 1 point.
 pub struct SigningKey<'a> {
+    /// Curve that determines point format and scalar width.
     pub curve: Curve,
+    /// Secret scalar encoded as big-endian bytes.
     pub private: &'a [u8],
+    /// Matching encoded public point.
     pub public: &'a [u8],
 }
 
@@ -519,9 +536,13 @@ impl Drop for PreparedRsaKey {
 /// PSS settings specified by the protocol, including the MGF1 hash.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum RsaScheme {
+    /// RSA signature with PKCS #1 v1.5 encoding.
     Pkcs1v15,
+    /// RSA-PSS signature with explicit mask digest and salt length.
     Pss {
+        /// Digest used by the mask generation function.
         mgf_hash: Algorithm,
+        /// Length of the PSS salt in bytes.
         salt_length: usize,
     },
 }

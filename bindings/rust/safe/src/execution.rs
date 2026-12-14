@@ -2,14 +2,17 @@
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_has_execution)]
+/// Maximum remaining work that a bounded operation may consume.
 pub struct WorkBudget(pub(crate) sys::TC_work_budget);
 
 #[cfg(tc_has_execution)]
 impl WorkBudget {
+    /// Create a budget of `units` which successive operations can charge.
     pub const fn new(units: u32) -> Self {
         Self(sys::TC_work_budget { remaining: units })
     }
 
+    /// Return unspent work units available for subsequent operations.
     pub const fn remaining(&self) -> u32 {
         self.0.remaining
     }
@@ -21,6 +24,7 @@ impl WorkBudget {
 pub struct EntropyError;
 
 #[cfg(tc_has_entropy)]
+/// Source of fresh random bytes. Fill the entire requested buffer before reporting success.
 pub trait Entropy {
     /// Fill the entire buffer with cryptographically secure random bytes.
     /// Keep implementations panic-free when called from native operations.

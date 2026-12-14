@@ -27,9 +27,13 @@ pub use live::*;
 
 /// Caller-selected trust sources, content verification policy and proof algorithm.
 pub struct Policy<'input> {
+    /// Trust context for the card authentication certificate.
     pub card: &'input Context<'input>,
+    /// Trust policy for signed card content.
     pub content: &'input Context<'input>,
+    /// Verification policy for CMS signatures.
     pub cms: CmsOptions,
+    /// Proof algorithm expected from the NEXGEN card.
     pub algorithm: NexgenAlgorithm,
 }
 

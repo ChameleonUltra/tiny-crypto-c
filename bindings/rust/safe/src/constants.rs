@@ -4,628 +4,1253 @@
 
 //! Fixed protocol values from the public C headers.
 
+/// Block size in bytes for AES.
 pub const AES_BLOCKLEN: usize = 16;
+/// Maximum AES-CMAC tag length in bytes.
 pub const AES_CMAC_TAG_MAX: i32 = 16;
+/// Length in bytes of the EAX prime authentication tag.
 pub const AES_EAX_PRIME_TAG_LEN: i32 = 4;
+/// Maximum size in bytes for AES GCM AAD.
 pub const AES_GCM_MAX_AAD_BYTES: u64 = 2305843009213693951;
+/// Maximum size in bytes for AES GCM IV.
 pub const AES_GCM_MAX_IV_BYTES: u64 = 2305843009213693951;
+/// Maximum size in bytes for AES GCM plaintext.
 pub const AES_GCM_MAX_PLAINTEXT_BYTES: u64 = 68719476704;
+/// Maximum combined ciphertext and associated data bytes for a four-byte GCM tag.
 pub const AES_GCM_SHORT_TAG4_MAX_PACKET: i32 = 1024;
+/// Maximum combined ciphertext and associated data bytes for an eight-byte GCM tag.
 pub const AES_GCM_SHORT_TAG8_MAX_PACKET: i32 = 33554432;
+/// Maximum size in bytes for AES KWP key data.
 pub const AES_KWP_MAX_KEY_DATA_BYTES: u32 = 4294967288;
+/// Maximum wrapped output length in bytes for AES-KWP, including padding and overhead.
 pub const AES_KWP_MAX_WRAPPED_BYTES: u64 = 4294967296;
+/// Maximum size in bytes for AES KW key data.
 pub const AES_KW_MAX_KEY_DATA_BYTES: u64 = 144115188075855864;
+/// Maximum wrapped output length in bytes for AES-KW, including the integrity check.
 pub const AES_KW_MAX_WRAPPED_BYTES: u64 = 144115188075855872;
+/// Maximum number of separate associated data strings for one SIV operation.
 pub const AES_SIV_MAX_AD: i32 = 126;
+/// Size in bytes of the synthetic initialization vector.
 pub const AES_SIV_V_LEN: i32 = 16;
+/// Diversify the master key using AN10922 with AES-128.
 pub const AN10922_AES128: i32 = 1;
+/// Maximum diversification input length in bytes for AN10922 AES-128.
 pub const AN10922_AES128_INPUT_MAX: i32 = 31;
+/// Key length in bytes for AN10922 AES-128.
 pub const AN10922_AES128_KEYLEN: usize = 16;
+/// Diversify the master key using AN10922 with two-key TDEA.
 pub const AN10922_TDEA_2KEY: i32 = 2;
+/// Key length in bytes for AN10922 two-key TDEA.
 pub const AN10922_TDEA_2KEY_KEYLEN: usize = 16;
+/// Diversify the master key using AN10922 with three-key TDEA.
 pub const AN10922_TDEA_3KEY: i32 = 3;
+/// Key length in bytes for AN10922 three-key TDEA.
 pub const AN10922_TDEA_3KEY_KEYLEN: usize = 24;
+/// Maximum diversification input length in bytes for either AN10922 TDEA variant.
 pub const AN10922_TDEA_INPUT_MAX: i32 = 15;
+/// An argument violates the operation's input contract.
 pub const APDU_ARGUMENT: i32 = -4;
+/// The operation failed. Check the function's input and state requirements.
 pub const APDU_ERROR: i32 = -6;
+/// Encode APDU length fields in extended form.
 pub const APDU_EXTENDED: i32 = 1;
+/// Keep only the logical channel bits in the GET RESPONSE class byte.
 pub const APDU_GET_RESPONSE_PLAIN_CLA: i32 = 1;
+/// Byte count for APDU header.
 pub const APDU_HEADER_BYTES: usize = 4;
+/// The input failed validation under the selected rules.
 pub const APDU_INVALID: i32 = -1;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const APDU_LIMIT: i32 = -2;
+/// Maximum number of command data bytes.
 pub const APDU_MAX_NC: i32 = 65535;
+/// Maximum expected response data length in bytes.
 pub const APDU_MAX_NE: i32 = 65536;
+/// The operation completed successfully.
 pub const APDU_OK: i32 = 0;
+/// Encode APDU length fields in short form.
 pub const APDU_SHORT: i32 = 0;
+/// Maximum encoded short command length in bytes including the header and Le.
 pub const APDU_SHORT_COMMAND_MAX_BYTES: usize = 261;
+/// Maximum data bytes in a short command.
 pub const APDU_SHORT_MAX_NC: i32 = 255;
+/// Maximum response bytes requested with a short Le field.
 pub const APDU_SHORT_MAX_NE: i32 = 256;
+/// Byte count for APDU status.
 pub const APDU_STATUS_BYTES: usize = 2;
+/// The card rejected a command check (67xx through 6Fxx except 6Cxx).
 pub const APDU_SW_CHECKING: i32 = 5;
+/// Command execution failed (64xx through 66xx).
 pub const APDU_SW_EXECUTION: i32 = 3;
+/// Status is 60xx or outside the 6xxx and 9xxx ranges.
 pub const APDU_SW_INVALID: i32 = 7;
+/// The card has more response bytes available (61xx).
 pub const APDU_SW_MORE_DATA: i32 = 1;
+/// The card reported a proprietary status (9xxx except 9000).
 pub const APDU_SW_PROPRIETARY: i32 = 6;
+/// The card reported success (9000).
 pub const APDU_SW_SUCCESS: i32 = 0;
+/// The card reported a warning (62xx or 63xx).
 pub const APDU_SW_WARNING: i32 = 2;
+/// The low status byte gives the corrected response length (6Cxx).
 pub const APDU_SW_WRONG_LE: i32 = 4;
+/// The implementation cannot process this algorithm or format.
 pub const APDU_UNSUPPORTED: i32 = -3;
+/// Block size in bytes for BLAKE2b.
 pub const BLAKE2B_BLOCKLEN: usize = 128;
+/// Maximum digest length in bytes for BLAKE2b.
 pub const BLAKE2B_MAX_DIGESTLEN: usize = 64;
+/// Maximum key length in bytes for BLAKE2b.
 pub const BLAKE2B_MAX_KEYLEN: usize = 64;
+/// Block size in bytes for BLAKE2s.
 pub const BLAKE2S_BLOCKLEN: usize = 64;
+/// Maximum digest length in bytes for BLAKE2s.
 pub const BLAKE2S_MAX_DIGESTLEN: usize = 32;
+/// Maximum key length in bytes for BLAKE2s.
 pub const BLAKE2S_MAX_KEYLEN: usize = 32;
+/// Read the PIV cardholder unique identifier under SP 800-73-5 Part 1 Table 10.
 pub const CHUID_PROFILE_PIV: i32 = 0;
+/// Read the legacy PIV CHUID allowing Buffer Length, Organizational Identifier and DUNS.
 pub const CHUID_PROFILE_PIV_SP800_73_4: i32 = 3;
+/// Read a TWIC CHUID with a signature for subsequent verification.
 pub const CHUID_PROFILE_TWIC_SIGNED: i32 = 1;
+/// Read an unsigned TWIC CHUID with no signed content spans.
 pub const CHUID_PROFILE_TWIC_UNSIGNED: i32 = 2;
+/// Apply the CIV card validation profile.
 pub const CIV_CARD: i32 = 4;
+/// Preserve received length octets and member order for definite-length signed attributes.
 pub const CMS_ATTRIBUTES_BER_DEFINITE_ORDER: i32 = 1;
+/// Require DER signed attributes including canonical SET OF order.
 pub const CMS_ATTRIBUTES_DER: i32 = 0;
+/// Interpret standard CMS attributes including contentType, messageDigest and signingTime.
 pub const CMS_ATTRIBUTE_OIDS_CMS: i32 = 0;
+/// Also interpret pivSigner-DN and pivFASC-N as signed attributes.
 pub const CMS_ATTRIBUTE_OIDS_PIV: i32 = 1;
+/// Interpret CMS and PIV signed attributes plus twicFASC-N.
 pub const CMS_ATTRIBUTE_OIDS_PIV_TWIC: i32 = 2;
+/// Hash the value bytes of a BER OCTET STRING, joining fragments in order.
 pub const CMS_CONTENT_BER_OCTETS: i32 = 1;
+/// Hash the supplied content bytes directly.
 pub const CMS_CONTENT_RAW: i32 = 0;
+/// Accept BER framing for the CMS envelope.
 pub const CMS_ENVELOPE_BER: i32 = 1;
+/// Require DER framing for the CMS envelope. This is the default.
 pub const CMS_ENVELOPE_DER: i32 = 0;
+/// Report any attribute outside the selected identifier set as unsupported.
 pub const CMS_OTHER_ATTRIBUTES_REJECT: i32 = 1;
+/// Skip other structurally valid attributes while retaining them in the signed bytes.
 pub const CMS_OTHER_ATTRIBUTES_SKIP_ALL: i32 = 2;
+/// Skip only cmsAlgorithmProtection, signingCertificate and signingCertificateV2 beyond the selected identifiers.
 pub const CMS_OTHER_ATTRIBUTES_SKIP_LISTED: i32 = 0;
+/// Accept rsaEncryption signatures with omitted parameters as well as explicit NULL.
 pub const CMS_RSA_PARAMETERS_ALLOW_ABSENT: i32 = 1;
+/// Require explicit NULL parameters for rsaEncryption signatures.
 pub const CMS_RSA_PARAMETERS_NULL: i32 = 0;
+/// Minimum scratch buffer size in bytes for the CMS signed digest.
 pub const CMS_SIGNED_DIGEST_BYTES: usize = 64;
+/// Accept an omitted rsaEncryption signature parameter in CMS.
 pub const COMPAT_CMS_ABSENT_RSA_PARAMETERS: i32 = 8;
+/// Verify definite-length CMS signed attributes in their received order.
 pub const COMPAT_CMS_BER_ATTRIBUTES: i32 = 4;
+/// Allow a BER CMS envelope independently of the signed attribute policy.
 pub const COMPAT_CMS_BER_ENVELOPE: i32 = 2;
+/// Order CRLs by thisUpdate, including CRLs without numbers.
 pub const COMPAT_CRL_THIS_UPDATE: i32 = 1;
+/// Use strict validation defaults for all compatibility options.
 pub const COMPAT_STRICT: i32 = 0;
+/// Initial register for ISO 14443 Type A frames.
 pub const CRC16_ISO14443A_INIT: i32 = 25443;
+/// Initial register for ISO 14443 Type B frames.
 pub const CRC16_ISO14443B_INIT: i32 = 65535;
+/// Initial CRC-32 register before the first update.
 pub const CRC32_INIT: u32 = 4294967295;
+/// The operation failed. Check the function's input and state requirements.
 pub const CREDENTIAL_ERROR: i32 = -6;
+/// The input failed validation under the selected rules.
 pub const CREDENTIAL_INVALID: i32 = -1;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const CREDENTIAL_LIMIT: i32 = -2;
+/// Revocation evidence identifies the certificate as revoked.
 pub const CREDENTIAL_REVOKED: i32 = 8;
+/// A required source of data, trust or evidence is unavailable.
 pub const CREDENTIAL_UNAVAILABLE: i32 = 9;
+/// The implementation cannot process this algorithm or format.
 pub const CREDENTIAL_UNSUPPORTED: i32 = -3;
+/// The credential passed validation under the supplied policy.
 pub const CREDENTIAL_VALID: i32 = 0;
+/// Block size in bytes for DES.
 pub const DES_BLOCKLEN: usize = 8;
+/// Maximum DES or TDEA CMAC tag length in bytes.
 pub const DES_CMAC_TAG_MAX: i32 = 8;
+/// Compute ISO 9797-1 CBC-MAC with a 16-byte or 24-byte TDEA key.
 pub const DES_ISO9797_ALG1: i32 = 1;
+/// Compute the two-key retail MAC with ISO 9797-1 algorithm 3.
 pub const DES_ISO9797_ALG3: i32 = 3;
+/// Use the three-key extension of ISO 9797-1 MAC algorithm 3.
 pub const DES_ISO9797_ALG3_3KEY_EXTENSION: i32 = 259;
+/// Zero-pad partial blocks. Empty input uses one zero block. Authenticate the length separately.
 pub const DES_ISO9797_PAD1: i32 = 1;
+/// Append a one bit and enough zero bits to complete a block, even for aligned input.
 pub const DES_ISO9797_PAD2: i32 = 2;
+/// Supply a nonempty, block-aligned message with a separately authenticated or fixed length.
 pub const DES_ISO9797_PAD_NONE: i32 = 0;
+/// Key length in bytes for DES.
 pub const DES_KEYLEN: usize = 8;
+/// Two-key TDEA key length in bytes.
 pub const DES_KEYLEN_2KEY: i32 = 16;
+/// Three-key TDEA key length in bytes.
 pub const DES_KEYLEN_3KEY: i32 = 24;
+/// An argument violates the operation's input contract.
 pub const DRBG_ARGUMENT: i32 = -4;
+/// Select AES counter mode for deterministic random byte generation.
 pub const DRBG_CTR: i32 = 3;
+/// The randomness source could not supply the requested bytes.
 pub const DRBG_ENTROPY: i32 = 7;
+/// The operation failed. Check the function's input and state requirements.
 pub const DRBG_ERROR: i32 = -6;
+/// Select Hash_DRBG for deterministic random byte generation.
 pub const DRBG_HASH: i32 = 1;
+/// Select HMAC_DRBG for deterministic random byte generation.
 pub const DRBG_HMAC: i32 = 2;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const DRBG_LIMIT: i32 = -2;
+/// Maximum size in bytes for DRBG request.
 pub const DRBG_MAX_REQUEST_BYTES: i32 = 65536;
+/// Maximum requests allowed between generator reseeds.
 pub const DRBG_MAX_RESEED_INTERVAL: u64 = 281474976710656;
+/// The operation completed successfully.
 pub const DRBG_OK: i32 = 0;
+/// The implementation cannot process this algorithm or format.
 pub const DRBG_UNSUPPORTED: i32 = -3;
+/// Authentication terminal type in a card-verifiable certificate.
 pub const EAC_AT: i32 = 2;
+/// Country verifying certification authority at the root of a card-verifiable chain.
 pub const EAC_CVCA: i32 = 3;
+/// Domestic document verifier role in a card-verifiable certificate.
 pub const EAC_DV_DOMESTIC: i32 = 2;
+/// Foreign document verifier role in a card-verifiable certificate.
 pub const EAC_DV_FOREIGN: i32 = 1;
+/// Select ECDH key agreement for a card-verifiable certificate.
 pub const EAC_ECDH: i32 = 3;
+/// Select ECDSA as the signature scheme.
 pub const EAC_ECDSA: i32 = 2;
+/// Inspection system terminal type in a card-verifiable certificate.
 pub const EAC_IS: i32 = 1;
+/// Select RSA PSS as the signature scheme.
 pub const EAC_RSA_PSS: i32 = 1;
+/// Select RSA PKCS #1 v1.5 as the signature scheme.
 pub const EAC_RSA_V15: i32 = 0;
+/// Signature terminal type in a card-verifiable certificate.
 pub const EAC_ST: i32 = 3;
+/// Terminal role at the end of a card-verifiable certificate chain.
 pub const EAC_TERMINAL: i32 = 0;
+/// An argument violates the operation's input contract.
 pub const EC_ARGUMENT: i32 = -4;
+/// Select the brainpoolP256r1 elliptic curve.
 pub const EC_BRAINPOOL_P256: i32 = 6;
+/// Select the brainpoolP384r1 elliptic curve.
 pub const EC_BRAINPOOL_P384: i32 = 7;
+/// Select the brainpoolP512r1 elliptic curve.
 pub const EC_BRAINPOOL_P512: i32 = 8;
+/// The operation failed. Check the function's input and state requirements.
 pub const EC_ERROR: i32 = -6;
+/// The input failed validation under the selected rules.
 pub const EC_INVALID: i32 = -1;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const EC_LIMIT: i32 = -2;
+/// The operation completed successfully.
 pub const EC_OK: i32 = 0;
+/// Estimate work units for ECDH shared secret computation.
 pub const EC_OPERATION_ECDH: i32 = 2;
+/// Estimate the work for one scalar generation attempt.
 pub const EC_OPERATION_GENERATE: i32 = 5;
+/// Estimate work units for adding two elliptic curve points.
 pub const EC_OPERATION_POINT_ADD: i32 = 8;
+/// Estimate work units for scalar multiplication of a point.
 pub const EC_OPERATION_POINT_MULTIPLY: i32 = 9;
+/// Estimate work units for public key derivation.
 pub const EC_OPERATION_PUBLIC_KEY: i32 = 0;
+/// Estimate one ECDSA nonce attempt including self-verification.
 pub const EC_OPERATION_SIGN: i32 = 4;
+/// Estimate work for randomized ECDSA signing.
 pub const EC_OPERATION_SIGN_RANDOM: i32 = 6;
+/// Estimate work for deterministic ECDSA signing under RFC 6979.
 pub const EC_OPERATION_SIGN_RFC6979: i32 = 7;
+/// Estimate work units for public point validation.
 pub const EC_OPERATION_VALIDATE: i32 = 1;
+/// Estimate work units for ECDSA verification.
 pub const EC_OPERATION_VERIFY: i32 = 3;
+/// Select the P-192 elliptic curve.
 pub const EC_P192: i32 = 9;
+/// Select the P-224 elliptic curve.
 pub const EC_P224: i32 = 4;
+/// Select the P-256 elliptic curve.
 pub const EC_P256: i32 = 1;
+/// Select the P-384 elliptic curve.
 pub const EC_P384: i32 = 2;
+/// Select the P-521 elliptic curve.
 pub const EC_P521: i32 = 3;
+/// Select the secp256k1 elliptic curve.
 pub const EC_SECP256K1: i32 = 5;
+/// No recognized elliptic curve identifier was found.
 pub const EC_UNKNOWN: i32 = 0;
+/// The implementation cannot process this algorithm or format.
 pub const EC_UNSUPPORTED: i32 = -3;
+/// The operation failed. Check the function's input and state requirements.
 pub const ERROR: i32 = -6;
+/// Byte count for FASC-N.
 pub const FASCN_BYTES: usize = 25;
+/// An argument violates the operation's input contract.
 pub const GZIP_ARGUMENT: i32 = -4;
+/// Maximum DEFLATE Huffman code length in bits.
 pub const GZIP_CODE_BITS: i32 = 15;
+/// Number of distance symbols in the DEFLATE workspace.
 pub const GZIP_DISTANCE_CODES: i32 = 32;
+/// The input failed validation under the selected rules.
 pub const GZIP_INVALID: i32 = -1;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const GZIP_LIMIT: i32 = -2;
+/// Number of literal and length symbols in the DEFLATE workspace.
 pub const GZIP_LITERAL_CODES: i32 = 288;
+/// The operation completed successfully.
 pub const GZIP_OK: i32 = 0;
+/// The implementation cannot process this algorithm or format.
 pub const GZIP_UNSUPPORTED: i32 = -3;
+/// Minimum tag length in bytes for short hash-based MACs.
 pub const HASH_MAC_MIN_TAG_LEN: i32 = 4;
+/// Identify SHA-1 independently of build support.
 pub const HASH_SHA1: i32 = 1;
+/// Identify SHA-224 independently of build support.
 pub const HASH_SHA224: i32 = 2;
+/// Identify SHA-256 independently of build support.
 pub const HASH_SHA256: i32 = 3;
+/// Identify SHA-384 independently of build support.
 pub const HASH_SHA384: i32 = 4;
+/// Identify SHA-512 independently of build support.
 pub const HASH_SHA512: i32 = 5;
+/// No recognized hash identifier was found.
 pub const HASH_UNKNOWN: i32 = 0;
+/// Encode the KBKDF iteration counter in 16 bits.
 pub const KBKDF_COUNTER_16: i32 = 16;
+/// Encode the KBKDF iteration counter in 24 bits.
 pub const KBKDF_COUNTER_24: i32 = 24;
+/// Encode the KBKDF iteration counter in 32 bits.
 pub const KBKDF_COUNTER_32: i32 = 32;
+/// Encode the KBKDF iteration counter in 8 bits.
 pub const KBKDF_COUNTER_8: i32 = 8;
+/// Place the counter after the iteration value and fixed input.
 pub const KBKDF_CTR_AFTER_FIXED: i32 = 3;
+/// Place the counter between the iteration value and fixed input.
 pub const KBKDF_CTR_AFTER_ITER: i32 = 2;
+/// Place the counter before the iteration value and fixed input.
 pub const KBKDF_CTR_BEFORE_ITER: i32 = 1;
+/// An argument violates the operation's input contract.
 pub const KEY_CHALLENGE_ARGUMENT: i32 = -4;
+/// The operation failed. Check the function's input and state requirements.
 pub const KEY_CHALLENGE_ERROR: i32 = -6;
+/// The input failed validation under the selected rules.
 pub const KEY_CHALLENGE_INVALID: i32 = -1;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const KEY_CHALLENGE_LIMIT: i32 = -2;
+/// Maximum size in bytes for key challenge digest.
 pub const KEY_CHALLENGE_MAX_DIGEST_BYTES: usize = 64;
+/// Maximum size in bytes for key challenge salt.
 pub const KEY_CHALLENGE_MAX_SALT_BYTES: usize = 64;
+/// The operation completed successfully.
 pub const KEY_CHALLENGE_OK: i32 = 0;
+/// The implementation cannot process this algorithm or format.
 pub const KEY_CHALLENGE_UNSUPPORTED: i32 = -3;
+/// Identify a public key of type DSA.
 pub const KEY_DSA: i32 = 4;
+/// Identify a public key of type EC.
 pub const KEY_EC: i32 = 3;
+/// Identify a public key of type Ed25519.
 pub const KEY_ED25519: i32 = 5;
+/// Identify a public key of type Ed448.
 pub const KEY_ED448: i32 = 6;
+/// Identify a public key of type RSA.
 pub const KEY_RSA: i32 = 1;
+/// Identify a public key of type RSA PSS.
 pub const KEY_RSA_PSS: i32 = 2;
+/// No recognized public key algorithm was found.
 pub const KEY_UNKNOWN: i32 = 0;
+/// Mask containing every X.509 key usage bit.
 pub const KEY_USAGE_ALL: i32 = 511;
+/// Permit verification of certificate signatures.
 pub const KEY_USAGE_CERT_SIGN: i32 = 32;
+/// X.509 key usage bit for content commitment.
 pub const KEY_USAGE_CONTENT_COMMITMENT: i32 = 2;
+/// Permit verification of CRL signatures.
 pub const KEY_USAGE_CRL_SIGN: i32 = 64;
+/// X.509 key usage bit for data encipherment.
 pub const KEY_USAGE_DATA_ENCIPHERMENT: i32 = 8;
+/// Restrict key agreement to deciphering data.
 pub const KEY_USAGE_DECIPHER_ONLY: i32 = 256;
+/// X.509 key usage bit for digital signature.
 pub const KEY_USAGE_DIGITAL_SIGNATURE: i32 = 1;
+/// Restrict key agreement to enciphering data.
 pub const KEY_USAGE_ENCIPHER_ONLY: i32 = 128;
+/// X.509 key usage bit for key agreement.
 pub const KEY_USAGE_KEY_AGREEMENT: i32 = 16;
+/// X.509 key usage bit for key encipherment.
 pub const KEY_USAGE_KEY_ENCIPHERMENT: i32 = 4;
+/// Identify a public key of type X25519.
 pub const KEY_X25519: i32 = 7;
+/// Identify a public key of type X448.
 pub const KEY_X448: i32 = 8;
+/// Maximum number of data groups in the LDS Security Object.
 pub const LDS_MAX_GROUPS: i32 = 16;
+/// Block size in bytes for MD5.
 pub const MD5_BLOCKLEN: usize = 64;
+/// Digest length in bytes for MD5.
 pub const MD5_DIGESTLEN: usize = 16;
+/// The computed value differs from the expected value.
 pub const MISMATCH: i32 = -1;
+/// The operation completed successfully.
 pub const OK: i32 = 0;
+/// An argument violates the operation's input contract.
 pub const OSDP_SC_ARGUMENT: i32 = -4;
+/// Peer authentication failed. Discard the session.
 pub const OSDP_SC_AUTH: i32 = -8;
+/// Use the default installation key SCBK-D with an empty key span.
 pub const OSDP_SC_INSTALLATION: i32 = 2;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const OSDP_SC_LIMIT: i32 = -2;
+/// The operation completed successfully.
 pub const OSDP_SC_OK: i32 = 0;
+/// Use a distinct provisioned 16-byte secure channel base key.
 pub const OSDP_SC_PROVISIONED: i32 = 1;
+/// The operation cannot run in the current state.
 pub const OSDP_SC_STATE: i32 = -7;
+/// Apply the PIV-I card validation profile.
 pub const PIVI_CARD: i32 = 3;
+/// The object is readable without prior authentication on this interface.
 pub const PIV_ACCESS_ALWAYS: i32 = 0;
+/// The object cannot be read on this interface.
 pub const PIV_ACCESS_NEVER: i32 = 6;
+/// Verify the PIN before reading this object.
 pub const PIV_ACCESS_PIN: i32 = 1;
+/// Require PIN verification or an on-card biometric comparison.
 pub const PIV_ACCESS_PIN_OR_OCC: i32 = 2;
+/// Require a virtual contact interface before reading this object.
 pub const PIV_ACCESS_VCI: i32 = 3;
+/// Require a virtual contact interface and PIN verification.
 pub const PIV_ACCESS_VCI_PIN: i32 = 4;
+/// Require a virtual contact interface plus PIN verification or on-card comparison.
 pub const PIV_ACCESS_VCI_PIN_OR_OCC: i32 = 5;
+/// Algorithm identifier for ECC P-256 in a PIV command.
 pub const PIV_ALGORITHM_ECC_P256: i32 = 17;
+/// Algorithm identifier for ECC P-384 in a PIV command.
 pub const PIV_ALGORITHM_ECC_P384: i32 = 20;
+/// Algorithm identifier for 1024-bit RSA in a PIV command.
 pub const PIV_ALGORITHM_RSA_1024: i32 = 6;
+/// Algorithm identifier for 2048-bit RSA in a PIV command.
 pub const PIV_ALGORITHM_RSA_2048: i32 = 7;
+/// Algorithm identifier for 3072-bit RSA in a PIV command.
 pub const PIV_ALGORITHM_RSA_3072: i32 = 5;
+/// The link has no selected card application.
 pub const PIV_APPLICATION_NONE: i32 = 0;
+/// Select the PIV application on the card.
 pub const PIV_APPLICATION_PIV: i32 = 1;
+/// Select the TWIC application on the card.
 pub const PIV_APPLICATION_TWIC: i32 = 2;
+/// An argument violates the operation's input contract.
 pub const PIV_ARGUMENT: i32 = -4;
+/// Maximum size in bytes of the biometric information template for one finger.
 pub const PIV_BIT_MAX_BYTES: usize = 28;
+/// Apply the PIV card validation profile.
 pub const PIV_CARD: i32 = 0;
+/// Number of certificate slots tracked in each PIV card report.
 pub const PIV_CARD_CERTIFICATES: i32 = 4;
+/// Request proof of possession of the card authentication key.
 pub const PIV_CARD_PROVE_CARD_AUTHENTICATION: i32 = 4;
+/// Request proof of possession of the digital signature key.
 pub const PIV_CARD_PROVE_DIGITAL_SIGNATURE: i32 = 1;
+/// Request proof of possession of the PIV authentication key.
 pub const PIV_CARD_PROVE_PIV_AUTHENTICATION: i32 = 2;
+/// Card authentication certificate for key 9E in container 0500.
 pub const PIV_CARD_SLOT_CARD_AUTHENTICATION: i32 = 3;
+/// Digital signature certificate for key 9C in container 0100.
 pub const PIV_CARD_SLOT_DIGITAL_SIGNATURE: i32 = 1;
+/// Key management certificate for key 9D in container 0102.
 pub const PIV_CARD_SLOT_KEY_MANAGEMENT: i32 = 2;
+/// PIV authentication certificate for key 9A in container 0101.
 pub const PIV_CARD_SLOT_PIV_AUTHENTICATION: i32 = 0;
+/// The card returned a status word that requires handling by the caller.
 pub const PIV_CARD_STATUS: i32 = 5;
+/// Number of entries in the PIV application catalog.
 pub const PIV_CATALOG_PIV_OBJECTS: i32 = 36;
+/// CBEFF record containing a face image.
 pub const PIV_CBEFF_FACE_IMAGE: i32 = 4;
+/// CBEFF record containing a fingerprint image.
 pub const PIV_CBEFF_FINGERPRINT_IMAGE: i32 = 1;
+/// CBEFF record containing a fingerprint template.
 pub const PIV_CBEFF_FINGERPRINT_TEMPLATE: i32 = 2;
+/// The biometric format has no recognized CBEFF mapping.
 pub const PIV_CBEFF_FORMAT_UNKNOWN: i32 = 0;
+/// CBEFF record containing an iris image.
 pub const PIV_CBEFF_IRIS_IMAGE: i32 = 3;
+/// Decompress the gzip certificate value before parsing the certificate.
 pub const PIV_CERTIFICATE_GZIP: i32 = 1;
+/// The certificate value contains uncompressed certificate bytes.
 pub const PIV_CERTIFICATE_PLAIN: i32 = 0;
+/// Recommended certificate value size in bytes. Larger certificates are permitted.
 pub const PIV_CERTIFICATE_RECOMMENDED_BYTES: usize = 1856;
+/// Read a certificate from a PIV key slot.
 pub const PIV_CERTIFICATE_SLOT: i32 = 0;
+/// Read the secure messaging signer certificate and optional intermediate CVC.
 pub const PIV_CERTIFICATE_SM_SIGNER: i32 = 2;
+/// Read a certificate under the TWIC application profile.
 pub const PIV_CERTIFICATE_TWIC: i32 = 1;
+/// Check a signed biometric object.
 pub const PIV_CHECK_BIOMETRIC: i32 = 7;
+/// Check the FASC-N and UUIDs carried in a card certificate.
 pub const PIV_CHECK_CERTIFICATE_IDENTIFIERS: i32 = 3;
+/// Check the certificate path for the intended card key.
 pub const PIV_CHECK_CERTIFICATE_PATH: i32 = 1;
+/// Verify the signed CHUID, its signer and expiration.
 pub const PIV_CHECK_CHUID: i32 = 4;
+/// Compare a plain read with its inventory copy byte for byte.
 pub const PIV_CHECK_COPY_MATCH: i32 = 13;
+/// Check that a nonempty biometric information template group has on-card comparison enabled.
 pub const PIV_CHECK_DISCOVERY_CONSISTENCY: i32 = 9;
+/// The individual card check failed. Inspect its reason before proceeding.
 pub const PIV_CHECK_FAILED: i32 = 1;
+/// Verify the card key signature on a fresh challenge.
 pub const PIV_CHECK_KEY_PROOF: i32 = 12;
+/// Check that a required catalog object is present.
 pub const PIV_CHECK_MANDATORY_OBJECT: i32 = 0;
+/// The check could not establish a result. Inspect the reason and dependencies.
 pub const PIV_CHECK_NOT_CHECKABLE: i32 = 2;
+/// The individual card check succeeded. Inspect the other required checks separately.
 pub const PIV_CHECK_PASSED: i32 = 0;
+/// Check that the printed expiration matches the CHUID and is current.
 pub const PIV_CHECK_PRINTED_EXPIRATION: i32 = 8;
+/// Check revocation evidence for a certificate or signer path.
 pub const PIV_CHECK_REVOCATION: i32 = 2;
+/// Compare one container with its signed digest.
 pub const PIV_CHECK_SECURITY_DIGEST: i32 = 6;
+/// Verify the Security Object signature and data group map.
 pub const PIV_CHECK_SECURITY_SIGNATURE: i32 = 5;
+/// Check the session card certificate against its secure messaging signer.
 pub const PIV_CHECK_SM_CVC: i32 = 11;
+/// Validate the secure messaging certificate signer as a content signer.
 pub const PIV_CHECK_SM_SIGNER: i32 = 10;
+/// Supply the complete tag 53 container including its tag and length.
 pub const PIV_CHUID_CONTAINER: i32 = 1;
+/// Supply the object contents starting at the first field inside tag 53.
 pub const PIV_CHUID_CONTENTS: i32 = 0;
+/// Select the CMS verification profile for biometric objects.
 pub const PIV_CMS_BIOMETRIC: i32 = 1;
+/// Use the FIPS 201-1 biometric profile requiring FASC-N and allowing entryUUID.
 pub const PIV_CMS_BIOMETRIC_FIPS201_1: i32 = 2;
+/// Select the CMS verification profile for CHUID objects.
 pub const PIV_CMS_CHUID: i32 = 0;
+/// Select the CMS verification profile for security objects.
 pub const PIV_CMS_SECURITY: i32 = 3;
+/// Identify the GENERAL AUTHENTICATE command when interpreting card status.
 pub const PIV_COMMAND_GENERAL_AUTHENTICATE: i32 = 3;
+/// Identify the GET DATA command when interpreting card status.
 pub const PIV_COMMAND_GET_DATA: i32 = 1;
+/// Identify the SELECT command when interpreting card status.
 pub const PIV_COMMAND_SELECT: i32 = 0;
+/// Identify the VERIFY command when interpreting card status.
 pub const PIV_COMMAND_VERIFY: i32 = 2;
+/// Presence depends on the digital signature or key management service.
 pub const PIV_CONDITIONAL: i32 = 1;
+/// Apply the contact interface access rules.
 pub const PIV_CONTACT: i32 = 0;
+/// Apply the contactless interface access rules.
 pub const PIV_CONTACTLESS: i32 = 1;
+/// Supply the complete tag 53 container including its tag and length.
 pub const PIV_CONTAINER: i32 = 1;
+/// Supply the object contents starting at the first field inside tag 53.
 pub const PIV_CONTENTS: i32 = 0;
+/// Read the card application certificate used in secure messaging.
 pub const PIV_CVC_CARD_APPLICATION: i32 = 0;
+/// Read the intermediate card-verifiable certificate.
 pub const PIV_CVC_INTERMEDIATE: i32 = 18;
+/// Read discovery data under the PIV profile.
 pub const PIV_DISCOVERY_PIV: i32 = 0;
+/// Byte count for PIV discovery response.
 pub const PIV_DISCOVERY_RESPONSE_BYTES: usize = 53;
+/// Read discovery data under the TWIC profile.
 pub const PIV_DISCOVERY_TWIC: i32 = 1;
+/// The operation failed. Check the function's input and state requirements.
 pub const PIV_ERROR: i32 = -6;
+/// Read face data under the PIV profile.
 pub const PIV_FACE_PROFILE_PIV: i32 = 0;
+/// Read face data under the TWIC profile.
 pub const PIV_FACE_PROFILE_TWIC: i32 = 1;
+/// GET DATA returned a tag 53 container.
 pub const PIV_FORM_CONTAINER: i32 = 0;
+/// TWIC GET DATA returned 9000 without any response data.
 pub const PIV_FORM_NONE: i32 = 2;
+/// GET DATA returned an object bearing the requested tag.
 pub const PIV_FORM_TEMPLATE: i32 = 1;
+/// The input failed validation under the selected rules.
 pub const PIV_INVALID: i32 = -1;
+/// Include the pairing code container in the inventory plan.
 pub const PIV_INVENTORY_PAIRING_CODE: i32 = 1;
+/// Pool bytes for all PIV objects at their specified minimum capacities. Larger objects may need more.
 pub const PIV_INVENTORY_POOL_BYTES: i32 = 77620;
+/// Key reference for card authentication.
 pub const PIV_KEY_CARD_AUTHENTICATION: i32 = 158;
+/// Key reference for digital signature.
 pub const PIV_KEY_DIGITAL_SIGNATURE: i32 = 156;
+/// Maximum retired key count represented by the history object.
 pub const PIV_KEY_HISTORY_MAX_KEYS: i32 = 20;
+/// Maximum length of the offCardCertURL value in bytes.
 pub const PIV_KEY_HISTORY_URL_MAX_BYTES: usize = 118;
+/// Key reference for PIV authentication.
 pub const PIV_KEY_PIV_AUTHENTICATION: i32 = 154;
+/// Catalog entry for a group of biometric information templates.
 pub const PIV_KIND_BIT_GROUP: i32 = 11;
+/// Catalog entry for the Card Capability Container.
 pub const PIV_KIND_CCC: i32 = 0;
+/// PIV catalog entry for certificate.
 pub const PIV_KIND_CERTIFICATE: i32 = 3;
+/// PIV catalog entry for CHUID.
 pub const PIV_KIND_CHUID: i32 = 1;
+/// PIV catalog entry for discovery.
 pub const PIV_KIND_DISCOVERY: i32 = 9;
+/// PIV catalog entry for face.
 pub const PIV_KIND_FACE: i32 = 5;
+/// PIV catalog entry for fingerprints.
 pub const PIV_KIND_FINGERPRINTS: i32 = 4;
+/// PIV catalog entry for iris.
 pub const PIV_KIND_IRIS: i32 = 6;
+/// PIV catalog entry for key history.
 pub const PIV_KIND_KEY_HISTORY: i32 = 10;
+/// PIV catalog entry for pairing code.
 pub const PIV_KIND_PAIRING_CODE: i32 = 13;
+/// Catalog entry for printed information including the expiration date.
 pub const PIV_KIND_PRINTED: i32 = 8;
+/// Catalog entry for the signed Security Object.
 pub const PIV_KIND_SECURITY: i32 = 7;
+/// Catalog entry for the secure messaging signer certificate.
 pub const PIV_KIND_SM_SIGNER: i32 = 12;
+/// Catalog entry for encrypted TWIC personal information.
 pub const PIV_KIND_TWIC_PERSONAL: i32 = 15;
+/// PIV catalog entry for TWIC privacy key.
 pub const PIV_KIND_TWIC_PRIVACY_KEY: i32 = 14;
+/// PIV catalog entry for TWIC signature image.
 pub const PIV_KIND_TWIC_SIGNATURE_IMAGE: i32 = 16;
+/// PIV catalog entry for unsigned CHUID.
 pub const PIV_KIND_UNSIGNED_CHUID: i32 = 2;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const PIV_LIMIT: i32 = -2;
+/// The card profile requires this catalog object.
 pub const PIV_MANDATORY: i32 = 0;
+/// The card reported the object missing.
 pub const PIV_OBJECT_ABSENT: i32 = 2;
+/// The card refused the read despite the link satisfying the access rule.
 pub const PIV_OBJECT_DENIED: i32 = 4;
+/// The card returned an empty object in a form allowed by its profile.
 pub const PIV_OBJECT_EMPTY: i32 = 1;
+/// The object exceeded the per-object limit or available inventory storage.
 pub const PIV_OBJECT_OVERSIZED: i32 = 5;
+/// The inventory contains a nonempty response for this object.
 pub const PIV_OBJECT_PRESENT: i32 = 0;
+/// The link did not satisfy the access rule, so the reader sent no request.
 pub const PIV_OBJECT_RESTRICTED: i32 = 3;
+/// Catalog flag marking an object whose contents require confidential handling.
 pub const PIV_OBJECT_SECRET: i32 = 1;
+/// The inventory plan omitted this object.
 pub const PIV_OBJECT_SKIPPED: i32 = 6;
+/// Match shared PIV identifiers with CertiPath CIV certificate policies.
 pub const PIV_OIDS_CIV: i32 = 3;
+/// Match Federal PIV identifiers under 2.16.840.1.101.3.
 pub const PIV_OIDS_ONLY: i32 = 0;
+/// Match shared PIV identifiers with PIV-I policies and content signing.
 pub const PIV_OIDS_PIVI: i32 = 2;
+/// Accept PIV identifiers and their TWIC counterparts from TWIC Part 2 section 6.
 pub const PIV_OIDS_TWIC_COMPATIBLE: i32 = 1;
+/// Identifier for the PIV NACI or TWIC interim certificate extension.
 pub const PIV_OID_BACKGROUND_CHECK: i32 = 12;
+/// CMS content type for a signed biometric object.
 pub const PIV_OID_BIOMETRIC_CONTENT: i32 = 7;
+/// Extended key usage for card authentication.
 pub const PIV_OID_CARD_AUTHENTICATION: i32 = 11;
+/// CMS content type for the CHUID Security Object.
 pub const PIV_OID_CHUID_CONTENT: i32 = 6;
+/// Extended key usage for signing card content.
 pub const PIV_OID_CONTENT_SIGNING: i32 = 10;
+/// Identifier for a pivFASC-N or twicFASC-N signed attribute.
 pub const PIV_OID_FASCN: i32 = 9;
+/// Certificate policy identifier for authentication.
 pub const PIV_OID_POLICY_AUTHENTICATION: i32 = 4;
+/// Certificate policy identifier for card authentication.
 pub const PIV_OID_POLICY_CARD_AUTHENTICATION: i32 = 5;
+/// Certificate policy for Federal Common Policy or TWIC key management.
 pub const PIV_OID_POLICY_COMMON: i32 = 2;
+/// Certificate policy identifier for content signing.
 pub const PIV_OID_POLICY_CONTENT_SIGNING: i32 = 13;
+/// Certificate policy identifier for devices.
 pub const PIV_OID_POLICY_DEVICES: i32 = 3;
+/// TWIC digital signature certificate policy identifier.
 pub const PIV_OID_POLICY_DIGITAL_SIGNATURE: i32 = 1;
+/// CIV software certificate policy identifier.
 pub const PIV_OID_POLICY_SOFTWARE: i32 = 14;
+/// Identifier for the pivSigner-DN signed attribute.
 pub const PIV_OID_SIGNER_NAME: i32 = 8;
+/// The identifier has no recognized role in the selected profile.
 pub const PIV_OID_UNKNOWN: i32 = 0;
+/// The operation completed successfully.
 pub const PIV_OK: i32 = 0;
+/// The card profile permits the object to be absent.
 pub const PIV_OPTIONAL: i32 = 2;
+/// Byte count for PIV pairing code.
 pub const PIV_PAIRING_CODE_BYTES: usize = 8;
+/// Number of decimal digits in a PIV pairing code.
 pub const PIV_PAIRING_CODE_DIGITS: i32 = 8;
+/// The global PIN can satisfy the access rules.
 pub const PIV_POLICY_GLOBAL_PIN: i32 = 32;
+/// On-card biometric comparison can satisfy the access rules.
 pub const PIV_POLICY_OCC: i32 = 16;
+/// The PIV PIN can satisfy the access rules.
 pub const PIV_POLICY_PIV_PIN: i32 = 64;
+/// The card implements the virtual contact interface.
 pub const PIV_POLICY_VCI: i32 = 8;
+/// The discovery object permits a virtual contact interface without a pairing code.
 pub const PIV_POLICY_VCI_WITHOUT_PAIRING: i32 = 4;
+/// The discovery object prefers the global PIN.
 pub const PIV_PREFERENCE_GLOBAL_PIN: i32 = 32;
+/// The discovery object specifies no preferred PIN.
 pub const PIV_PREFERENCE_NONE: i32 = 0;
+/// The discovery object prefers the PIV PIN.
 pub const PIV_PREFERENCE_PIV_PIN: i32 = 16;
+/// Supply the complete tag 53 container including its tag and length.
 pub const PIV_PRINTED_CONTAINER: i32 = 1;
+/// Supply the object contents starting at the first field inside tag 53.
 pub const PIV_PRINTED_CONTENTS: i32 = 0;
+/// Read printed data under the PIV profile.
 pub const PIV_PRINTED_PROFILE_PIV: i32 = 0;
+/// Read printed data under the TWIC profile.
 pub const PIV_PRINTED_PROFILE_TWIC: i32 = 1;
+/// The card reported the requested object missing.
 pub const PIV_REASON_ABSENT: i32 = 1;
+/// Inspect the card status word returned during key proof.
 pub const PIV_REASON_CARD_STATUS: i32 = 10;
+/// The card refused the requested read.
 pub const PIV_REASON_DENIED: i32 = 4;
+/// A prerequisite check did not pass.
 pub const PIV_REASON_DEPENDENCY: i32 = 7;
+/// The requested object contained no data.
 pub const PIV_REASON_EMPTY: i32 = 2;
+/// The check exhausted a capacity, parser limit or work budget.
 pub const PIV_REASON_LIMIT: i32 = 9;
+/// No separate reason applies. Consult the outcome and validation status.
 pub const PIV_REASON_NONE: i32 = 0;
+/// The inventory omitted the object or the caller omitted an input.
 pub const PIV_REASON_NOT_REQUESTED: i32 = 8;
+/// A path member lacks current OCSP or CRL evidence.
 pub const PIV_REASON_NO_EVIDENCE: i32 = 5;
+/// The object exceeded available inventory storage.
 pub const PIV_REASON_OVERSIZED: i32 = 11;
+/// The link lacked the access or secure messaging state required by the check.
 pub const PIV_REASON_RESTRICTED: i32 = 3;
+/// This build cannot check the algorithm, format or object.
 pub const PIV_REASON_UNSUPPORTED: i32 = 6;
+/// Verify the global PIN.
 pub const PIV_REFERENCE_GLOBAL: i32 = 0;
+/// Verify the PIV application PIN.
 pub const PIV_REFERENCE_PIV: i32 = 128;
+/// Local policy or link state prevented the request.
 pub const PIV_REFUSED: i32 = 6;
+/// Select RSA PKCS #1 v1.5 as the signature scheme.
 pub const PIV_RSA_PKCS1_V15: i32 = 0;
+/// Select RSA PSS as the signature scheme.
 pub const PIV_RSA_PSS: i32 = 1;
+/// Supply the complete tag 53 container including its tag and length.
 pub const PIV_SECURITY_CONTAINER: i32 = 1;
+/// Supply the object contents starting at the first field inside tag 53.
 pub const PIV_SECURITY_CONTENTS: i32 = 0;
+/// Allow a different TWIC sub-version in the application selection response.
 pub const PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE: i32 = 1;
+/// Maximum number of spans authenticated together in PIV secure messaging.
 pub const PIV_SM_AUTHENTICATED_SPANS_MAX: i32 = 8;
+/// Maximum card-verifiable certificate length in bytes during secure messaging setup.
 pub const PIV_SM_CARD_CVC_MAX_BYTES: usize = 275;
+/// Select PIV secure messaging suite CS2 with P-256 and AES-128.
 pub const PIV_SM_CS2: i32 = 39;
+/// Select PIV secure messaging suite CS7 with P-384 and AES-256.
 pub const PIV_SM_CS7: i32 = 46;
+/// Key establishment has started and awaits completion.
 pub const PIV_SM_ESTABLISHING: i32 = 1;
+/// No secure messaging session is established.
 pub const PIV_SM_IDLE: i32 = 0;
+/// Response buffer size in bytes for PIV secure messaging key establishment.
 pub const PIV_SM_KEY_RESPONSE_BYTES: usize = 326;
+/// Maximum plaintext command bytes before secure messaging overhead.
 pub const PIV_SM_MAX_PLAIN_NC: i32 = 65503;
+/// Process the response to the outstanding protected command before sending another.
 pub const PIV_SM_PENDING: i32 = 3;
+/// The session can protect the next command.
 pub const PIV_SM_READY: i32 = 2;
+/// The authentication method is blocked (6983).
 pub const PIV_SW_BLOCKED: i32 = 5;
+/// GET DATA reached the end of the object (6282).
 pub const PIV_SW_END_OF_OBJECT: i32 = 1;
+/// The object was missing (6A82 or 6A88 on TWIC GET DATA).
 pub const PIV_SW_NOT_FOUND: i32 = 10;
+/// The requested function is unsupported (6A81).
 pub const PIV_SW_NOT_SUPPORTED: i32 = 9;
+/// The card reported insufficient memory (6A84).
 pub const PIV_SW_NO_MEMORY: i32 = 11;
+/// Inspect the original status word for a response outside the known PIV categories.
 pub const PIV_SW_OTHER: i32 = 14;
+/// The referenced data was missing (6A88 outside TWIC GET DATA).
 pub const PIV_SW_REFERENCE_NOT_FOUND: i32 = 13;
+/// The security conditions for the command were unmet (6982).
 pub const PIV_SW_SECURITY_STATUS: i32 = 4;
+/// The card rejected the secure messaging data (6988).
 pub const PIV_SW_SM_INCORRECT: i32 = 7;
+/// Required secure messaging data was missing (6987).
 pub const PIV_SW_SM_MISSING: i32 = 6;
+/// Secure messaging is unsupported (6882).
 pub const PIV_SW_SM_UNSUPPORTED: i32 = 3;
+/// The card reported success (9000).
 pub const PIV_SW_SUCCESS: i32 = 0;
+/// Verification failed (6300 or 63Cx). Inspect any remaining retry count.
 pub const PIV_SW_VERIFY_FAILED: i32 = 2;
+/// The card rejected the command data (6A80).
 pub const PIV_SW_WRONG_DATA: i32 = 8;
+/// The card rejected command parameters P1 or P2 (6A86).
 pub const PIV_SW_WRONG_P1P2: i32 = 12;
+/// The implementation cannot process this algorithm or format.
 pub const PIV_UNSUPPORTED: i32 = -3;
+/// Establish the virtual contact interface with a pairing code.
 pub const PIV_VCI_PAIRED: i32 = 0;
+/// Establish the virtual contact interface without a code when discovery policy allows it.
 pub const PIV_VCI_WITHOUT_PAIRING: i32 = 1;
+/// An argument violates the operation's input contract.
 pub const RESULT_ARGUMENT: i32 = -4;
+/// Peer authentication failed. Discard the session.
 pub const RESULT_AUTH: i32 = -8;
+/// The operation was cancelled before completion.
 pub const RESULT_CANCELLED: i32 = 4;
+/// The card returned a status word that requires handling by the caller.
 pub const RESULT_CARD_STATUS: i32 = 5;
+/// The computed checksum differs from the supplied checksum.
 pub const RESULT_CHECKSUM_MISMATCH: i32 = 11;
+/// Iteration reached the end of the input.
 pub const RESULT_END: i32 = 1;
+/// The randomness source could not supply the requested bytes.
 pub const RESULT_ENTROPY: i32 = 7;
+/// The operation failed. Check the function's input and state requirements.
 pub const RESULT_ERROR: i32 = -6;
+/// The input failed validation under the selected rules.
 pub const RESULT_INVALID: i32 = -1;
+/// Retain the operation state and call the next step to continue.
 pub const RESULT_IN_PROGRESS: i32 = 3;
+/// Reading or writing through the configured transport failed.
 pub const RESULT_IO: i32 = -5;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const RESULT_LIMIT: i32 = -2;
+/// Additional input or another exchange is required to finish.
 pub const RESULT_MORE: i32 = 2;
+/// The operation completed successfully.
 pub const RESULT_OK: i32 = 0;
+/// Local policy or link state prevented the request.
 pub const RESULT_REFUSED: i32 = 6;
+/// Revocation evidence identifies the certificate as revoked.
 pub const RESULT_REVOKED: i32 = 8;
+/// The output callback reported an error.
 pub const RESULT_SINK_ERROR: i32 = 12;
+/// The input callback reported an error.
 pub const RESULT_SOURCE_ERROR: i32 = 13;
+/// The supplied data or revision is no longer current.
 pub const RESULT_STALE: i32 = 10;
+/// The operation cannot run in the current state.
 pub const RESULT_STATE: i32 = -7;
+/// A required source of data, trust or evidence is unavailable.
 pub const RESULT_UNAVAILABLE: i32 = 9;
+/// The implementation cannot process this algorithm or format.
 pub const RESULT_UNSUPPORTED: i32 = -3;
+/// An argument violates the operation's input contract.
 pub const RSA_ARGUMENT: i32 = -4;
+/// The operation was cancelled before completion.
 pub const RSA_CANCELLED: i32 = 4;
+/// The operation failed. Check the function's input and state requirements.
 pub const RSA_ERROR: i32 = -6;
+/// Use the general odd public exponent policy.
 pub const RSA_EXPONENT_ANY_ODD: i32 = 1;
+/// Apply the FIPS public exponent range check.
 pub const RSA_EXPONENT_FIPS: i32 = 0;
+/// The input failed validation under the selected rules.
 pub const RSA_INVALID: i32 = -1;
+/// Retain the operation state and call the next step to continue.
 pub const RSA_IN_PROGRESS: i32 = 3;
+/// Public exponent used when generating an RSA key.
 pub const RSA_KEYGEN_PUBLIC_EXPONENT: i32 = 65537;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const RSA_LIMIT: i32 = -2;
+/// The operation completed successfully.
 pub const RSA_OK: i32 = 0;
+/// Size the RSA workspace in words for CRT validation or derivation.
 pub const RSA_OPERATION_CRT: i32 = 4;
+/// Size the RSA workspace in words for OAEP decryption.
 pub const RSA_OPERATION_DECRYPT: i32 = 6;
+/// Size the RSA workspace in words for OAEP encryption.
 pub const RSA_OPERATION_ENCRYPT: i32 = 1;
+/// Size the RSA workspace in words for key generation.
 pub const RSA_OPERATION_KEYGEN: i32 = 8;
+/// Size the RSA workspace in words for raw private exponentiation.
 pub const RSA_OPERATION_RAW_PRIVATE: i32 = 7;
+/// Size the RSA workspace in words for raw public exponentiation.
 pub const RSA_OPERATION_RAW_PUBLIC: i32 = 2;
+/// Size the RSA workspace in words for PKCS #1 v1.5 or PSS signing.
 pub const RSA_OPERATION_SIGN: i32 = 5;
+/// Size the RSA workspace in words for private key validation.
 pub const RSA_OPERATION_VALIDATE: i32 = 3;
+/// Size the RSA workspace in words for PKCS #1 v1.5 or PSS verification.
 pub const RSA_OPERATION_VERIFY: i32 = 0;
+/// The implementation cannot process this algorithm or format.
 pub const RSA_UNSUPPORTED: i32 = -3;
+/// Number of Miller-Rabin rounds per prime during RSA private key validation.
 pub const RSA_VALIDATION_ROUNDS: i32 = 65;
+/// Byte count for SCP02 card challenge.
 pub const SCP02_CARD_CHALLENGE_BYTES: usize = 6;
+/// Byte count for SCP02 sequence counter.
 pub const SCP02_SEQUENCE_COUNTER_BYTES: usize = 2;
+/// Byte count for SCP03 block.
 pub const SCP03_BLOCK_BYTES: usize = 16;
+/// Use 16-byte SCP03 challenges, cryptograms and transmitted MACs.
 pub const SCP03_S16: i32 = 16;
+/// Use 8-byte SCP03 challenges, cryptograms and transmitted MACs.
 pub const SCP03_S8: i32 = 8;
+/// Select SCP11a.
 pub const SCP11_A: i32 = 17;
+/// Check the BF20 application identifier prefix rule for application.
 pub const SCP11_AID_APPLICATION: i32 = 144;
+/// Check the BF20 application identifier prefix rule for delete.
 pub const SCP11_AID_DELETE: i32 = 142;
+/// Check the BF20 application identifier prefix rule for legacy install.
 pub const SCP11_AID_LEGACY_INSTALL: i32 = 138;
+/// Check the BF20 application identifier prefix rule for load file.
 pub const SCP11_AID_LOAD_FILE: i32 = 145;
+/// Check the BF20 application identifier prefix rule for upgrade.
 pub const SCP11_AID_UPGRADE: i32 = 143;
+/// Select SCP11b.
 pub const SCP11_B: i32 = 18;
+/// Implementation supports BF20 authorization rules for SCP11a.
 pub const SCP11_BF20_A: i32 = 4;
+/// Implementation supports BF20 authorization rules for SCP11c.
 pub const SCP11_BF20_C: i32 = 8;
+/// Select SCP11c.
 pub const SCP11_C: i32 = 19;
+/// Implementation supports SCP11 certificate chains.
 pub const SCP11_CERTIFICATE_CHAIN: i32 = 2;
+/// Read the GlobalPlatform certificate format for SCP11.
 pub const SCP11_CERTIFICATE_GP: i32 = 0;
+/// Read the X.509 certificate format for SCP11.
 pub const SCP11_CERTIFICATE_X509: i32 = 1;
+/// Implementation supports GlobalPlatform certificates.
 pub const SCP11_GP_CERTIFICATES: i32 = 16;
+/// Use the GlobalPlatform certificate key for key agreement.
 pub const SCP11_GP_KEY_AGREEMENT: i32 = 0;
+/// Use the GlobalPlatform certificate key to verify signatures.
 pub const SCP11_GP_SIGNATURE_VERIFICATION: i32 = 1;
+/// Check the SCP11 authorization limit for nonvolatile memory.
 pub const SCP11_MEMORY_NONVOLATILE: i32 = 131;
+/// Check the SCP11 authorization limit for volatile memory.
 pub const SCP11_MEMORY_VOLATILE: i32 = 130;
+/// Implementation supports a persistent off-card entity key.
 pub const SCP11_PERSISTENT_OCE_KEY: i32 = 1;
+/// Decode SCP11 STORE DATA objects in DGI format.
 pub const SCP11_STORE_DATA_DGI: i32 = 0;
+/// Decode SCP11 STORE DATA objects in TLV format.
 pub const SCP11_STORE_DATA_TLV: i32 = 1;
+/// Advertise support for SCP11a.
 pub const SCP11_SUPPORT_A: i32 = 1;
+/// Advertise support for SCP11b.
 pub const SCP11_SUPPORT_B: i32 = 2;
+/// Advertise support for SCP11c.
 pub const SCP11_SUPPORT_C: i32 = 4;
+/// SCP11 critical extension carrying authorization rules.
 pub const SCP11_X509_AUTHORIZATION: i32 = 0;
+/// Implementation supports X.509 certificates.
 pub const SCP11_X509_CERTIFICATES: i32 = 32;
+/// SCP11 critical extension carrying the subject identifier.
 pub const SCP11_X509_SUBJECT_ID: i32 = 1;
+/// An argument violates the operation's input contract.
 pub const SCP_ARGUMENT: i32 = -4;
+/// Apply the negotiated command protection before transmission.
 pub const SCP_COMMAND_PROTECT: i32 = 1;
+/// Process a protected command on the card side.
 pub const SCP_COMMAND_UNPROTECT: i32 = 2;
+/// The operation failed. Check the function's input and state requirements.
 pub const SCP_ERROR: i32 = -6;
+/// The input failed validation under the selected rules.
 pub const SCP_INVALID: i32 = -1;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const SCP_LIMIT: i32 = -2;
+/// The operation completed successfully.
 pub const SCP_OK: i32 = 0;
+/// Apply the negotiated response protection on the card side.
 pub const SCP_RESPONSE_PROTECT: i32 = 3;
+/// Process a protected response on the host side.
 pub const SCP_RESPONSE_UNPROTECT: i32 = 4;
+/// Select the card side of the secure channel.
 pub const SCP_ROLE_CARD: i32 = 2;
+/// Select the host side of the secure channel.
 pub const SCP_ROLE_HOST: i32 = 1;
+/// Command encryption bit in the EXTERNAL AUTHENTICATE security level.
 pub const SCP_SECURITY_C_ENCRYPTION: i32 = 2;
+/// Request command authentication in EXTERNAL AUTHENTICATE.
 pub const SCP_SECURITY_C_MAC: i32 = 1;
+/// Request a secure channel without subsequent message protection.
 pub const SCP_SECURITY_NONE: i32 = 0;
+/// Response encryption bit in the EXTERNAL AUTHENTICATE security level.
 pub const SCP_SECURITY_R_ENCRYPTION: i32 = 32;
+/// Request response authentication in EXTERNAL AUTHENTICATE.
 pub const SCP_SECURITY_R_MAC: i32 = 16;
+/// The exchange was aborted. Start a fresh handshake.
 pub const SCP_SESSION_ABORTED: i32 = 5;
+/// The secure channel is ready for a command.
 pub const SCP_SESSION_ACTIVE: i32 = 4;
+/// Session storage has no active handshake or channel.
 pub const SCP_SESSION_EMPTY: i32 = 0;
+/// The secure channel handshake has started.
 pub const SCP_SESSION_INITIALIZED: i32 = 1;
+/// The handshake has verified the peer cryptogram.
 pub const SCP_SESSION_PEER_AUTHENTICATED: i32 = 2;
+/// Process the pending response before starting another command.
 pub const SCP_SESSION_RESPONSE_PENDING: i32 = 3;
+/// Byte count for SCP TDEA challenge.
 pub const SCP_TDEA_CHALLENGE_BYTES: usize = 8;
+/// Byte count for SCP TDEA cryptogram.
 pub const SCP_TDEA_CRYPTOGRAM_BYTES: usize = 8;
+/// Byte count for SCP TDEA key.
 pub const SCP_TDEA_KEY_BYTES: usize = 16;
+/// The implementation cannot process this algorithm or format.
 pub const SCP_UNSUPPORTED: i32 = -3;
+/// Block size in bytes for SHA-1.
 pub const SHA1_BLOCKLEN: usize = 64;
+/// Digest length in bytes for SHA-1.
 pub const SHA1_DIGESTLEN: usize = 20;
+/// Block size in bytes for SHA-224.
 pub const SHA224_BLOCKLEN: usize = 64;
+/// Digest length in bytes for SHA-224.
 pub const SHA224_DIGESTLEN: usize = 28;
+/// Block size in bytes for SHA-256.
 pub const SHA256_BLOCKLEN: usize = 64;
+/// Digest length in bytes for SHA-256.
 pub const SHA256_DIGESTLEN: usize = 32;
+/// Block size in bytes for SHA-384.
 pub const SHA384_BLOCKLEN: usize = 128;
+/// Digest length in bytes for SHA-384.
 pub const SHA384_DIGESTLEN: usize = 48;
+/// Block size in bytes for SHA-512.
 pub const SHA512_BLOCKLEN: usize = 128;
+/// Digest length in bytes for SHA-512.
 pub const SHA512_DIGESTLEN: usize = 64;
+/// Select ECDSA as the signature scheme.
 pub const SIGNATURE_ECDSA: i32 = 0;
+/// Select RSA PSS as the signature scheme.
 pub const SIGNATURE_RSA_PSS: i32 = 2;
+/// Select RSA PKCS #1 v1.5 as the signature scheme.
 pub const SIGNATURE_RSA_V15: i32 = 1;
+/// Published snapshot accepting new readers.
 pub const SNAPSHOT_CURRENT: i32 = 2;
+/// The slot can be reused for a new snapshot.
 pub const SNAPSHOT_FREE: i32 = 0;
+/// The snapshot is staged for publication.
 pub const SNAPSHOT_PREPARED: i32 = 1;
+/// Previous snapshot retained until existing readers release it.
 pub const SNAPSHOT_RETIRED: i32 = 3;
+/// An argument violates the operation's input contract.
 pub const TLV_ARGUMENT: i32 = -4;
+/// Visitor event at the beginning of an element.
 pub const TLV_BEGIN: i32 = 0;
+/// Apply BER tag and length rules.
 pub const TLV_BER: i32 = 2;
+/// Visitor event at the end of an element.
 pub const TLV_CLOSE: i32 = 2;
+/// Apply DER tag and length rules.
 pub const TLV_DER: i32 = 0;
+/// Iteration reached the end of the input.
 pub const TLV_END: i32 = 1;
+/// The input failed validation under the selected rules.
 pub const TLV_INVALID: i32 = -1;
+/// Reading or writing through the configured transport failed.
 pub const TLV_IO: i32 = -5;
+/// Read ISO 7816 data objects without skipping padding.
 pub const TLV_ISO7816: i32 = 1;
+/// Allow 00 padding between ISO 7816 data objects.
 pub const TLV_ISO7816_PAD_ZERO: i32 = 3;
+/// Allow 00 and FF padding between ISO 7816 data objects.
 pub const TLV_ISO7816_PAD_ZERO_FF: i32 = 4;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const TLV_LIMIT: i32 = -2;
+/// Supply more bytes to complete the current TLV element.
 pub const TLV_MORE: i32 = 2;
+/// The operation completed successfully.
 pub const TLV_OK: i32 = 0;
+/// Maximum encoded tag length in bytes. ISO 7816 limits tags to three bytes.
 pub const TLV_TAG_BYTES: usize = 6;
+/// The implementation cannot process this algorithm or format.
 pub const TLV_UNSUPPORTED: i32 = -3;
+/// Visitor event carrying bytes of a primitive value.
 pub const TLV_VALUE: i32 = 1;
+/// An argument violates the operation's input contract.
 pub const TWIC_CCL_ARGUMENT: i32 = -4;
+/// The computed checksum differs from the supplied checksum.
 pub const TWIC_CCL_CHECKSUM_MISMATCH: i32 = 11;
+/// Length in bytes of a decoded FASC-N in a cancellation list record.
 pub const TWIC_CCL_FASCN_BYTES: usize = 25;
+/// The input failed validation under the selected rules.
 pub const TWIC_CCL_INVALID: i32 = -1;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const TWIC_CCL_LIMIT: i32 = -2;
+/// The operation completed successfully.
 pub const TWIC_CCL_OK: i32 = 0;
+/// Byte length of one cancellation list CSV record excluding the line ending.
 pub const TWIC_CCL_RECORD_BYTES: usize = 60;
+/// The output callback reported an error.
 pub const TWIC_CCL_SINK_ERROR: i32 = 12;
+/// The input callback reported an error.
 pub const TWIC_CCL_SOURCE_ERROR: i32 = 13;
+/// The supplied data or revision is no longer current.
 pub const TWIC_CCL_STALE: i32 = 10;
+/// A required source of data, trust or evidence is unavailable.
 pub const TWIC_CCL_UNAVAILABLE: i32 = 9;
+/// Apply the TWIC legacy card validation profile.
 pub const TWIC_LEGACY_CARD: i32 = 1;
+/// Apply the TWIC NEXGEN card validation profile.
 pub const TWIC_NEXGEN_CARD: i32 = 2;
+/// Select ECDSA P-384 for TWIC NEXGEN key proof.
 pub const TWIC_NEXGEN_PROOF_ECDSA_P384: i32 = 0;
+/// Use the alternate PIV application for NEXGEN key proof.
 pub const TWIC_NEXGEN_PROOF_PIV_ALTERNATE: i32 = 1;
+/// Use a 2048-bit RSA PKCS #1 v1.5 signature for TWIC NEXGEN key proof.
 pub const TWIC_NEXGEN_PROOF_RSA_2048_PKCS1_V15: i32 = 1;
+/// Use a 2048-bit RSA-PSS signature for TWIC NEXGEN key proof.
 pub const TWIC_NEXGEN_PROOF_RSA_2048_PSS: i32 = 2;
+/// Use the TWIC application for NEXGEN key proof.
 pub const TWIC_NEXGEN_PROOF_TWIC_APPLICATION: i32 = 0;
+/// Decode the TWIC Privacy Key from the hexadecimal ZTA barcode field.
 pub const TWIC_TPK_BARCODE_HEX: i32 = 1;
+/// Length in bytes of the decoded TWIC Privacy Key.
 pub const TWIC_TPK_BYTES: usize = 16;
+/// Decode the TWIC Privacy Key from the complete DFC101 container.
 pub const TWIC_TPK_CARD: i32 = 0;
+/// Decode the TWIC Privacy Key from the C0, C1 and C2 fields inside DFC101.
 pub const TWIC_TPK_CONTENTS: i32 = 2;
+/// Container identifier for the unsigned TWIC CHUID.
 pub const TWIC_UNSIGNED_CHUID_CONTAINER: i32 = 12290;
+/// Byte count for TWIC UUID.
 pub const TWIC_UUID_BYTES: usize = 16;
+/// Use the desktop preset to size the validation workspace.
 pub const VALIDATION_DESKTOP: i32 = 2;
+/// Use the micro preset to size the validation workspace.
 pub const VALIDATION_MICRO: i32 = 0;
+/// Use the mini preset to size the validation workspace.
 pub const VALIDATION_MINI: i32 = 1;
+/// Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE.
 pub const VALIDATION_REVOCATION_REQUIRED: i32 = 0;
+/// Check available evidence and inspect revocation_checked for gaps before accepting a path.
 pub const VALIDATION_REVOCATION_WHEN_AVAILABLE: i32 = 1;
+/// The major component of the native library version.
 pub const VERSION_MAJOR: i32 = 3;
+/// The minor component of the native library version.
 pub const VERSION_MINOR: i32 = 0;
+/// The patch component of the native library version.
 pub const VERSION_PATCH: i32 = 0;
+/// CertPathControls overrides the anchor certificate name constraints.
 pub const X509_ANCHOR_REPLACED_NAMES: i32 = 4;
+/// CertPathControls overrides the path length in basicConstraints.
 pub const X509_ANCHOR_REPLACED_PATH_LEN: i32 = 8;
+/// CertPathControls overrides policyConstraints and inhibitAnyPolicy.
 pub const X509_ANCHOR_REPLACED_POLICY_FLAGS: i32 = 2;
+/// CertPathControls overrides the anchor certificate policy set.
 pub const X509_ANCHOR_REPLACED_POLICY_SET: i32 = 1;
+/// Authorize this trust anchor to sign CRLs.
 pub const X509_ANCHOR_USAGE_CRL_SIGN: i32 = 1;
+/// Mask covering all supported CRL revocation reasons.
 pub const X509_CRL_ALL_REASONS: i32 = 510;
+/// Use complete CRLs alone for revocation checks.
 pub const X509_CRL_COMPLETE_ONLY: i32 = 0;
+/// Apply a matching delta CRL when one is available.
 pub const X509_CRL_DELTA_IF_AVAILABLE: i32 = 1;
+/// Require a matching delta CRL alongside the complete CRL.
 pub const X509_CRL_DELTA_REQUIRED: i32 = 2;
+/// The CRL includes an authority key identifier.
 pub const X509_CRL_EXT_AUTHORITY: i32 = 4;
+/// The CRL includes a delta CRL indicator.
 pub const X509_CRL_EXT_DELTA: i32 = 2;
+/// The CRL includes an issuing distribution point.
 pub const X509_CRL_EXT_DISTRIBUTION: i32 = 8;
+/// The CRL includes freshestCRL distribution points for delta CRLs.
 pub const X509_CRL_EXT_FRESHEST: i32 = 16;
+/// The CRL includes issuer alternative names.
 pub const X509_CRL_EXT_ISSUER_ALT: i32 = 32;
+/// The CRL includes a CRL number.
 pub const X509_CRL_EXT_NUMBER: i32 = 1;
+/// Order CRLs by CRL number.
 pub const X509_CRL_ORDER_NUMBER: i32 = 0;
+/// Use thisUpdate as the ordering field even when CRL numbers are present.
 pub const X509_CRL_ORDER_THIS_UPDATE: i32 = 1;
+/// Number of extension bits tracked per certificate in each path summary mask.
 pub const X509_EXTENSION_SUMMARY_SLOTS: i32 = 9;
+/// Number of borrowed extension values per certificate in the path workspace.
 pub const X509_EXTENSION_SUMMARY_VALUES: i32 = 5;
+/// Default work budget in units for native signature verification.
 pub const X509_NATIVE_DEFAULT_SIGNATURE_WORK: i32 = 32768;
+/// The OCSP responder reported an internal error.
 pub const X509_OCSP_INTERNAL_ERROR: i32 = 2;
+/// The OCSP responder rejected a malformed request.
 pub const X509_OCSP_MALFORMED_REQUEST: i32 = 1;
+/// The OCSP responder requires a signed request.
 pub const X509_OCSP_SIG_REQUIRED: i32 = 5;
+/// The responder returned a successful OCSP envelope. Verify the response and certificate status separately.
 pub const X509_OCSP_SUCCESSFUL: i32 = 0;
+/// The OCSP responder is temporarily unavailable.
 pub const X509_OCSP_TRY_LATER: i32 = 3;
+/// The OCSP responder declined authorization for this request.
 pub const X509_OCSP_UNAUTHORIZED: i32 = 6;
+/// The operation failed. Check the function's input and state requirements.
 pub const X509_PATH_ERROR: i32 = -6;
+/// Inhibit use of anyPolicy during certificate policy processing.
 pub const X509_PATH_INHIBIT_ANY_POLICY: i32 = 4;
+/// Require an explicit purpose match when extended key usage is present.
 pub const X509_PATH_INHIBIT_ANY_PURPOSE: i32 = 32;
+/// Inhibit certificate policy mapping during path validation.
 pub const X509_PATH_INHIBIT_MAPPING: i32 = 2;
+/// The input failed validation under the selected rules.
 pub const X509_PATH_INVALID: i32 = -1;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const X509_PATH_LIMIT: i32 = -2;
+/// Apply the requested extended key purpose only to the target certificate.
 pub const X509_PATH_PURPOSE_TARGET_ONLY: i32 = 64;
+/// Require an acceptable explicit certificate policy on the path.
 pub const X509_PATH_REQUIRE_EXPLICIT_POLICY: i32 = 1;
+/// Require the extendedKeyUsage extension for the target certificate.
 pub const X509_PATH_REQUIRE_EXTENDED_KEY_USAGE: i32 = 16;
+/// Require the keyUsage extension for the target certificate.
 pub const X509_PATH_REQUIRE_KEY_USAGE: i32 = 8;
+/// Validate the SCP11 path for an off-card entity and inspect the decoded restrictions.
 pub const X509_PATH_SCP11_OCE: i32 = 128;
+/// Validate the SCP11 path for a security domain and inspect the decoded restrictions.
 pub const X509_PATH_SCP11_SD: i32 = 256;
+/// The implementation cannot process this algorithm or format.
 pub const X509_PATH_UNSUPPORTED: i32 = -3;
+/// The certificate path satisfied the supplied validation policy.
 pub const X509_PATH_VALID: i32 = 0;
+/// Checked evidence reports the certificate as good.
 pub const X509_REVOCATION_GOOD: i32 = 1;
+/// Checked evidence identifies the certificate as revoked.
 pub const X509_REVOCATION_REVOKED: i32 = 2;
+/// Available evidence cannot establish revocation status.
 pub const X509_REVOCATION_UNDETERMINED: i32 = 0;
+/// The operation failed. Check the function's input and state requirements.
 pub const X509_SIGNATURE_ERROR: i32 = -6;
+/// The input failed validation under the selected rules.
 pub const X509_SIGNATURE_INVALID: i32 = -1;
+/// A resource limit was reached. Check capacities and the remaining work budget.
 pub const X509_SIGNATURE_LIMIT: i32 = -2;
+/// The implementation cannot process this algorithm or format.
 pub const X509_SIGNATURE_UNSUPPORTED: i32 = -3;
+/// The signature verified with the supplied key. Check certificate trust separately.
 pub const X509_SIGNATURE_VALID: i32 = 0;

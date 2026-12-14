@@ -27,6 +27,7 @@ pub struct Slot {
 }
 
 impl Slot {
+    /// Reserve an empty slot for a record.
     pub const fn new() -> Self {
         Self {
             snapshot: UnsafeCell::new(sys::TC_X509_store_snapshot {
@@ -74,6 +75,7 @@ pub struct Store<'slots, 'records> {
 }
 
 impl<'slots, 'records> Store<'slots, 'records> {
+    /// Use the supplied slots for publishing immutable views of certificate records.
     pub fn new(slots: &'slots mut [Slot]) -> Self {
         // The exclusive borrow also lets callers reopen a previously used arena.
         for slot in slots.iter_mut() {
@@ -89,6 +91,7 @@ impl<'slots, 'records> Store<'slots, 'records> {
         }
     }
 
+    /// Return the publication revision associated with this view.
     pub fn revision(&self) -> usize {
         // SAFETY: No callback or other thread mutates the store during a call.
         unsafe { (*self.native.get()).revision }

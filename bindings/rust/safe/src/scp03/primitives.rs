@@ -20,8 +20,10 @@ use tiny_crypto_c_sys as sys;
 #[repr(u8)]
 pub enum Mode {
     #[cfg(tc_capability = "scp03-s8")]
+    /// Use eight-byte secure messaging MACs.
     S8 = sys::TC_SCP03_mode_TC_SCP03_S8 as u8,
     #[cfg(tc_capability = "scp03-s16")]
+    /// Use 16-byte secure messaging MACs.
     S16 = sys::TC_SCP03_mode_TC_SCP03_S16 as u8,
 }
 
@@ -278,7 +280,9 @@ pub fn response_mac<'out>(
 /// Command and response encryption use distinct counter encodings.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Direction {
+    /// Command sent to the card.
     Command,
+    /// Response returned by the card.
     Response,
 }
 

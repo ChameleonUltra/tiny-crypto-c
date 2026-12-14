@@ -23,6 +23,7 @@ pub struct Application<'a> {
     pub algorithms: Option<&'a [u8]>,
     /// Limits for complete encoded APDUs.
     pub limits: CardLimits,
+    /// Credential profile used to interpret this record.
     pub profile: CardProfile,
     /// Profile version bytes from the SELECT response.
     pub version: [u8; 2],

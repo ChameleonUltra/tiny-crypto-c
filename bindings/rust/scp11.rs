@@ -31,10 +31,15 @@ use std::{cell::RefCell, rc::Rc};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum AidRule {
+    /// AID permission for a legacy installation request.
     LegacyInstall = constants::SCP11_AID_LEGACY_INSTALL as u8,
+    /// AID permission to delete an object.
     Delete = constants::SCP11_AID_DELETE as u8,
+    /// AID permission for an upgrade request.
     Upgrade = constants::SCP11_AID_UPGRADE as u8,
+    /// Permission applying to an application AID.
     Application = constants::SCP11_AID_APPLICATION as u8,
+    /// Permission applying to an executable load file AID.
     LoadFile = constants::SCP11_AID_LOAD_FILE as u8,
 }
 
@@ -42,7 +47,9 @@ pub enum AidRule {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum MemoryKind {
+    /// Memory released on power loss.
     Volatile = constants::SCP11_MEMORY_VOLATILE as u8,
+    /// Persistent storage on the card.
     Nonvolatile = constants::SCP11_MEMORY_NONVOLATILE as u8,
 }
 
@@ -50,7 +57,9 @@ pub enum MemoryKind {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum StoreDataFormat {
+    /// Data group identifier framing.
     Dgi = constants::SCP11_STORE_DATA_DGI as u8,
+    /// Tag, length and value framing.
     Tlv = constants::SCP11_STORE_DATA_TLV as u8,
 }
 
@@ -134,17 +143,25 @@ pub type Receipt = [u8; 16];
 #[derive(Clone, Copy, Debug)]
 #[repr(u32)]
 pub enum Curve {
+    /// NIST P-256, with 32-byte coordinates.
     P256 = ffi::TC_FFI_P256,
+    /// NIST P-384, with 48-byte coordinates.
     P384 = ffi::TC_FFI_P384,
+    /// NIST P-521, with 66-byte coordinates.
     P521 = ffi::TC_FFI_P521,
+    /// Brainpool P256r1, with 32-byte coordinates.
     BrainpoolP256 = ffi::TC_FFI_BRAINPOOL_P256,
+    /// Brainpool P384r1, with 48-byte coordinates.
     BrainpoolP384 = ffi::TC_FFI_BRAINPOOL_P384,
+    /// Brainpool P512r1 with 64-byte coordinates.
     BrainpoolP512 = ffi::TC_FFI_BRAINPOOL_P512,
 }
 
 /// Unverified fields borrowing the original response without status bytes.
 pub struct Response<'a> {
+    /// Security domain public point for this exchange.
     pub sd_public: &'a [u8],
+    /// Card receipt authenticating the key agreement transcript.
     pub receipt: &'a Receipt,
 }
 
@@ -206,18 +223,27 @@ pub fn x963_sha256(secret: &[u8], info: &[u8], output: &mut [u8]) -> Result<(), 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Role {
+    /// Host side of the exchange.
     Host = ffi::TC_FFI_SCP_HOST,
+    /// Card side of this exchange.
     Card = ffi::TC_FFI_SCP_CARD,
 }
 
 /// Leave fields unused by this role and variant empty.
 pub struct Agreement<'a> {
+    /// Curve that determines point format and scalar width.
     pub curve: Curve,
+    /// SCP11 variant that determines which keys participate in agreement.
     pub variant: Variant,
+    /// Local endpoint, host or card.
     pub role: Role,
+    /// Local long-term private scalar.
     pub static_private: &'a [u8],
+    /// Local one-use private scalar for this handshake.
     pub ephemeral_private: &'a [u8],
+    /// Peer's authenticated long-term public point.
     pub peer_static: &'a [u8],
+    /// Peer's ephemeral public point for this exchange.
     pub peer_ephemeral: &'a [u8],
 }
 
@@ -343,21 +369,32 @@ impl<'a> Transcript<'a> {
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Variant {
+    /// SCP11a with mutual authentication.
     A = ffi::TC_FFI_SCP11_A,
+    /// SCP11b with card authentication.
     B = ffi::TC_FFI_SCP11_B,
+    /// SCP11c with mutual authentication and group support.
     C = ffi::TC_FFI_SCP11_C,
 }
 
 /// Fields for the authentication command. Borrow the public point from a
 /// fresh host key pair. Supply empty slices for absent identifiers.
 pub struct AuthCommand<'a> {
+    /// Curve that determines point format and scalar width.
     pub curve: Curve,
+    /// SCP11 variant that determines which keys participate in agreement.
     pub variant: Variant,
+    /// Version number identifying the selected key set.
     pub key_version: u8,
+    /// Requested SCP11 protection level.
     pub key_usage: u8,
+    /// Key length in bytes.
     pub key_length: u8,
+    /// Host identifier carried in the command.
     pub host_id: &'a [u8],
+    /// Certification authority key identifier for certificate selection.
     pub ca_klcc_id: &'a [u8],
+    /// Encoded public point corresponding to the ephemeral scalar.
     pub ephemeral_public: &'a [u8],
 }
 
@@ -405,17 +442,24 @@ impl AuthCommand<'_> {
 /// Card Group ID in `sin_or_group`. Omit identifiers with empty slices.
 #[derive(Clone, Copy)]
 pub struct Settings<'a> {
+    /// Secure messaging MAC width, S8 or S16.
     pub mode: Mode,
+    /// Units of computation available for this operation.
     pub work_units: u32,
+    /// Security domain image number or group identifier.
     pub sin_or_group: &'a [u8],
+    /// Security domain identification number.
     pub sdin: &'a [u8],
 }
 
 /// Lengths in bytes after decoding the authentication command.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Requirements {
+    /// Key length in bytes.
     pub key_length: usize,
+    /// Size of temporary storage in bytes.
     pub scratch_bytes: usize,
+    /// Number of bytes required for the encoded reply.
     pub reply_bytes: usize,
 }
 
@@ -423,8 +467,11 @@ pub struct Requirements {
 /// SCP11b takes an empty host static private key.
 #[derive(Clone, Copy)]
 pub struct HostKeys<'a> {
+    /// Trusted card key material used to authenticate the peer.
     pub trusted_card: &'a [u8],
+    /// Local long-term private scalar.
     pub static_private: &'a [u8],
+    /// Local one-use private scalar for this handshake.
     pub ephemeral_private: &'a [u8],
 }
 
@@ -433,9 +480,13 @@ pub struct HostKeys<'a> {
 /// supply a fresh ephemeral private key and matching public point.
 #[derive(Clone, Copy)]
 pub struct CardKeys<'a> {
+    /// Trusted host key material used to authenticate the peer.
     pub trusted_host: &'a [u8],
+    /// Local long-term private scalar.
     pub static_private: &'a [u8],
+    /// Local one-use private scalar for this handshake.
     pub ephemeral_private: &'a [u8],
+    /// Card public point paired with the private key.
     pub card_public: &'a [u8],
 }
 

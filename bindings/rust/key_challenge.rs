@@ -9,11 +9,17 @@ use super::{
 };
 
 #[derive(Clone, Copy, Debug)]
+/// Signature method used to check a key possession challenge.
 pub enum Scheme {
+    /// Verify an elliptic curve digital signature.
     Ecdsa,
+    /// RSA signature with PKCS #1 v1.5 encoding.
     RsaV15,
+    /// RSA-PSS signature with explicit mask digest and salt length.
     RsaPss {
+        /// Digest used by the mask generation function.
         mgf_hash: Algorithm,
+        /// Length of the PSS salt in bytes.
         salt_length: u32,
     },
 }

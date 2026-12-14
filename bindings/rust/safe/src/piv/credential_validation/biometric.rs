@@ -16,6 +16,7 @@ use tiny_crypto_c_sys as sys;
 
 /// The BC field value after any outer TWIC privacy-key decryption.
 pub struct BiometricRequest<'input> {
+    /// Signed biometric information in CBEFF format.
     pub cbeff: &'input [u8],
     /// Select fingerprint template or face image. Iris is unsupported.
     pub format: Format,
@@ -28,13 +29,19 @@ pub struct BiometricRequest<'input> {
 /// Authenticated CBEFF views and signer evidence. A successful signature
 /// check is separate from matching a biometric to a person.
 pub struct BiometricReport<'input> {
+    /// Length encoding for command APDUs.
     pub format: Format,
+    /// Metadata authenticated with the biometric record.
     pub metadata: Metadata<'input>,
+    /// Verified biometric record bytes.
     pub record: &'input [u8],
     /// The accepted CHUID signer or a distinct embedded signer.
     pub signer: &'input [u8],
+    /// Credential profile used to interpret this record.
     pub profile: Profile,
+    /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
+    /// Whether revocation evidence was checked during validation.
     pub revocation_checked: bool,
 }
 

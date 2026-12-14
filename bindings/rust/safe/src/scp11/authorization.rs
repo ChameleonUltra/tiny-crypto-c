@@ -15,10 +15,15 @@ use tiny_crypto_c_sys as sys;
 )]
 #[repr(u32)]
 pub enum AidRule {
+    /// AID permission for a legacy installation request.
     LegacyInstall = sys::TC_SCP11_aid_rule_TC_SCP11_AID_LEGACY_INSTALL as u32,
+    /// AID permission to delete an object.
     Delete = sys::TC_SCP11_aid_rule_TC_SCP11_AID_DELETE as u32,
+    /// AID permission for an upgrade request.
     Upgrade = sys::TC_SCP11_aid_rule_TC_SCP11_AID_UPGRADE as u32,
+    /// Permission applying to an application AID.
     Application = sys::TC_SCP11_aid_rule_TC_SCP11_AID_APPLICATION as u32,
+    /// Permission applying to an executable load file AID.
     LoadFile = sys::TC_SCP11_aid_rule_TC_SCP11_AID_LOAD_FILE as u32,
 }
 
@@ -30,7 +35,9 @@ pub enum AidRule {
 )]
 #[repr(u32)]
 pub enum MemoryKind {
+    /// Memory released on power loss.
     Volatile = sys::TC_SCP11_memory_kind_TC_SCP11_MEMORY_VOLATILE as u32,
+    /// Persistent storage on the card.
     Nonvolatile = sys::TC_SCP11_memory_kind_TC_SCP11_MEMORY_NONVOLATILE as u32,
 }
 
@@ -42,7 +49,9 @@ pub enum MemoryKind {
 )]
 #[repr(u32)]
 pub enum StoreDataFormat {
+    /// Data group identifier framing.
     Dgi = sys::TC_SCP11_store_data_format_TC_SCP11_STORE_DATA_DGI as u32,
+    /// Tag, length and value framing.
     Tlv = sys::TC_SCP11_store_data_format_TC_SCP11_STORE_DATA_TLV as u32,
 }
 
@@ -137,7 +146,9 @@ impl<'a> Authorizations<'a> {
 
 /// One SCP11-specific critical X.509 extension.
 pub enum CertificateExtension<'a> {
+    /// Extension carrying the peer's permissions.
     Authorization(Authorizations<'a>),
+    /// Extension identifying the certificate subject.
     SubjectId(&'a [u8]),
 }
 

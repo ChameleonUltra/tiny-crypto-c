@@ -20,6 +20,7 @@ impl Workspace {
     /// Number of bytes occupied by this workspace in the selected build.
     pub const BYTES: usize = core::mem::size_of::<Self>();
 
+    /// Initialize empty storage for reuse by the caller.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }

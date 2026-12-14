@@ -10,15 +10,25 @@ use super::{
 /// Element capacities for one reusable arena.
 #[derive(Debug, Copy, Clone)]
 pub struct Capacity {
+    /// Maximum number of nested processing frames.
     pub frames: usize,
+    /// Slots for detecting duplicate extension OIDs.
     pub oids: usize,
+    /// Capacity for Unicode scalars used in name comparison.
     pub name_scalars: usize,
+    /// Capacity for attributes used in name comparison.
     pub name_attributes: usize,
+    /// Number of policy tree nodes available.
     pub policy_nodes: usize,
+    /// Capacity for links between policy tree nodes.
     pub policy_edges: usize,
+    /// Capacity for expected policy identifiers.
     pub policy_expected: usize,
+    /// Capacity for issuer-to-subject policy mappings.
     pub policy_mappings: usize,
+    /// Capacity for accepted policy identifiers.
     pub policies: usize,
+    /// Certificate path workspace capacity.
     pub path: usize,
 }
 
@@ -41,16 +51,24 @@ impl Default for Capacity {
 
 /// Nonempty purpose and nonzero key usage require the corresponding extensions.
 pub struct Policy<'a> {
+    /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
+    /// Resource limits applied when processing the certificate path.
     pub limits: ParseLimits,
+    /// Intended use of the target certificate.
     pub purpose: &'a [u8],
+    /// Key usage bits required in the target certificate. Zero disables this requirement.
     pub key_usage: u16,
+    /// Options controlling policy evaluation.
     pub flags: u32,
+    /// Clock difference allowed by the time checks, in seconds.
     pub skew_seconds: u32,
+    /// Policy identifiers accepted at the start of validation.
     pub initial_policies: &'a [&'a [u8]],
 }
 
 impl Policy<'_> {
+    /// Initialize path validation at the supplied UTC time with explicit parser limits.
     pub fn new(at: UtcTime, limits: ParseLimits) -> Self {
         Self {
             at,
@@ -67,9 +85,13 @@ impl Policy<'_> {
 /// Selected intermediates in anchor-to-target order and copied accepted OID contents.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Report {
+    /// Position of the selected anchor in the caller's list.
     pub anchor_index: usize,
+    /// Input indices of the intermediate certificates, in path order.
     pub intermediate_indices: Vec<usize>,
+    /// Policies accepted for the validated path.
     pub policies: Vec<Vec<u8>>,
+    /// Units consumed while validating this path.
     pub work_used: usize,
 }
 
@@ -81,6 +103,8 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// Allocate aligned storage for the declared capacity. Returns an error if the profile cannot
+    /// support it.
     pub fn new(c: Capacity) -> Result<Self, Error> {
         let counts = [
             c.frames,
@@ -113,6 +137,7 @@ impl Workspace {
             policies: c.policies,
         })
     }
+    /// Return the allocated workspace size in bytes.
     pub fn size(&self) -> usize {
         self.native.capacity
     }
@@ -226,13 +251,21 @@ impl Workspace {
 
 /// Bound responder search and freshness for one OCSP response.
 pub struct OcspPolicy<'a> {
+    /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
+    /// Limits for processing the supplied OCSP response.
     pub limits: ParseLimits,
+    /// Maximum number of OCSP single responses to inspect.
     pub max_responses: usize,
+    /// Upper bound on the number of certificates processed.
     pub max_certificates: usize,
+    /// Untrusted certificates available for path construction.
     pub candidates: &'a [&'a [u8]],
+    /// Nonce carried in this exchange.
     pub nonce: &'a [u8],
+    /// Clock difference allowed by the time checks, in seconds.
     pub skew_seconds: u32,
+    /// Maximum accepted age of revocation evidence, in seconds.
     pub max_age_seconds: u32,
 }
 
@@ -240,14 +273,23 @@ pub struct OcspPolicy<'a> {
 /// needs a separate revocation check before relying on a good result.
 #[derive(Debug)]
 pub struct VerifiedOcsp {
+    /// Whether the verified response marks the certificate revoked.
     pub revoked: bool,
+    /// Time the responder signed the OCSP response.
     pub produced_at: UtcTime,
+    /// Time for which the issuer asserted this status.
     pub this_update: UtcTime,
+    /// Time a newer status is expected, if supplied.
     pub next_update: Option<UtcTime>,
+    /// Revocation time reported by the issuer.
     pub revoked_at: Option<UtcTime>,
+    /// Reason code reported by the issuer, when present.
     pub reason: Option<u32>,
+    /// Identity asserted by the response signer.
     pub responder: Option<Vec<u8>>,
+    /// Whether the responder certificate contains the OCSP no-check extension.
     pub responder_nocheck: bool,
+    /// Work units left after the operation.
     pub remaining: usize,
 }
 

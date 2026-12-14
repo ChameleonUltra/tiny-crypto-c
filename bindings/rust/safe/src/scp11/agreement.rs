@@ -10,8 +10,10 @@ use tiny_crypto_c_sys as sys;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AgreementRole {
     #[cfg(tc_capability = "scp11-host-core")]
+    /// Host side of the exchange.
     Host,
     #[cfg(tc_capability = "scp11-card-core")]
+    /// Card side of this exchange.
     Card,
 }
 
@@ -19,8 +21,11 @@ pub enum AgreementRole {
 /// SharedInfo encoding for the negotiated variant, usage, width and identifiers.
 /// Use the handshake API when establishing a secure channel.
 pub struct KeyAgreement<'a> {
+    /// Local endpoint for the key agreement.
     pub role: AgreementRole,
+    /// SCP11 variant that determines which keys participate in agreement.
     pub variant: Variant,
+    /// Curve that determines point format and scalar width.
     pub curve: Curve,
     /// Required except on the SCP11b host.
     pub local_static_private: Option<&'a [u8]>,
@@ -30,6 +35,7 @@ pub struct KeyAgreement<'a> {
     pub peer_static_public: Option<&'a [u8]>,
     /// Uncompressed SEC 1 point. Omit on the SCP11c host.
     pub peer_ephemeral_public: Option<&'a [u8]>,
+    /// Context bytes bound into the shared secret derivation.
     pub shared_info: &'a [u8],
 }
 

@@ -48,7 +48,9 @@ pub use status_word::*;
 #[cfg(any(tc_piv_verify, tc_piv_discovery_pin))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PinReference {
+    /// Use the application-specific PIN reference.
     Application,
+    /// Use the card-wide PIN reference.
     Global,
 }
 
@@ -69,8 +71,11 @@ use tiny_crypto_c_sys as sys;
 #[cfg(any(tc_piv_application, tc_capability = "piv-link-state", tc_piv_key_proof))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CardProfile {
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv,
+    /// Legacy TWIC profile.
     TwicLegacy,
+    /// NEXGEN TWIC profile.
     TwicNexgen,
 }
 

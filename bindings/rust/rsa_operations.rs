@@ -13,25 +13,41 @@ use super::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
+/// Select the operation before requesting an RSA work estimate.
 pub enum Operation {
+    /// Check the consistency of the private key components.
     Validate = ffi::TC_FFI_RSA_VALIDATE,
+    /// Check the supplied Chinese remainder parameters against the key.
     ValidateCrt = ffi::TC_FFI_RSA_VALIDATE_CRT,
+    /// Derive the Chinese remainder parameters from the private key.
     DeriveCrt = ffi::TC_FFI_RSA_DERIVE_CRT,
+    /// Apply the private RSA primitive to an encoded representative.
     Private = ffi::TC_FFI_RSA_PRIVATE,
+    /// Sign a digest using PKCS #1 v1.5 encoding.
     SignV15 = ffi::TC_FFI_RSA_SIGN_V15,
+    /// Sign a digest using PSS encoding.
     SignPss = ffi::TC_FFI_RSA_SIGN_PSS,
+    /// Encrypt a message using RSA-OAEP.
     Encrypt = ffi::TC_FFI_RSA_ENCRYPT,
+    /// Decrypt and verify the RSA-OAEP encoding.
     Decrypt = ffi::TC_FFI_RSA_DECRYPT,
     /// Query the OAEP padding cost separately.
     Padding = ffi::TC_FFI_RSA_PADDING,
 }
 
+/// Algorithm parameters and work controls for one RSA operation.
 pub struct Options<'a> {
+    /// RSA operation to validate or perform.
     pub operation: Operation,
+    /// Hash for the selected RSA scheme, when required.
     pub hash: Option<Algorithm>,
+    /// Digest used by the mask generation function.
     pub mgf: Option<Algorithm>,
+    /// Length of the PSS salt in bytes.
     pub salt_length: u32,
+    /// OAEP label bytes. Decryption must use the same label.
     pub label: &'a [u8],
+    /// Limit on attempts allowed for this operation.
     pub attempts: u32,
     /// Allow legacy exponents when validating a key.
     pub any_odd: bool,
@@ -47,6 +63,7 @@ fn parts(key: &[&[u8]]) -> Result<[ffi::TC_FFI_bytes; 8], Error> {
 }
 
 impl<'a> Options<'a> {
+    /// Build the default parameters for the selected RSA operation.
     pub fn new(operation: Operation) -> Self {
         Self {
             operation,
@@ -59,6 +76,8 @@ impl<'a> Options<'a> {
         }
     }
 
+    /// Return the work units needed for this operation and key, or an error for an unsupported
+    /// combination.
     pub fn cost(&self, key: &[&[u8]]) -> Result<u32, Error> {
         let descriptors = parts(key)?;
         let mut cost = 0;

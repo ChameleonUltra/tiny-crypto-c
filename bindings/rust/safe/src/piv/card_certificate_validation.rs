@@ -48,7 +48,9 @@ impl<'der, 'guid> Request<'der, 'guid> {
 /// The accepted path and identifiers borrow the original certificate.
 #[derive(Debug)]
 pub struct Report<'der> {
+    /// Result of validating the certificate path.
     pub path: CertificateReport<'der>,
+    /// Identity values extracted from the certificate.
     pub identifiers: Identifiers<'der>,
 }
 

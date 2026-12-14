@@ -46,10 +46,12 @@ pub struct SignatureBudget {
 }
 
 impl SignatureBudget {
+    /// Limit the total work available for signature processing.
     pub const fn new(units: usize) -> Self {
         Self { remaining: units }
     }
 
+    /// Work units left after the operation.
     pub const fn remaining(&self) -> usize {
         self.remaining
     }
@@ -425,8 +427,11 @@ where
 /// Ordered message segments and their DER signature metadata.
 #[cfg(tc_x509_message_input)]
 pub struct SignedMessage<'a> {
+    /// Ordered message segments hashed as a single concatenation.
     pub parts: &'a [MessagePart<'a>],
+    /// Signature scheme and parameters required to verify these bytes.
     pub algorithm: AlgorithmIdentifier<'a>,
+    /// Signature bytes to check against the original signed data.
     pub signature: &'a [u8],
 }
 
@@ -598,15 +603,23 @@ fn with_certificate_provider(
 #[cfg(tc_x509_digest_input)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DigestSignature {
+    /// Verify an elliptic curve digital signature.
     Ecdsa {
+        /// Message digest algorithm used by the signature scheme.
         hash: crate::DigestAlgorithm,
     },
+    /// RSA signature with PKCS #1 v1.5 encoding.
     RsaPkcs1v15 {
+        /// Message digest algorithm used by the signature scheme.
         hash: crate::DigestAlgorithm,
     },
+    /// RSA-PSS signature with explicit mask digest and salt length.
     RsaPss {
+        /// Message digest algorithm used by the signature scheme.
         hash: crate::DigestAlgorithm,
+        /// Digest used by the mask generation function.
         mgf_hash: crate::DigestAlgorithm,
+        /// Length of the PSS salt in bytes.
         salt_bytes: u32,
     },
 }
@@ -665,8 +678,11 @@ impl DigestSignature {
 /// Digest and signature for a resolved signature algorithm.
 #[cfg(tc_x509_digest_input)]
 pub struct SignedDigest<'a> {
+    /// Precomputed message hash required by the signature algorithm.
     pub digest: &'a [u8],
+    /// Signature scheme and parameters required to verify these bytes.
     pub algorithm: DigestSignature,
+    /// Signature bytes to check against the original signed data.
     pub signature: &'a [u8],
 }
 

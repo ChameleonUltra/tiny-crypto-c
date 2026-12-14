@@ -37,8 +37,11 @@ pub(super) fn read_tree<'input, const N: usize>(
 /// One event with a byte offset in the entire field and a zero-based depth.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Event<'bytes> {
+    /// Byte offset within the original encoding.
     pub offset: usize,
+    /// Number of enclosing constructed elements.
     pub depth: usize,
+    /// Traversal event at this position in the encoded input.
     pub kind: EventKind,
     /// The exact header, a primitive value chunk, or a BER end-of-contents marker.
     /// A definite close has an empty slice.

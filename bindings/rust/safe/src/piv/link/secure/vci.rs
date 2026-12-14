@@ -11,15 +11,20 @@ pub const DISCOVERY_RESPONSE_BYTES: usize =
 /// The card's authenticated virtual contact interface policy.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum VciPolicy {
+    /// Virtual contact cannot be established.
     Unavailable,
+    /// The card requires a pairing code before virtual contact.
     PairingRequired,
+    /// Establish virtual contact when the card permits it without pairing.
     WithoutPairing,
 }
 
 /// How the virtual contact interface was opened.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum VciMode {
+    /// Establish virtual contact using the pairing code.
     Paired,
+    /// Establish virtual contact when the card permits it without pairing.
     WithoutPairing,
 }
 
@@ -101,6 +106,7 @@ impl<'secure, 'link, T: Transport> ProtectedLink<'secure, 'link, T> {
 }
 
 impl<T: Transport> VciDiscovery<'_, '_, '_, T> {
+    /// Return the pairing requirement from the discovery object.
     pub fn policy(&self) -> VciPolicy {
         let policy = u32::from(self.discovery.policy);
         if policy & sys::TC_PIV_POLICY_VCI == 0 {

@@ -15,14 +15,23 @@ layout_enum!(
     /// X.509 key metadata uses native curve identifiers, including curves
     /// outside the installed point-operation API.
     NamedCurve {
+        /// NIST P-192, with 24-byte coordinates.
         P192=EC_P192,
+        /// NIST P-224, with 28-byte coordinates.
         P224=EC_P224,
+        /// NIST P-256, with 32-byte coordinates.
         P256=EC_P256,
+        /// NIST P-384, with 48-byte coordinates.
         P384=EC_P384,
+        /// NIST P-521, with 66-byte coordinates.
         P521=EC_P521,
+        /// SEC 2 secp256k1, with 32-byte coordinates.
         Secp256k1=EC_SECP256K1,
+        /// Brainpool P256r1, with 32-byte coordinates.
         BrainpoolP256=EC_BRAINPOOL_P256,
+        /// Brainpool P384r1, with 48-byte coordinates.
         BrainpoolP384=EC_BRAINPOOL_P384,
+        /// Brainpool P512r1 with 64-byte coordinates.
         BrainpoolP512=EC_BRAINPOOL_P512,
     }
 );
@@ -30,28 +39,46 @@ layout_enum!(
 /// Decoded key fields. Unknown algorithms retain the original OID and key bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PublicKeyKind<'a> {
+    /// RSA public key with a modulus and exponent.
     Rsa {
+        /// RSA modulus n, in big-endian order.
         modulus: &'a [u8],
+        /// RSA public exponent e, in big-endian order.
         exponent: &'a [u8],
+        /// Whether the key identifies RSA-PSS as its only permitted scheme.
         pss_only: bool,
     },
+    /// Elliptic curve public key.
     Ec {
+        /// Curve that determines point format and scalar width.
         curve: Option<NamedCurve>,
+        /// Encoded OID contents, excluding the ASN.1 tag and length.
         curve_oid: &'a [u8],
     },
+    /// Digital Signature Algorithm key.
     Dsa,
+    /// EdDSA key on Ed25519.
     Ed25519,
+    /// EdDSA key on Ed448.
     Ed448,
+    /// X25519 key agreement key.
     X25519,
+    /// X448 key agreement key.
     X448,
+    /// Value outside the set recognized by this reader.
     Unknown,
 }
 
 #[derive(Debug)]
+/// Parsed subject public key and its algorithm metadata. Verify the key before use.
 pub struct PublicKey<'a> {
+    /// Algorithm identifier for this public key.
     pub algorithm: Algorithm<'a>,
+    /// Original key encoding retained for verification.
     pub encoded_key: &'a [u8],
+    /// Parsed key type and algorithm-specific parameters.
     pub kind: PublicKeyKind<'a>,
+    /// Recognized key size in bits, when known.
     pub bits: Option<NonZeroU32>,
 }
 
@@ -102,18 +129,26 @@ impl<'a> PublicKey<'a> {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// Policy restrictions applied at the start of path validation.
 pub struct PolicyFlags {
+    /// Whether an acceptable explicit certificate policy is required.
     pub require_explicit_policy: bool,
+    /// Whether to inhibit policy mapping.
     pub inhibit_mapping: bool,
+    /// Whether to inhibit the anyPolicy identifier.
     pub inhibit_any_policy: bool,
 }
 
 /// Controls in certPath that replace corresponding certificate constraints.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ReplacedControls {
+    /// Whether path controls replace the certificate policy set.
     pub policy_set: bool,
+    /// Whether path controls replace certificate policy processing flags.
     pub policy_flags: bool,
+    /// Whether path controls replace the certificate's name constraints.
     pub name_constraints: bool,
+    /// Whether path controls replace the certificate's path length limit.
     pub path_length: bool,
 }
 
@@ -122,15 +157,23 @@ pub struct ReplacedControls {
 pub struct TrustAnchor<'a> {
     /// Complete DER Name when path controls are present.
     pub subject: Option<&'a [u8]>,
+    /// Candidate anchor key. Establish trust in its source before use.
     pub public_key: PublicKey<'a>,
+    /// Name constraints imposed by this anchor.
     pub names: NameConstraints<'a>,
+    /// Key identifier from the anchor record.
     pub key_identifier: Option<&'a [u8]>,
+    /// Display name supplied for the trust anchor.
     pub title: Option<&'a str>,
+    /// Language tag associated with the anchor title.
     pub title_language: Option<&'a str>,
     /// CertificatePolicies SEQUENCE contents.
     pub policy_set: Option<&'a [u8]>,
+    /// Options controlling certificate policy processing.
     pub policy_flags: PolicyFlags,
+    /// Whether this anchor permits the key to sign CRLs.
     pub allows_crl_signing: bool,
+    /// Anchor constraints that replace the original controls.
     pub replaced_controls: ReplacedControls,
     /// Maximum number of non-self-issued intermediates below the anchor.
     pub path_length: Option<usize>,
@@ -138,6 +181,7 @@ pub struct TrustAnchor<'a> {
     pub x509_unusable: bool,
     /// TrustAnchorInfo extensions, separate from the certificate's own extensions.
     pub extensions: Option<&'a [u8]>,
+    /// Extensions inherited from the anchor certificate.
     pub certificate_extensions: Option<&'a [u8]>,
 }
 

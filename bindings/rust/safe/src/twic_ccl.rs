@@ -88,9 +88,13 @@ fn ccl_status(raw: sys::TC_result) -> Result<(), CclError> {
 #[cfg(any(tc_capability = "twic-ccl-row", tc_capability = "twic-ccl-stream"))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Record {
+    /// FASC-N identifying the cancelled credential.
     pub fascn: Fascn,
+    /// Calendar year.
     pub year: u16,
+    /// Month number, starting with January as 1.
     pub month: u8,
+    /// Day of the month, starting at 1.
     pub day: u8,
 }
 
@@ -139,7 +143,9 @@ pub fn contains(csv: &[u8], fascn: &Fascn, max_records: usize) -> Result<bool, C
 ))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Publication {
+    /// Publication time attributed to the cancellation list.
     pub published_at: u64,
+    /// Time the local reader received the list.
     pub received_at: u64,
 }
 
@@ -160,7 +166,9 @@ impl Publication {
 #[cfg(tc_capability = "twic-ccl-freshness")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Freshness {
+    /// Time against which the publication age is measured.
     pub now: u64,
+    /// Maximum permitted age of the cancellation list.
     pub max_age: u64,
     /// Persist the floor to reject older publications after restart.
     pub minimum_publication: u64,

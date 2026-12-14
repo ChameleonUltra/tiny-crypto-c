@@ -51,6 +51,7 @@ impl Slot {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RsaPadding {
     #[cfg(tc_piv_key_proof_rsa_v15)]
+    /// RSA signature with PKCS #1 v1.5 encoding.
     Pkcs1v15,
     /// PSS with MGF1-SHA-256 and a 32-byte random salt.
     #[cfg(tc_piv_key_proof_rsa_pss)]
@@ -63,6 +64,7 @@ pub enum RsaPadding {
 pub struct Parameters {
     /// Algorithm identifier from SP 800-78-5 Table 9.
     pub algorithm: u8,
+    /// Signature bytes to check against the original signed data.
     pub signature: DigestSignature,
 }
 
@@ -163,7 +165,9 @@ pub struct Request<'cert, 'der> {
     /// Validate the certificate's trust, revocation status, and binding to the
     /// card and slot before proving possession.
     pub certificate: &'cert Certificate<'der>,
+    /// Key slot to challenge.
     pub slot: Slot,
+    /// Policy applied to this operation.
     pub policy: Policy,
 }
 
@@ -171,8 +175,10 @@ pub struct Request<'cert, 'der> {
 pub struct Workspace(pub(super) MaybeUninit<sys::TC_PIV_key_proof_workspace>);
 
 impl Workspace {
+    /// Storage size required in bytes for this build.
     pub const BYTES: usize = core::mem::size_of::<Self>();
 
+    /// Initialize empty storage for reuse by the caller.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }

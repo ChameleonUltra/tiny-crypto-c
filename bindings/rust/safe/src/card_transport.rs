@@ -21,6 +21,7 @@ use tiny_crypto_c_sys as sys;
 ))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LengthFormat {
+    /// Use short APDU lengths. Le zero represents 256 response bytes.
     Short,
     /// Use extended length fields only when short fields cannot represent the lengths.
     Extended,

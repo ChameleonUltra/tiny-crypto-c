@@ -39,6 +39,7 @@ pub fn algorithm_identifier(input: &[u8]) -> Result<AlgorithmIdentifier<'_>, Err
 /// The fields of a SubjectPublicKeyInfo.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SubjectPublicKeyInfo<'input> {
+    /// Key algorithm declared by the enclosing ASN.1 structure.
     pub algorithm: AlgorithmIdentifier<'input>,
     /// The nonempty, byte-aligned public key payload.
     pub key: &'input [u8],
@@ -61,11 +62,13 @@ pub fn subject_public_key(input: &[u8]) -> Result<SubjectPublicKeyInfo<'_>, Erro
 /// Fields of a PKCS #8 PrivateKeyInfo or RFC 5958 OneAsymmetricKey.
 /// The slices borrow secret material from the input. Keep the input private.
 pub struct PrivateKeyInfo<'input> {
+    /// Key algorithm declared by the enclosing ASN.1 structure.
     pub algorithm: AlgorithmIdentifier<'input>,
     /// The privateKey OCTET STRING contents, in the algorithm's format.
     pub key: &'input [u8],
     /// The contents of the optional IMPLICIT attribute set.
     pub attributes: Option<&'input [u8]>,
+    /// Optional public key carried with the private key.
     pub public_key: Option<BitString<'input>>,
 }
 
@@ -98,7 +101,9 @@ pub fn private_key_info(input: &[u8]) -> Result<PrivateKeyInfo<'_>, Error> {
 /// The unsigned big-endian magnitudes of a PKCS #1 RSA public key.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RsaPublicKey<'input> {
+    /// RSA modulus n, in big-endian order.
     pub modulus: &'input [u8],
+    /// RSA public exponent e, in big-endian order.
     pub exponent: &'input [u8],
 }
 
@@ -116,12 +121,19 @@ pub fn rsa_public_key(input: &[u8]) -> Result<RsaPublicKey<'_>, Error> {
 /// The unsigned big-endian components of a two-prime PKCS #1 private key.
 /// The caller retains ownership of the secret input.
 pub struct RsaPrivateKey<'input> {
+    /// RSA modulus n, in big-endian order.
     pub modulus: &'input [u8],
+    /// RSA public exponent e, in big-endian order.
     pub public_exponent: &'input [u8],
+    /// RSA private exponent d, in big-endian order.
     pub private_exponent: &'input [u8],
+    /// First RSA prime factor p.
     pub prime1: &'input [u8],
+    /// Second RSA prime factor q.
     pub prime2: &'input [u8],
+    /// Private exponent reduced modulo p − 1.
     pub exponent1: &'input [u8],
+    /// Private exponent reduced modulo q − 1.
     pub exponent2: &'input [u8],
     /// The CRT coefficient `q^-1 mod p`.
     pub coefficient: &'input [u8],
@@ -153,7 +165,9 @@ pub fn rsa_private_key(input: &[u8]) -> Result<RsaPrivateKey<'_>, Error> {
 /// The two positive magnitudes in a DER ECDSA signature.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EcdsaSignature<'input> {
+    /// First ECDSA signature integer.
     pub r: &'input [u8],
+    /// Second ECDSA signature integer.
     pub s: &'input [u8],
 }
 
@@ -171,15 +185,20 @@ pub fn ecdsa_signature(input: &[u8]) -> Result<EcdsaSignature<'_>, Error> {
 /// The RSA algorithm declared by a PKCS #8 private key.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RsaKeyAlgorithm {
+    /// RSA key with the rsaEncryption identifier.
     RsaEncryption,
+    /// RSA key restricted to the PSS signature scheme.
     RsassaPss,
 }
 
 #[cfg(tc_capability = "der-rsa-key-read")]
 /// A PKCS #8 container holding a two-prime RSA private key.
 pub struct RsaPrivateKeyInfo<'input> {
+    /// Key algorithm declared by the enclosing ASN.1 structure.
     pub algorithm: RsaKeyAlgorithm,
+    /// Enclosing PKCS #8 private key information.
     pub container: PrivateKeyInfo<'input>,
+    /// RSA key components decoded from the container.
     pub components: RsaPrivateKey<'input>,
 }
 
@@ -207,10 +226,15 @@ pub use crate::DigestAlgorithm as SignatureHash;
 /// The signature operation proposed for an RSA private key.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RsaSignature {
+    /// RSA signature with PKCS #1 v1.5 encoding.
     Pkcs1v15,
+    /// RSA-PSS signature with explicit mask digest and salt length.
     Pss {
+        /// Message digest algorithm used by the signature scheme.
         hash: SignatureHash,
+        /// Digest used by the mask generation function.
         mgf1_hash: SignatureHash,
+        /// Length of the PSS salt in bytes.
         salt_len: u32,
     },
 }

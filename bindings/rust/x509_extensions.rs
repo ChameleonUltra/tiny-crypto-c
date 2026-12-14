@@ -34,7 +34,9 @@ fn optional_count(present: usize, value: usize) -> Result<Option<u32>, Error> {
 /// CA status and the optional path length constraint.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BasicConstraints {
+    /// Whether basic constraints designate a certification authority.
     pub ca: bool,
+    /// Maximum number of subordinate CA certificates, when present.
     pub path_length: Option<u32>,
 }
 
@@ -55,14 +57,23 @@ pub fn basic_constraints(input: &[u8], limits: ParseLimits) -> Result<BasicConst
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum KeyPurpose {
+    /// Verify digital signatures other than certificate and CRL signatures.
     DigitalSignature = constants::KEY_USAGE_DIGITAL_SIGNATURE.trailing_zeros() as u8,
+    /// Verify signatures used for content commitment.
     ContentCommitment = constants::KEY_USAGE_CONTENT_COMMITMENT.trailing_zeros() as u8,
+    /// Encrypt key material for transport.
     KeyEncipherment = constants::KEY_USAGE_KEY_ENCIPHERMENT.trailing_zeros() as u8,
+    /// Encrypt application data directly.
     DataEncipherment = constants::KEY_USAGE_DATA_ENCIPHERMENT.trailing_zeros() as u8,
+    /// Key agreement with the peer's public key.
     KeyAgreement = constants::KEY_USAGE_KEY_AGREEMENT.trailing_zeros() as u8,
+    /// Verify signatures on certificates.
     CertificateSigning = constants::KEY_USAGE_CERT_SIGN.trailing_zeros() as u8,
+    /// Verify signatures on revocation lists.
     CrlSigning = constants::KEY_USAGE_CRL_SIGN.trailing_zeros() as u8,
+    /// Restrict key agreement to encipherment.
     EncipherOnly = constants::KEY_USAGE_ENCIPHER_ONLY.trailing_zeros() as u8,
+    /// Restrict key agreement to decipherment.
     DecipherOnly = constants::KEY_USAGE_DECIPHER_ONLY.trailing_zeros() as u8,
 }
 
@@ -83,6 +94,7 @@ impl KeyUsage {
         self.0
     }
 
+    /// Return whether this certificate's usage bits include the requested purpose.
     pub const fn contains(self, purpose: KeyPurpose) -> bool {
         self.bits() & (1u16 << purpose as u8) != 0
     }
@@ -111,15 +123,20 @@ pub fn subject_key_identifier(input: &[u8], limits: ParseLimits) -> Result<&[u8]
 /// Issuer GeneralNames contents and the original certificate serial bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AuthorityCertificate<'a> {
+    /// Alternative names used to identify the issuing certificate.
     pub issuer_names: &'a [u8],
+    /// Certificate serial number as encoded by the issuer.
     pub serial: &'a [u8],
+    /// Whether the ASN.1 INTEGER sign bit indicates a negative serial.
     pub serial_negative: bool,
 }
 
 /// Issuer key identifier, issuer certificate reference, or both.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AuthorityKeyIdentifier<'a> {
+    /// Key identifier octets used to find the issuer.
     pub key_identifier: Option<&'a [u8]>,
+    /// Optional issuer and serial number identifying the authority certificate.
     pub certificate: Option<AuthorityCertificate<'a>>,
 }
 
@@ -163,8 +180,11 @@ pub(crate) fn authority_from_layout<'a>(
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Limits on implicit policy and policy mapping in subordinate certificates.
 pub struct PolicyConstraints {
+    /// Number of additional certificates before an explicit policy is required.
     pub require_explicit_policy: Option<u32>,
+    /// Number of additional certificates before policy mapping is inhibited.
     pub inhibit_policy_mapping: Option<u32>,
 }
 
@@ -185,7 +205,9 @@ pub fn policy_constraints(input: &[u8], limits: ParseLimits) -> Result<PolicyCon
 /// Encoded GeneralSubtrees contents, borrowed from the extension.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NameConstraints<'a> {
+    /// Allowed name subtrees.
     pub permitted: Option<&'a [u8]>,
+    /// Name subtrees excluded by the issuer.
     pub excluded: Option<&'a [u8]>,
 }
 
@@ -298,6 +320,7 @@ fn rows<'a, T>(
 pub struct RelativeDistinguishedName<'a>(&'a [u8]);
 
 impl<'a> RelativeDistinguishedName<'a> {
+    /// Borrowed value bytes, excluding the tag and length.
     pub fn contents(self) -> &'a [u8] {
         self.0
     }
@@ -322,8 +345,11 @@ pub fn rdns(
 /// the attribute value retains both.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Attribute<'a> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Object identifier contents, without the ASN.1 tag and length.
     pub oid: &'a [u8],
+    /// Encoded attribute value including its ASN.1 tag and length.
     pub value: &'a [u8],
 }
 
@@ -341,8 +367,11 @@ pub fn attributes(input: &[u8], limits: ParseLimits) -> Result<Vec<Attribute<'_>
 /// Borrowed extension fields. Pass the value directly to its type-specific reader.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Extension<'a> {
+    /// Object identifier contents, without the ASN.1 tag and length.
     pub oid: &'a [u8],
+    /// Contents of the extension's OCTET STRING.
     pub value: &'a [u8],
+    /// Whether an unrecognized extension requires rejection.
     pub critical: bool,
 }
 
@@ -360,7 +389,9 @@ pub fn extensions(input: Option<&[u8]>, limits: ParseLimits) -> Result<Vec<Exten
 /// Policy OID contents and the optional, complete qualifier SEQUENCE.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Policy<'a> {
+    /// Object identifier contents, without the ASN.1 tag and length.
     pub oid: &'a [u8],
+    /// Optional policy qualifiers in the source encoding.
     pub qualifiers: Option<&'a [u8]>,
 }
 
@@ -377,7 +408,9 @@ pub fn policies(input: &[u8], limits: ParseLimits) -> Result<Vec<Policy<'_>>, Er
 /// One qualifier with its full DER value.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PolicyQualifier<'a> {
+    /// Object identifier contents, without the ASN.1 tag and length.
     pub oid: &'a [u8],
+    /// Value borrowed from the original encoding.
     pub value: &'a [u8],
 }
 
@@ -395,8 +428,11 @@ pub fn policy_qualifiers(
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Corresponding policy identifiers in the issuer and subject domains.
 pub struct PolicyMapping<'a> {
+    /// Policy OID in the issuing authority's domain.
     pub issuer_policy: &'a [u8],
+    /// Policy OID in the subject authority's domain.
     pub subject_policy: &'a [u8],
 }
 
@@ -414,27 +450,41 @@ pub fn policy_mappings(input: &[u8], limits: ParseLimits) -> Result<Vec<PolicyMa
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum GeneralNameKind {
+    /// Name form identified by a separate OID.
     OtherName = ffi::TC_FFI_X509_NAME_OTHER_NAME,
+    /// Mailbox name.
     Rfc822Name = ffi::TC_FFI_X509_NAME_RFC822_NAME,
+    /// Domain name encoded as an IA5String.
     DnsName = ffi::TC_FFI_X509_NAME_DNS_NAME,
+    /// X.400 address.
     X400Address = ffi::TC_FFI_X509_NAME_X400_ADDRESS,
+    /// Distinguished name encoded as a Name.
     DirectoryName = ffi::TC_FFI_X509_NAME_DIRECTORY_NAME,
+    /// Electronic data interchange party name.
     EdiPartyName = ffi::TC_FFI_X509_NAME_EDI_PARTY_NAME,
+    /// Uniform Resource Identifier.
     Uri = ffi::TC_FFI_X509_NAME_URI,
+    /// IPv4 or IPv6 address, with mask for a name constraint.
     IpAddress = ffi::TC_FFI_X509_NAME_IP_ADDRESS,
+    /// Registered object identifier.
     RegisteredId = ffi::TC_FFI_X509_NAME_REGISTERED_ID,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Parsed name choice with its original value bytes.
 pub struct GeneralNameValue<'a> {
+    /// GeneralName choice identifying the value encoding.
     pub kind: GeneralNameKind,
+    /// Borrowed value bytes, excluding the tag and length.
     pub contents: &'a [u8],
 }
 
 /// A name with its complete tagged encoding and borrowed contents.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GeneralName<'a> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Value borrowed from the original encoding.
     pub value: GeneralNameValue<'a>,
 }
 
@@ -480,16 +530,22 @@ pub fn general_names_contents(
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Name constraint base and allowed distance range.
 pub struct SubtreeValue<'a> {
+    /// Name at the root of the subtree.
     pub base: GeneralNameValue<'a>,
+    /// Minimum distance from the subtree root.
     pub minimum: u32,
+    /// Maximum distance from the subtree root, when specified.
     pub maximum: Option<u32>,
 }
 
 /// A GeneralSubtree with its original tagged base and decoded distances.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GeneralSubtree<'a> {
+    /// Original encoding of the subtree's base name.
     pub encoded_base: &'a [u8],
+    /// Value borrowed from the original encoding.
     pub value: SubtreeValue<'a>,
 }
 

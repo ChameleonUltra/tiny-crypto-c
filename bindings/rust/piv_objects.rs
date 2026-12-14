@@ -26,8 +26,11 @@ use core::num::NonZeroU8;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(i32)]
 pub enum PivApplication {
+    /// No application is selected.
     None = constants::PIV_APPLICATION_NONE,
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv = constants::PIV_APPLICATION_PIV,
+    /// Transportation Worker Identification Credential profile.
     Twic = constants::PIV_APPLICATION_TWIC,
 }
 
@@ -35,9 +38,13 @@ pub enum PivApplication {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum OidProfile {
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv = constants::PIV_OIDS_ONLY as u32,
+    /// Recognize the permitted TWIC and PIV identifier pairs.
     TwicCompatible = constants::PIV_OIDS_TWIC_COMPATIBLE as u32,
+    /// PIV-Interoperable profile.
     PivI = constants::PIV_OIDS_PIVI as u32,
+    /// Commercial identity verification profile.
     Civ = constants::PIV_OIDS_CIV as u32,
 }
 
@@ -45,19 +52,33 @@ layout_enum!(
     /// Registered meaning under the selected profile. A policy and an
     /// extended key usage can name the same purpose with different OIDs.
     OidRole {
+        /// Policy for a digital signature certificate.
         DigitalSignaturePolicy = PIV_OID_POLICY_DIGITAL_SIGNATURE,
+        /// Federal Common Policy identifier.
         CommonPolicy = PIV_OID_POLICY_COMMON,
+        /// Policy for a device certificate.
         DevicesPolicy = PIV_OID_POLICY_DEVICES,
+        /// Policy for the PIV authentication certificate.
         AuthenticationPolicy = PIV_OID_POLICY_AUTHENTICATION,
+        /// Policy for the card authentication certificate.
         CardAuthenticationPolicy = PIV_OID_POLICY_CARD_AUTHENTICATION,
+        /// Content type for the signed CHUID.
         ChuidContent = PIV_OID_CHUID_CONTENT,
+        /// Content type for a signed biometric.
         BiometricContent = PIV_OID_BIOMETRIC_CONTENT,
+        /// Attribute identifying the signer.
         SignerName = PIV_OID_SIGNER_NAME,
+        /// Attribute carrying the FASC-N.
         Fascn = PIV_OID_FASCN,
+        /// Extended key usage for signing card content.
         ContentSigning = PIV_OID_CONTENT_SIGNING,
+        /// Extended key usage for card authentication.
         CardAuthentication = PIV_OID_CARD_AUTHENTICATION,
+        /// Background check identifier.
         BackgroundCheck = PIV_OID_BACKGROUND_CHECK,
+        /// Policy for a content signing certificate.
         ContentSigningPolicy = PIV_OID_POLICY_CONTENT_SIGNING,
+        /// Policy for a software-based certificate.
         SoftwarePolicy = PIV_OID_POLICY_SOFTWARE,
     }
 );
@@ -100,22 +121,39 @@ pub mod report;
 layout_enum!(
     /// Contents of the object, used to choose its reader.
     PivObjectKind {
+        /// Capability container describing the application and data model.
         Ccc = PIV_KIND_CCC,
+        /// Cardholder Unique Identifier object.
         Chuid = PIV_KIND_CHUID,
+        /// CHUID copy without an attached signature.
         UnsignedChuid = PIV_KIND_UNSIGNED_CHUID,
+        /// Certificate object associated with a key slot.
         Certificate = PIV_KIND_CERTIFICATE,
+        /// Fingerprint biometric data.
         Fingerprints = PIV_KIND_FINGERPRINTS,
+        /// Facial image object.
         Face = PIV_KIND_FACE,
+        /// Iris biometric data.
         Iris = PIV_KIND_IRIS,
+        /// Security Object carrying the signed data group hashes.
         Security = PIV_KIND_SECURITY,
+        /// Information printed on the credential.
         Printed = PIV_KIND_PRINTED,
+        /// Application discovery and PIN usage policy.
         Discovery = PIV_KIND_DISCOVERY,
+        /// References to current and retired key management certificates.
         KeyHistory = PIV_KIND_KEY_HISTORY,
+        /// Biometric information template group.
         BitGroup = PIV_KIND_BIT_GROUP,
+        /// Authenticate the secure messaging signer.
         SmSigner = PIV_KIND_SM_SIGNER,
+        /// Reference data for virtual contact pairing.
         PairingCode = PIV_KIND_PAIRING_CODE,
+        /// Key protecting TWIC personal and biometric data.
         TwicPrivacyKey = PIV_KIND_TWIC_PRIVACY_KEY,
+        /// TWIC personal information object.
         TwicPersonal = PIV_KIND_TWIC_PERSONAL,
+        /// TWIC holder's signature image.
         TwicSignatureImage = PIV_KIND_TWIC_SIGNATURE_IMAGE,
     }
 );
@@ -123,12 +161,19 @@ layout_enum!(
 layout_enum!(
     /// Interface policy. VCI means virtual contact interface and OCC means on-card comparison.
     PivAccess {
+        /// Read access requires no additional verification.
         Always = PIV_ACCESS_ALWAYS,
+        /// Cardholder PIN verification.
         Pin = PIV_ACCESS_PIN,
+        /// Requires PIN verification or on-card comparison.
         PinOrOcc = PIV_ACCESS_PIN_OR_OCC,
+        /// Requires an established virtual contact interface.
         Vci = PIV_ACCESS_VCI,
+        /// Requires virtual contact and a verified PIN.
         VciPin = PIV_ACCESS_VCI_PIN,
+        /// Requires virtual contact plus a PIN or on-card comparison.
         VciPinOrOcc = PIV_ACCESS_VCI_PIN_OR_OCC,
+        /// This interface disallows access.
         Never = PIV_ACCESS_NEVER,
     }
 );
@@ -136,8 +181,11 @@ layout_enum!(
 layout_enum!(
     /// Whether the selected profile requires the object.
     PivRequirement {
+        /// This object is required by the profile.
         Mandatory = PIV_MANDATORY,
+        /// This object is required under the profile's stated conditions.
         Conditional = PIV_CONDITIONAL,
+        /// A card may omit this object.
         Optional = PIV_OPTIONAL,
     }
 );
@@ -147,13 +195,19 @@ layout_enum!(
 pub struct Entry {
     tag: [u8; 3],
     tag_len: usize,
+    /// Catalog object type.
     pub kind: PivObjectKind,
+    /// Access policy on the contact interface.
     pub contact: PivAccess,
+    /// Access policy on the contactless interface.
     pub contactless: PivAccess,
+    /// Whether the selected profile requires this object.
     pub requirement: PivRequirement,
+    /// Card key reference associated with this item.
     pub key_reference: Option<NonZeroU8>,
     /// The object contains secret data, such as a pairing code.
     pub secret: bool,
+    /// Identifier of the data object on the card.
     pub container_id: u16,
     /// Catalog capacity in bytes. A PIV object may be larger.
     pub minimum_capacity: u16,
@@ -200,6 +254,7 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    /// Select catalog entries for this application and card profile.
     pub const fn new(application: PivApplication, profile: CardProfile) -> Self {
         Self {
             application,
@@ -213,6 +268,7 @@ impl Catalog {
         unsafe { ffi::TC_FFI_piv_catalog_count(self.application as u32, self.profile as u32) }
     }
 
+    /// Return whether the collection contains no entries.
     pub fn is_empty(self) -> bool {
         self.len() == 0
     }
@@ -277,7 +333,9 @@ fn optional_byte(value: usize) -> Result<Option<u8>, Error> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum ObjectProfile {
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv = constants::PIV_DISCOVERY_PIV as u32,
+    /// Transportation Worker Identification Credential profile.
     Twic = constants::PIV_DISCOVERY_TWIC as u32,
 }
 
@@ -285,7 +343,9 @@ pub enum ObjectProfile {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum ContainerEncoding {
+    /// Parse only the contents of the data object.
     Contents = constants::PIV_PRINTED_CONTENTS as u32,
+    /// Parse the complete data object including its outer tag and length.
     Container = constants::PIV_PRINTED_CONTAINER as u32,
 }
 
@@ -293,7 +353,9 @@ pub enum ContainerEncoding {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum PinReference {
+    /// Use the card-wide PIN reference.
     Global = constants::PIV_REFERENCE_GLOBAL as u8,
+    /// Use the application-specific PIN reference.
     Application = constants::PIV_REFERENCE_PIV as u8,
 }
 
@@ -301,8 +363,11 @@ pub enum PinReference {
 /// Authenticate the Discovery Object before relying on the advertised policy.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Discovery<'a> {
+    /// Application identifier returned by the card.
     pub aid: &'a [u8; 11],
+    /// PIN usage policy advertised by the card.
     pub policy: u8,
+    /// Preferred PIN reference advertised by the application.
     pub preference: u8,
     /// Absent when the build omits preferred-reference selection.
     pub preferred_pin: Option<PinReference>,
@@ -335,8 +400,11 @@ impl<'a> Discovery<'a> {
 /// Calendar date in the Printed Information object.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExpirationDate {
+    /// Calendar year.
     pub year: u16,
+    /// Month number, starting with January as 1.
     pub month: u8,
+    /// Day of the month, starting at 1.
     pub day: u8,
 }
 
@@ -373,13 +441,21 @@ impl ExpirationDate {
 /// An absent organization line is `None`. An empty line is `Some("")`.
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct PrintedInformation<'a> {
+    /// Printed cardholder name.
     pub name: &'a str,
+    /// Printed affiliation of the cardholder.
     pub employee_affiliation: &'a str,
+    /// Original text of the printed expiration date.
     pub expiration_text: &'a str,
+    /// Serial number printed on the card.
     pub card_serial_number: &'a str,
+    /// Printed identification of the issuer.
     pub issuer_identification: &'a str,
+    /// First printed organization line.
     pub organization_1: Option<&'a str>,
+    /// Second printed organization line.
     pub organization_2: Option<&'a str>,
+    /// Expiration date as supplied by the issuer.
     pub expiration: ExpirationDate,
 }
 
@@ -426,12 +502,17 @@ impl<'a> PrintedInformation<'a> {
 pub struct CardCapabilityContainer<'a> {
     /// Empty or a 21-byte identifier.
     pub card_identifier: &'a [u8],
+    /// URL recorded for the card.
     pub card_url: &'a [u8],
     /// Empty or 17 bytes of access rules.
     pub access_control_rules: &'a [u8],
+    /// Card capability container version.
     pub container_version: Option<u8>,
+    /// Version of the card's grammar.
     pub grammar_version: Option<u8>,
+    /// Whether the card advertises PKCS #15 support.
     pub pkcs15: Option<u8>,
+    /// Data model declared by the card.
     pub data_model: u8,
 }
 
@@ -463,6 +544,7 @@ pub struct KeyHistory<'a> {
     pub on_card: u8,
     /// Number whose certificates are stored elsewhere.
     pub off_card: u8,
+    /// Address supplied by the card for additional data.
     pub url: Option<&'a str>,
 }
 
@@ -518,9 +600,13 @@ impl<'a> BitGroup<'a> {
 layout_enum!(
     /// Command whose response supplied the status word.
     Command {
+        /// Select an application.
         Select = PIV_COMMAND_SELECT,
+        /// Read a card data object.
         GetData = PIV_COMMAND_GET_DATA,
+        /// Check reference data or query verification status.
         Verify = PIV_COMMAND_VERIFY,
+        /// Run the card's authentication operation.
         GeneralAuthenticate = PIV_COMMAND_GENERAL_AUTHENTICATE,
     }
 );
@@ -528,20 +614,35 @@ layout_enum!(
 layout_enum!(
     /// Meaning of the status word for this command and application.
     Status {
+        /// Command completed successfully.
         Success = PIV_SW_SUCCESS,
+        /// The read reached the end of the object.
         EndOfObject = PIV_SW_END_OF_OBJECT,
+        /// Reference verification failed. Inspect the retry count before retrying.
         VerifyFailed = PIV_SW_VERIFY_FAILED,
+        /// The card does not support this secure messaging request.
         SmUnsupported = PIV_SW_SM_UNSUPPORTED,
+        /// Security requirements for the command were unmet.
         SecurityStatus = PIV_SW_SECURITY_STATUS,
+        /// The card blocked further attempts.
         Blocked = PIV_SW_BLOCKED,
+        /// A required secure messaging object was absent.
         SmMissing = PIV_SW_SM_MISSING,
+        /// The card rejected the secure messaging objects.
         SmIncorrect = PIV_SW_SM_INCORRECT,
+        /// The card rejected the command data.
         WrongData = PIV_SW_WRONG_DATA,
+        /// The card does not implement the requested operation.
         NotSupported = PIV_SW_NOT_SUPPORTED,
+        /// The card could not find the requested object.
         NotFound = PIV_SW_NOT_FOUND,
+        /// Available card storage is insufficient.
         NoMemory = PIV_SW_NO_MEMORY,
+        /// The command parameters P1 or P2 were invalid.
         WrongP1P2 = PIV_SW_WRONG_P1P2,
+        /// The selected key or reference data was unavailable.
         ReferenceNotFound = PIV_SW_REFERENCE_NOT_FOUND,
+        /// Unclassified status. Inspect the raw response word.
         Other = PIV_SW_OTHER,
     }
 );
@@ -549,11 +650,14 @@ layout_enum!(
 /// The card can report a failed verification without a retry count.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CommandStatus {
+    /// Command-specific interpretation of the response status word.
     pub status: Status,
+    /// Remaining attempts reported by the card, if available.
     pub retries: Option<u8>,
 }
 
 impl PivApplication {
+    /// Interpret a card status word using the selected application and command.
     pub fn classify(self, command: Command, sw: u16) -> Result<CommandStatus, Error> {
         let mut row = [0; ffi::TC_FFI_PIV_STATUS_ENTRIES as usize];
         // SAFETY: All selectors are integers and the output has the ABI's declared size.
@@ -616,17 +720,26 @@ impl PivApplication {
 
 /// Properties borrowed from a card's SELECT response.
 pub struct ApplicationInfo<'a> {
+    /// Application identifier returned by the card.
     pub aid: &'a [u8; 11],
+    /// Human-readable application label, if present.
     pub label: Option<&'a [u8]>,
+    /// URL published by the application.
     pub url: Option<&'a [u8]>,
+    /// Algorithm identifiers advertised by the application.
     pub algorithms: Option<&'a [u8]>,
+    /// Maximum encoded command length in bytes.
     pub max_command_bytes: usize,
+    /// Maximum encoded response length in bytes.
     pub max_response_bytes: usize,
+    /// Credential profile used to interpret this record.
     pub profile: CardProfile,
+    /// Secure messaging suite selected for the link.
     pub sm_suite: Option<NonZeroU8>,
 }
 
 impl ApplicationInfo<'_> {
+    /// Return the two version bytes advertised by the application.
     pub fn version(&self) -> [u8; 2] {
         [self.aid[9], self.aid[10]]
     }

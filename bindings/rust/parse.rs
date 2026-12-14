@@ -1,14 +1,21 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
+//! Bounds for parsing borrowed data, algorithm identifiers and host errors.
+
 use super::ffi;
 
 /// Inclusive input and value bytes, element count, nesting depth and work per call.
 #[derive(Debug, Clone, Copy)]
 pub struct ParseLimits {
+    /// Maximum input size in bytes.
     pub max_input: usize,
+    /// Maximum value size in bytes for one element.
     pub max_value: usize,
+    /// Maximum number of elements the parser may visit.
     pub max_elements: usize,
+    /// Maximum permitted nesting depth.
     pub max_depth: usize,
+    /// Work budget available to this operation.
     pub work: usize,
 }
 
@@ -35,7 +42,9 @@ pub struct Error(pub i32);
 /// OID contents and optional encoded parameters.
 #[derive(Debug, Eq, PartialEq)]
 pub struct Algorithm<'a> {
+    /// Object identifier contents, without the ASN.1 tag and length.
     pub oid: &'a [u8],
+    /// Optional encoded algorithm parameters. Explicit NULL is distinct from absence.
     pub parameters: Option<&'a [u8]>,
 }
 pub(crate) const BAD_LAYOUT: Error = Error(ffi::TC_FFI_ERROR);
@@ -176,12 +185,12 @@ pub(crate) fn callback_status(callback: impl FnOnce() -> bool, failure: i32) -> 
 // Read each discriminant from the generated constants and reject any unknown
 // value before exposing a catalog entry to the caller.
 macro_rules! layout_enum {
-    ($(#[$doc:meta])* $name:ident { $($variant:ident = $value:ident),+ $(,)? }) => {
+    ($(#[$doc:meta])* $name:ident { $($(#[$note:meta])* $variant:ident = $value:ident),+ $(,)? }) => {
         $(#[$doc])*
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         #[repr(i32)]
         pub enum $name {
-            $($variant = constants::$value),+
+            $($(#[$note])* $variant = constants::$value),+
         }
 
         impl TryFrom<usize> for $name {

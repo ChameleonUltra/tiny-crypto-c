@@ -16,6 +16,7 @@ pub use crl_targets::{CrlTargetSlot, CrlTargetWorkspace};
 pub struct Slot(MaybeUninit<sys::TC_PIV_object>);
 
 impl Slot {
+    /// Reserve an empty slot for a record.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -39,22 +40,35 @@ pub struct Options {
 /// How the card answered or why the reader skipped an object.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum State {
+    /// Data was read and retained.
     Present,
+    /// The response contained an empty object.
     Empty,
+    /// The requested object was absent.
     Absent,
+    /// Access to the object requires additional authorization.
     Restricted,
+    /// The card denied access.
     Denied,
+    /// The object exceeded the configured size bound.
     Oversized,
+    /// The selection policy omitted this object.
     Skipped,
 }
 
 /// One catalog entry with its result and views of the retained response.
 pub struct Object<'a> {
+    /// Index entry for the current item.
     pub entry: Entry,
+    /// Result of attempting to read the object.
     pub state: State,
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Value borrowed from the original encoding.
     pub value: &'a [u8],
+    /// Card status word, when an exchange completed.
     pub status: Option<u16>,
+    /// Whether secure messaging protected this exchange.
     pub secured: bool,
 }
 
@@ -68,14 +82,17 @@ pub struct Inventory<'a> {
 }
 
 impl Inventory<'_> {
+    /// Return the number of stored entries.
     pub fn len(&self) -> usize {
         self.native.count
     }
 
+    /// Return whether the collection contains no entries.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
+    /// Return the byte count occupied by the inventory.
     pub fn retained_bytes(&self) -> usize {
         self.native.pool_used
     }
@@ -98,6 +115,7 @@ impl Inventory<'_> {
             .transpose()
     }
 
+    /// Visit the captured objects in catalog order.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = Result<Object<'_>, Error>> + '_ {
         (0..self.len()).map(|index| self.get(index)?.ok_or(Error::NativeFailure))
     }

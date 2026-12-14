@@ -19,6 +19,7 @@ pub struct DistinguishedName<'a>(Cursor<'a, sys::TC_TLV_reader>);
 
 #[cfg(tc_capability = "x509-name-distinguished-read")]
 impl<'a> DistinguishedName<'a> {
+    /// Read a DER distinguished name with the given parsing limits.
     pub fn new(input: &'a [u8], limits: Limits) -> Result<Self, Error> {
         // SAFETY: The cursor borrows the encoded name and copies the parsing limits.
         Cursor::new(input, |out| unsafe {
@@ -49,6 +50,7 @@ pub struct RelativeDistinguishedName<'a>(&'a [u8]);
 
 #[cfg(tc_capability = "x509-name-distinguished-read")]
 impl<'a> RelativeDistinguishedName<'a> {
+    /// Borrowed value bytes, excluding the tag and length.
     pub fn contents(self) -> &'a [u8] {
         self.0
     }
@@ -67,8 +69,11 @@ impl<'a> RelativeDistinguishedName<'a> {
 #[cfg(tc_capability = "x509-name-distinguished-read")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Attribute<'a> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Object identifier contents, without the ASN.1 tag and length.
     pub oid: &'a [u8],
+    /// Encoded attribute value including its ASN.1 tag and length.
     pub value: &'a [u8],
 }
 
@@ -98,7 +103,9 @@ impl FusedIterator for Attributes<'_> {}
 #[cfg(tc_x509_general_reader)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GeneralName<'a> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Value borrowed from the original encoding.
     pub value: GeneralNameValue<'a>,
 }
 
@@ -203,7 +210,9 @@ impl FusedIterator for GeneralNames<'_, '_> {}
 #[cfg(tc_capability = "x509-name-subtree-read")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GeneralSubtree<'a> {
+    /// Original encoding of the subtree's base name.
     pub encoded_base: &'a [u8],
+    /// Value borrowed from the original encoding.
     pub value: SubtreeValue<'a>,
 }
 

@@ -15,6 +15,7 @@ use tiny_crypto_c_sys as sys;
 pub struct RecordSlot(MaybeUninit<sys::TC_X509_crl_record>);
 
 impl RecordSlot {
+    /// Initialize a vacant CRL index entry.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -46,10 +47,12 @@ impl<'storage, 'evidence> Index<'storage, 'evidence> {
         }
     }
 
+    /// Return the number of stored entries.
     pub const fn len(&self) -> usize {
         self.len
     }
 
+    /// Return whether the collection contains no entries.
     pub const fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -63,6 +66,7 @@ impl<'storage, 'evidence> Index<'storage, 'evidence> {
         }
     }
 
+    /// Look up a zero-based record in the index.
     pub fn get(&self, index: usize) -> Option<Record<'_>> {
         let slot = self.records[..self.len].get(index)?;
         // SAFETY: Only successful insertions advance len.
@@ -165,10 +169,12 @@ impl<'a> Record<'a> {
         self.bytes(&self.0.crl.issuer)
     }
 
+    /// Time for which the issuer asserted this status.
     pub fn this_update(&self) -> Result<UtcTime, Error> {
         UtcTime::from_native_ref(&self.0.crl.this_update)
     }
 
+    /// Time a newer status is expected, if supplied.
     pub fn next_update(&self) -> Result<Option<UtcTime>, Error> {
         (self.0.crl.has_next_update != 0)
             .then(|| UtcTime::from_native_ref(&self.0.crl.next_update))

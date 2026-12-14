@@ -56,54 +56,67 @@ impl<'der> Certificate<'der> {
         }
     }
 
+    /// Return the original DER certificate bytes.
     pub const fn encoded(&self) -> &'der [u8] {
         self.encoded
     }
 
+    /// Original encoding covered by the signature. Preserve it byte for byte.
     pub const fn signed_bytes(&self) -> &'der [u8] {
         self.signed_bytes
     }
 
+    /// Return the serial number bytes from the certificate.
     pub const fn serial(&self) -> &'der [u8] {
         self.serial
     }
 
+    /// Return whether the serial INTEGER encodes a negative number.
     pub const fn serial_negative(&self) -> bool {
         self.serial_negative
     }
 
+    /// Return the issuer name from the certificate.
     pub const fn issuer(&self) -> &'der [u8] {
         self.issuer
     }
 
+    /// Return the subject name from the certificate.
     pub const fn subject(&self) -> &'der [u8] {
         self.subject
     }
 
+    /// Return the original SubjectPublicKeyInfo encoding.
     pub const fn subject_public_key_info(&self) -> &'der [u8] {
         self.subject_public_key_info
     }
 
+    /// Return the encoded certificate extensions, if present.
     pub const fn extensions(&self) -> Option<&'der [u8]> {
         self.extensions
     }
 
+    /// Return the original signature bytes.
     pub const fn signature(&self) -> &'der [u8] {
         self.signature
     }
 
+    /// Return the algorithm used by the issuer to sign the certificate.
     pub const fn signature_algorithm(&self) -> AlgorithmIdentifier<'der> {
         self.signature_algorithm
     }
 
+    /// Return the subject public key decoded from SubjectPublicKeyInfo.
     pub const fn public_key(&self) -> PublicKey<'der> {
         self.public_key
     }
 
+    /// Return the start of the certificate validity period.
     pub const fn not_before(&self) -> UtcTime {
         self.not_before
     }
 
+    /// Return the end of the certificate validity period.
     pub const fn not_after(&self) -> UtcTime {
         self.not_after
     }
@@ -120,6 +133,7 @@ impl<'der> Certificate<'der> {
         Ok(valid != 0)
     }
 
+    /// Return the version number from the certificate.
     pub const fn version(&self) -> u8 {
         self.version
     }

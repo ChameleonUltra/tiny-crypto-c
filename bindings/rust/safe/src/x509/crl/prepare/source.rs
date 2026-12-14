@@ -41,10 +41,13 @@ unsafe extern "C" fn read<S: Source>(
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Whether the operation has finished or can be resumed with more work.
 pub enum Progress {
+    /// More work is needed. Resume with the same state.
     Pending,
     /// Refill the work budget before retrying. The job made no progress.
     NeedsWork,
+    /// The operation finished and the result is available.
     Complete,
 }
 

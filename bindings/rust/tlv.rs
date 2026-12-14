@@ -44,9 +44,13 @@ type Layout = [usize; ffi::TC_FFI_TLV_LAYOUT_ENTRIES as usize];
 /// The class encoded in the high two bits of the first tag byte.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TagClass {
+    /// Universal ASN.1 tag class.
     Universal,
+    /// Application-defined tag class.
     Application,
+    /// Tag interpreted according to its enclosing structure.
     ContextSpecific,
+    /// Private-use tag class.
     Private,
 }
 
@@ -55,9 +59,13 @@ pub enum TagClass {
 pub struct Header<'a> {
     /// Complete tag and length bytes.
     pub encoded: &'a [u8],
+    /// Encoded tag bytes, including the class and constructed bits.
     pub tag: &'a [u8],
+    /// Numeric tag value with class and constructed bits removed.
     pub number: u32,
+    /// TLV tag class.
     pub class: TagClass,
+    /// Whether the value contains nested elements.
     pub constructed: bool,
     /// None for an indefinite-length BER object, including after a tree read.
     pub value_len: Option<usize>,
@@ -66,6 +74,7 @@ pub struct Header<'a> {
 /// One complete element borrowing the start of the input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Element<'a> {
+    /// Decoded tag and length preceding this value.
     pub header: Header<'a>,
     /// Includes the end-of-contents marker for indefinite BER.
     pub encoded: &'a [u8],
@@ -77,10 +86,15 @@ pub struct Element<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum Profile {
+    /// Require canonical DER encoding.
     Der = ffi::TC_FFI_TLV_DER,
+    /// ISO 7816 BER-TLV with no filler bytes.
     Iso7816 = ffi::TC_FFI_TLV_ISO7816,
+    /// Permit BER framing for the selected operation.
     Ber = ffi::TC_FFI_TLV_BER,
+    /// ISO 7816 BER-TLV allowing zero filler bytes.
     Iso7816PadZero = ffi::TC_FFI_TLV_ISO7816_PAD_ZERO,
+    /// ISO 7816 BER-TLV allowing zero and FF filler bytes.
     Iso7816PadZeroFf = ffi::TC_FFI_TLV_ISO7816_PAD_ZERO_FF,
 }
 
@@ -297,6 +311,7 @@ pub struct Event<'a> {
     pub offset: usize,
     /// Root elements have depth zero.
     pub depth: usize,
+    /// Traversal event at this position in the encoded input.
     pub kind: EventKind<'a>,
     /// Header bytes, primitive contents, or a BER end marker.
     /// The slice is empty when a definite-length element closes.
@@ -304,11 +319,13 @@ pub struct Event<'a> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Position of a value in a depth-first traversal.
 pub enum EventKind<'a> {
     /// Complete tag and length, including a header assembled across chunks.
     Begin(Header<'a>),
     /// Part or all of a primitive value.
     Value,
+    /// End of a constructed value.
     Close,
 }
 

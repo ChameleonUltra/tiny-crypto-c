@@ -66,6 +66,7 @@ pub fn validate_content_signer<'der>(
 /// Reader policy for a PIV card. TWIC profiles already select their own rules.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReaderPolicy {
+    /// Apply the reader rules for the selected card profile.
     CardProfile,
     /// Accept registered PIV/TWIC OID pairs and TWIC reader identifier rules
     /// under the PIV profile (TWIC Part 2 v5 section 6).
@@ -164,6 +165,7 @@ impl<'a> Data<'a> {
         unsafe { core::slice::from_raw_parts(self.0.parts.cast(), self.0.count) }
     }
 
+    /// Return the data object's container identifier.
     pub const fn container(&self) -> u16 {
         self.0.container
     }
@@ -184,6 +186,7 @@ impl<'a> AuthenticatedMap<'a> {
         &self.object
     }
 
+    /// Return the authenticated signer and trust evidence.
     pub const fn signer(&self) -> &'a [u8] {
         self.signer
     }
@@ -193,6 +196,7 @@ impl<'a> AuthenticatedMap<'a> {
         self.lds_der
     }
 
+    /// Return whether the verification included revocation evidence.
     pub const fn revocation_checked(&self) -> bool {
         self.raw.revocation_checked != 0
     }
@@ -225,14 +229,17 @@ pub struct ValidatedInventory<'input, 'objects> {
 }
 
 impl<'input, 'objects> ValidatedInventory<'input, 'objects> {
+    /// Object identifiers and their encoded contents to check against the signed inventory.
     pub const fn objects(&self) -> &'objects [Data<'objects>] {
         self.objects
     }
 
+    /// Return the authenticated signer and trust evidence.
     pub const fn signer(&self) -> &'input [u8] {
         self.signer
     }
 
+    /// Return whether the verification included revocation evidence.
     pub const fn revocation_checked(&self) -> bool {
         self.raw.revocation_checked != 0
     }
@@ -296,18 +303,22 @@ impl<'input> ValidatedChuid<'input, '_> {
         Chuid::from_native(self.encoded, &self.report.object)
     }
 
+    /// Return the authenticated signer and trust evidence.
     pub const fn signer(&self) -> &'input [u8] {
         self.signer
     }
 
+    /// Return the profile used for this credential.
     pub const fn profile(&self) -> Profile {
         self.profile
     }
 
+    /// Time at which to evaluate the supplied evidence.
     pub fn evaluation_time(&self) -> UtcTime {
         self.context.evaluation_time()
     }
 
+    /// Return whether the verification included revocation evidence.
     pub const fn revocation_checked(&self) -> bool {
         self.report.revocation_checked != 0
     }

@@ -30,6 +30,7 @@ pub enum NexgenAlgorithm {
 pub struct NexgenRequest<'cert, 'der> {
     /// Validate trust, revocation, and the certificate's binding to the card before proof.
     pub certificate: &'cert Certificate<'der>,
+    /// Application to use for the possession check.
     pub route: NexgenRoute,
     /// Algorithm expected from the certificate and card.
     pub algorithm: NexgenAlgorithm,

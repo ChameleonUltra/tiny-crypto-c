@@ -11,6 +11,7 @@ use tiny_crypto_c_sys as sys;
 
 /// Caller-owned parsing frames and storage for a signature split into BER chunks.
 pub struct SignatureWorkspace<'a, const DEPTH: usize> {
+    /// Parser frames used during signature verification.
     pub frames: &'a mut Frames<DEPTH>,
     /// An empty buffer suffices for contiguous signatures.
     pub signature: &'a mut [u8],
@@ -41,11 +42,15 @@ enum VerificationInput<'a> {
 /// The operation checks the signed attributes when present. Unsigned
 /// attributes stay unauthenticated.
 pub struct SignerVerification<'a> {
+    /// Encoded CMS SignerInfo to verify.
     pub signer_info: &'a [u8],
     /// Contents of the eContentType OBJECT IDENTIFIER.
     pub content_type_oid: &'a [u8],
+    /// Public key used to verify the selected signer.
     pub key: PublicKey<'a>,
+    /// Policy applied to this operation.
     pub policy: VerificationPolicy,
+    /// Resource limits for CMS parsing and verification.
     pub limits: Limits,
 }
 

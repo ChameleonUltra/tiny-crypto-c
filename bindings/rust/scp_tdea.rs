@@ -48,8 +48,11 @@ pub type Counter = [u8; constants::SCP02_SEQUENCE_COUNTER_BYTES];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
+/// Secure channel protocol used to interpret the session keys and command framing.
 pub enum Protocol {
+    /// GlobalPlatform SCP01 using TDEA keys.
     Scp01 = ffi::TC_FFI_SCP01,
+    /// GlobalPlatform SCP02 using a sequence counter.
     Scp02 = ffi::TC_FFI_SCP02,
 }
 
@@ -76,24 +79,37 @@ impl Protocol {
 /// Static keys and implementation option provisioned for the security domain.
 #[derive(Clone, Copy)]
 pub struct Keys<'a> {
+    /// Implementation option negotiated with the card.
     pub implementation: u8,
+    /// Encryption key for the selected protocol.
     pub encryption: &'a Key,
+    /// Static message authentication key.
     pub mac: &'a Key,
 }
 
 /// The keys and challenges from a single INITIALIZE UPDATE exchange.
 #[derive(Clone, Copy)]
 pub enum Explicit<'a> {
+    /// GlobalPlatform SCP01 using TDEA keys.
     Scp01 {
+        /// Static encryption and MAC keys for the security domain.
         keys: Keys<'a>,
+        /// Host challenge bytes for this exchange.
         host: &'a Challenge,
+        /// Card challenge bytes for this exchange.
         card: &'a Challenge,
     },
+    /// GlobalPlatform SCP02 using a sequence counter.
     Scp02 {
+        /// Static encryption and MAC keys for the security domain.
         keys: Keys<'a>,
+        /// Data encryption key for protected payloads.
         data_encryption: &'a Key,
+        /// Host challenge bytes for this exchange.
         host: &'a Challenge,
+        /// Card challenge bytes for this exchange.
         card: &'a CardChallenge,
+        /// Card sequence counter used to derive the session keys.
         sequence_counter: &'a Counter,
     },
 }
@@ -101,16 +117,22 @@ pub enum Explicit<'a> {
 /// Implicit SCP02 starts from a counter and the selected application's identifier.
 #[derive(Clone, Copy)]
 pub struct Implicit<'a> {
+    /// Static encryption and MAC keys for the security domain.
     pub keys: Keys<'a>,
+    /// Data encryption key for protected payloads.
     pub data_encryption: &'a Key,
+    /// Card sequence counter used to derive the session keys.
     pub sequence_counter: &'a Counter,
+    /// Identifier of the selected application.
     pub application_aid: &'a [u8],
 }
 
 /// Header bytes (CLA, INS, P1, P2) and unprotected command data. The transport handles Le.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Command<'a> {
+    /// Four command bytes CLA, INS, P1 and P2.
     pub header: [u8; 4],
+    /// Command payload prior to encoding.
     pub data: &'a [u8],
 }
 
@@ -140,7 +162,9 @@ impl<'a> Command<'a> {
 /// Data and status word after the SCP02 response check.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Response<'a> {
+    /// Response bytes preceding SW1 and SW2.
     pub data: &'a [u8],
+    /// Final status word returned with the reply.
     pub status_word: u16,
 }
 
@@ -156,7 +180,9 @@ struct Challenges<'a> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Proof {
+    /// Host side of the exchange.
     Host = ffi::TC_FFI_SCP_HOST,
+    /// Card side of this exchange.
     Card = ffi::TC_FFI_SCP_CARD,
 }
 

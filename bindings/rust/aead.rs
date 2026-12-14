@@ -29,10 +29,15 @@ use super::{
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
+/// Authenticated encryption mode for sealing and opening a message.
 pub enum Mode {
+    /// AES-GCM with associated data and a separate authentication tag.
     Gcm = ffi::TC_FFI_AES_GCM,
+    /// AES-CCM with nonce-dependent message length limits.
     Ccm = ffi::TC_FFI_AES_CCM,
+    /// AES-EAX with separate nonce, header and message inputs.
     Eax = ffi::TC_FFI_AES_EAX,
+    /// ANSI C12.22 EAX′ with a four-byte tag.
     EaxPrime = ffi::TC_FFI_AES_EAX_PRIME,
 }
 

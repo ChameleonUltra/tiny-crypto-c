@@ -68,7 +68,9 @@ pub enum EncodedCertificate<'a> {
 #[cfg(tc_piv_certificate_read)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Container<'a> {
+    /// Certificate bytes borrowed from the decoded object.
     pub certificate: EncodedCertificate<'a>,
+    /// Additional information from the certificate container.
     pub metadata: Metadata<'a>,
 }
 
@@ -137,7 +139,9 @@ pub enum DecodeProfile {
 #[cfg(tc_piv_certificate_decode)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Der<'input, 'output> {
+    /// DER bytes borrowed directly from the input.
     Borrowed(&'input [u8]),
+    /// DER bytes recovered by expanding the compressed contents.
     Decompressed(&'output [u8]),
 }
 
@@ -155,7 +159,9 @@ impl AsRef<[u8]> for Der<'_, '_> {
 #[cfg(tc_piv_certificate_decode)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Decoded<'input, 'output> {
+    /// Certificate bytes borrowed from the decoded object.
     pub certificate: Der<'input, 'output>,
+    /// Additional information from the certificate container.
     pub metadata: Metadata<'input>,
 }
 

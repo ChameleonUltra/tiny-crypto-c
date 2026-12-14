@@ -39,6 +39,7 @@ pub fn subject_key_identifier(input: &[u8], limits: Limits) -> Result<&[u8], Err
 pub use super::{AuthorityCertificate, AuthorityKeyIdentifier};
 
 #[cfg(tc_capability = "x509-extension-authority-key-id")]
+/// Parse the AuthorityKeyIdentifier extension, borrowing identifiers from the input.
 pub fn authority_key_identifier(
     input: &[u8],
     limits: Limits,
@@ -54,11 +55,14 @@ pub fn authority_key_identifier(
 #[cfg(tc_capability = "x509-extension-name-constraints")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NameConstraints<'a> {
+    /// Allowed name subtrees.
     pub permitted: Option<&'a [u8]>,
+    /// Name subtrees excluded by the issuer.
     pub excluded: Option<&'a [u8]>,
 }
 
 #[cfg(tc_capability = "x509-extension-name-constraints")]
+/// Decode permitted and excluded subtrees from the extension value.
 pub fn name_constraints(input: &[u8], limits: Limits) -> Result<NameConstraints<'_>, Error> {
     // SAFETY: The constraint spans remain backed by the original extension bytes.
     let constraints = super::cursor::read_native(|out| unsafe {
@@ -74,11 +78,14 @@ pub fn name_constraints(input: &[u8], limits: Limits) -> Result<NameConstraints<
 #[cfg(tc_capability = "x509-extension-basic-constraints")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BasicConstraints {
+    /// Whether basic constraints designate a certification authority.
     pub ca: bool,
+    /// Maximum number of subordinate CA certificates, when present.
     pub path_length: Option<u32>,
 }
 
 #[cfg(tc_capability = "x509-extension-basic-constraints")]
+/// Read the CA indicator and optional path length limit from an extension value.
 pub fn basic_constraints(input: &[u8], limits: Limits) -> Result<BasicConstraints, Error> {
     // SAFETY: The decoder writes its flags and path limit to a separate record.
     let constraints = super::cursor::read_native(|out| unsafe {
@@ -95,14 +102,23 @@ pub fn basic_constraints(input: &[u8], limits: Limits) -> Result<BasicConstraint
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum KeyPurpose {
+    /// Verify digital signatures other than certificate and CRL signatures.
     DigitalSignature,
+    /// Verify signatures used for content commitment.
     ContentCommitment,
+    /// Encrypt key material for transport.
     KeyEncipherment,
+    /// Encrypt application data directly.
     DataEncipherment,
+    /// Key agreement with the peer's public key.
     KeyAgreement,
+    /// Verify signatures on certificates.
     CertificateSigning,
+    /// Verify signatures on revocation lists.
     CrlSigning,
+    /// Restrict key agreement to encipherment.
     EncipherOnly,
+    /// Restrict key agreement to decipherment.
     DecipherOnly,
 }
 
@@ -125,6 +141,7 @@ impl KeyUsage {
 }
 
 #[cfg(tc_capability = "x509-extension-key-usage")]
+/// Decode the certificate's permitted key operations from the extension value.
 pub fn key_usage(input: &[u8], limits: Limits) -> Result<KeyUsage, Error> {
     // SAFETY: The decoder reads the usage bits into a dedicated output slot.
     super::cursor::read_native(|out| unsafe {
@@ -137,11 +154,14 @@ pub fn key_usage(input: &[u8], limits: Limits) -> Result<KeyUsage, Error> {
 #[cfg(tc_capability = "x509-extension-policy-constraints")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PolicyConstraints {
+    /// Number of additional certificates before an explicit policy is required.
     pub require_explicit_policy: Option<u32>,
+    /// Number of additional certificates before policy mapping is inhibited.
     pub inhibit_policy_mapping: Option<u32>,
 }
 
 #[cfg(tc_capability = "x509-extension-policy-constraints")]
+/// Parse the explicit policy and mapping limits from the extension value.
 pub fn policy_constraints(input: &[u8], limits: Limits) -> Result<PolicyConstraints, Error> {
     // SAFETY: C reads the extension and writes the policy counters to separate storage.
     let constraints = super::cursor::read_native(|out| unsafe {

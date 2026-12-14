@@ -37,6 +37,7 @@ pub enum SignerIdentifier<'input> {
         issuer: &'input [u8],
         /// INTEGER contents, including the original sign octet when present.
         serial: &'input [u8],
+        /// Whether the ASN.1 INTEGER sign bit indicates a negative serial.
         serial_negative: bool,
     },
     /// A version 3 identifier. Holds the complete implicit OCTET STRING.
@@ -46,9 +47,13 @@ pub enum SignerIdentifier<'input> {
 /// Borrowed SignerInfo. Signature and attribute fields retain their wire encoding.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SignerInfo<'input> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'input [u8],
+    /// Issuer and serial or subject key identifier used to locate the signer.
     pub identifier: SignerIdentifier<'input>,
+    /// Algorithm used to hash the content.
     pub digest_algorithm: AlgorithmIdentifier<'input>,
+    /// Algorithm identifier for the signature, including any parameters.
     pub signature_algorithm: AlgorithmIdentifier<'input>,
     /// Complete OCTET STRING, including any BER chunks.
     pub signature: &'input [u8],

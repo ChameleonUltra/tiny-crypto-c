@@ -28,6 +28,7 @@ pub use crate::x509::{
 /// The input for one prehashed CMS signer.
 #[derive(Clone, Copy)]
 pub struct SignerPathRequest<'input> {
+    /// Encoded CMS SignerInfo to verify.
     pub signer_info: &'input [u8],
     /// Contents of the eContentType OBJECT IDENTIFIER.
     pub content_type_oid: &'input [u8],
@@ -47,7 +48,9 @@ pub use crate::x509::MessagePart;
 #[cfg(tc_cms_signed_data_path)]
 #[derive(Clone, Copy)]
 pub struct SignedDataRequest<'input, 'parts> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'input [u8],
+    /// Zero-based position in the SignerInfos set.
     pub signer_index: usize,
     /// Required contents of the eContentType OBJECT IDENTIFIER.
     pub expected_content_type_oid: &'input [u8],
@@ -88,7 +91,9 @@ impl SignedDataRequest<'_, '_> {
 
 /// Signer path limits and compatibility policy.
 pub struct SignerPathOptions<'input> {
+    /// Path validation settings for certificate checks.
     pub path: PathOptions<'input>,
+    /// Signature verification policy for this signer.
     pub verification: VerificationPolicy,
     /// Total embedded and external records examined, including non-X.509 choices.
     pub max_candidates: usize,
@@ -103,6 +108,7 @@ pub struct SignerWorkspace<const CANDIDATES: usize> {
 }
 
 impl<const CANDIDATES: usize> SignerWorkspace<CANDIDATES> {
+    /// Allocate fixed-size scratch storage for signer verification.
     pub const fn new() -> Self {
         Self {
             candidates: [const { MaybeUninit::uninit() }; CANDIDATES],
@@ -119,8 +125,11 @@ impl<const CANDIDATES: usize> Default for SignerWorkspace<CANDIDATES> {
 
 /// Caller-owned path and signer storage.
 pub struct Workspace<'scratch, 'arena, const PATH: usize, const CANDIDATES: usize> {
+    /// Workspace for validating the selected signer's certificate path.
     pub validation: &'scratch mut PathWorkspace<'arena>,
+    /// Scratch storage for exploring candidate paths.
     pub search: &'scratch mut SearchWorkspace<PATH>,
+    /// Scratch space for the selected signer.
     pub signer: &'scratch mut SignerWorkspace<CANDIDATES>,
     /// An empty buffer suffices for contiguous signatures.
     pub signature: &'scratch mut [u8],

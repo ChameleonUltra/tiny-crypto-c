@@ -9,7 +9,9 @@ use tiny_crypto_c_sys as ffi;
 #[cfg(all(tc_piv_card_report, tc_piv_certificate_identity))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ChuidApplication {
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv,
+    /// Transportation Worker Identification Credential profile.
     Twic,
 }
 

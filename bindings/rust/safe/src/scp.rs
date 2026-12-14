@@ -5,8 +5,11 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum KeyWidth {
+    /// Use a 16-byte AES key.
     Aes128 = 16,
+    /// Use a 24-byte AES key.
     Aes192 = 24,
+    /// Use a 32-byte AES key.
     Aes256 = 32,
 }
 

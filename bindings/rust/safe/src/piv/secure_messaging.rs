@@ -18,9 +18,13 @@ use tiny_crypto_c_sys as ffi;
 /// Native session state. A failed exchange can leave an existing session idle.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum State {
+    /// No active session. Begin a fresh handshake.
     Idle,
+    /// The handshake is waiting for peer authentication.
     Establishing,
+    /// The session can protect the next command.
     Ready,
+    /// A protected command is waiting for its response.
     Pending,
 }
 
@@ -52,6 +56,7 @@ pub struct SessionStorage {
 }
 
 impl SessionStorage {
+    /// Initialize fixed storage for a fresh secure messaging operation.
     pub const fn new() -> Self {
         Self {
             // Native SM storage is idle when zeroed, even before the first begin.
@@ -143,6 +148,7 @@ type Scratch = ffi::TC_PIV_SM_workspace;
 pub struct Workspace(MaybeUninit<Scratch>);
 
 impl Workspace {
+    /// Initialize fixed storage for a fresh secure messaging operation.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -291,9 +297,13 @@ impl<'a> ResponseAuthentication<'a> {
 
 /// Decoded peer response. Keep the card's original CVC encoding and control byte.
 pub struct PeerResponse<'a> {
+    /// Certificate bytes borrowed from the decoded object.
     pub certificate: &'a [u8],
+    /// Nonce carried in this exchange.
     pub nonce: &'a [u8],
+    /// Authentication cryptogram returned by the card.
     pub cryptogram: &'a [u8; 16],
+    /// Control byte returned by the card during setup.
     pub card_control: u8,
 }
 
@@ -333,7 +343,9 @@ pub struct AuthenticatedPeer<'a> {
 /// Framed data authenticated immediately before and after the ciphertext.
 #[derive(Clone, Copy, Default)]
 pub struct Frame<'a> {
+    /// Bytes authenticated before the ciphertext.
     pub before: &'a [&'a [u8]],
+    /// Bytes authenticated after the ciphertext.
     pub after: &'a [&'a [u8]],
 }
 

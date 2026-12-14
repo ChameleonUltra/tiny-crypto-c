@@ -120,14 +120,17 @@ impl<'input> BiometricCms<'input> {
         ParsedCms::read(encoded, signature.native(), policy, limits, frames, work)?.biometric()
     }
 
+    /// Full encoding borrowed from the input.
     pub const fn encoded(&self) -> &'input [u8] {
         self.encoded
     }
 
+    /// Return the content type OID value, excluding the tag and length.
     pub const fn content_type_oid(&self) -> &'input [u8] {
         self.content_type_oid
     }
 
+    /// Return the embedded signer certificate when provided.
     pub const fn signer_certificate(&self) -> Option<&'input [u8]> {
         self.signer_certificate
     }
@@ -304,12 +307,15 @@ impl<'input> ChuidEnvelope<'input> {
     pub const fn encoded(&self) -> &'input [u8] {
         self.encoded
     }
+    /// Return the profile used for this credential.
     pub const fn profile(&self) -> ChuidProfile {
         self.profile
     }
+    /// Return the CHUID associated with this credential.
     pub const fn chuid(&self) -> &Chuid<'input> {
         &self.chuid
     }
+    /// Borrow the parsed CMS signature envelope.
     pub const fn cms(&self) -> &ChuidCms<'input> {
         &self.cms
     }
@@ -370,9 +376,11 @@ impl<'input> SecurityEnvelope<'input> {
     pub const fn encoded(&self) -> &'input [u8] {
         self.encoded
     }
+    /// Return the Security Object containing the data group mapping.
     pub const fn object(&self) -> &SecurityObject<'input> {
         &self.object
     }
+    /// Borrow the parsed CMS signature envelope.
     pub const fn cms(&self) -> &SecurityCms<'input> {
         &self.cms
     }

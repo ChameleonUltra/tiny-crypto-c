@@ -487,6 +487,7 @@ macro_rules! modulus {
        $raw_words:ident, $raw_private_words:ident, $verify_words:ident, $sign_words:ident,
       $(($v15:literal, $verify:literal, $prepared:literal, $sign:literal, $sign_crt:literal, $digest:ident, $hash:ident, $size:literal)),+) => {
         #[cfg(any(tc_rsa_oaep_private = $bits_name, tc_rsa_pss_private = $bits_name, tc_rsa_oaep_public = $bits_name, tc_rsa_pss_public = $bits_name, tc_capability = $keygen, tc_capability = $raw_public, tc_capability = $raw_private, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt),+))]
+        /// RSA operations specialized for this modulus width.
         pub mod $module {
             #[cfg(tc_capability = $keygen)]
             use super::*;
@@ -537,11 +538,14 @@ macro_rules! modulus {
             }
 
             #[cfg(tc_capability = $keygen)]
+            /// Caller-owned storage for the generated RSA key components.
             pub type KeyParts = super::KeyParts<$modulus, $prime>;
             #[cfg(tc_capability = $keygen)]
+            /// Resumable key generation state borrowing the output and scratch storage.
             pub type Generator<'a> = super::Generator<'a, $modulus, $prime>;
 
             #[cfg(tc_capability = $keygen)]
+            /// Return the number of workspace words required for key generation at this width.
             pub fn workspace_words() -> usize {
                 // SAFETY: The operation and width come from this configured capability.
                 unsafe {
@@ -553,12 +557,15 @@ macro_rules! modulus {
             }
 
             #[cfg(tc_capability = $keygen)]
+            /// Return the minimum work grant needed to make progress on a generation step.
             pub fn minimum_step_work() -> u32 {
                 // SAFETY: The width is the one selected by this module.
                 unsafe { sys::TC_RSA_keygen_step_work($bits) }
             }
 
             #[cfg(tc_capability = $keygen)]
+            /// Begin bounded RSA key generation using the supplied output and scratch buffers. Call
+            /// `step` to advance.
             pub fn generate<'a>(
                 output: &'a mut KeyParts,
                 scratch: &'a mut [WorkspaceWord],

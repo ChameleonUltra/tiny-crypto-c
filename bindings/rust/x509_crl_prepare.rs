@@ -15,36 +15,58 @@ use std::ffi::c_void;
 /// Serial number contents and complete issuer Name in DER.
 #[derive(Clone, Copy)]
 pub struct Target<'a> {
+    /// Certificate serial number as encoded by the issuer.
     pub serial: &'a [u8],
+    /// Issuer identifier in the original encoding.
     pub issuer: &'a [u8],
 }
 
 /// Read and entry ceilings apply across the whole scan. Refill work at each step.
 pub struct Limits {
+    /// Limits for processing encoded inputs.
     pub parsing: ParseLimits,
+    /// Maximum number of bytes read from the source.
     pub max_read_bytes: u64,
+    /// Maximum number of reads from the source.
     pub max_reads: u64,
+    /// Maximum number of entries to inspect.
     pub max_entries: u64,
 }
 
+/// Borrowed issuer, validity and signature metadata for a prepared list.
 pub struct Info<'a> {
+    /// Issuer identifier in the original encoding.
     pub issuer: &'a [u8],
+    /// Signature bytes to check against the original signed data.
     pub signature: &'a [u8],
+    /// Algorithm identifier for the signature, including any parameters.
     pub signature_algorithm: Algorithm<'a>,
+    /// Digest of the signed portion of the CRL.
     pub digest: &'a [u8],
+    /// Extensions carried by this object.
     pub extensions: Option<&'a [u8]>,
+    /// Time for which the issuer asserted this status.
     pub this_update: UtcTime,
+    /// Time a newer status is expected, if supplied.
     pub next_update: Option<UtcTime>,
+    /// Hash used when verifying the list signature.
     pub hash_algorithm: u32,
+    /// Profile used to interpret extension metadata.
     pub extension_policy: Result<(), Error>,
 }
 
+/// Revocation metadata from the entry matching a requested certificate.
 pub struct Revocation {
+    /// Reason code reported by the issuer, when present.
     pub reason: u32,
+    /// Revocation time reported by the issuer.
     pub revoked_at: UtcTime,
+    /// Earlier time at which the key may have become invalid, if reported.
     pub invalidity_date: Option<UtcTime>,
 }
 
+/// Owns prepared revocation metadata and target matches. Check the signature before relying on the
+/// results.
 pub struct PreparedCrl {
     storage: Storage,
     native: ffi::TC_FFI_workspace,
@@ -160,6 +182,7 @@ impl Drop for PreparedCrl {
     }
 }
 
+/// Incremental CRL preparation state. Call `step` until it reports completion, then `finish`.
 pub struct Scan<F> {
     job: PreparedCrl,
     reader: F,

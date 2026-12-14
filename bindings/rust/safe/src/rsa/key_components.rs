@@ -65,8 +65,11 @@ impl<'a, const N: usize, const H: usize> PrivateKeyComponents<'a, N, H> {
 ))]
 #[derive(Clone, Copy)]
 pub struct CrtValues<'a> {
+    /// Private exponent reduced modulo p − 1.
     pub dp: &'a [u8],
+    /// Private exponent reduced modulo q − 1.
     pub dq: &'a [u8],
+    /// Multiplicative inverse of q modulo p.
     pub q_inverse: &'a [u8],
 }
 

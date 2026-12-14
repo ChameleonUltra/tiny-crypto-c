@@ -4,6 +4,7 @@ use crate::{execution::with_random, status, Error};
 use core::{marker::PhantomData, ptr::NonNull};
 use tiny_crypto_c_sys as sys;
 
+/// Caller-owned storage for the generated RSA key components.
 pub struct KeyParts<const MODULUS: usize, const PRIME: usize> {
     modulus: [u8; MODULUS],
     exponent: [u8; 3],
@@ -13,6 +14,7 @@ pub struct KeyParts<const MODULUS: usize, const PRIME: usize> {
 }
 
 impl<const M: usize, const P: usize> KeyParts<M, P> {
+    /// Create empty component buffers for key generation.
     pub const fn new() -> Self {
         Self {
             modulus: [0; M],
@@ -47,15 +49,22 @@ impl<const M: usize, const P: usize> Drop for KeyParts<M, P> {
     }
 }
 
+/// Operation-wide ceilings on candidate selection and entropy requests.
 pub struct GenerationLimits {
+    /// Upper bound on candidate prime attempts.
     pub candidate_attempts: u32,
+    /// Upper bound on requests to the entropy source.
     pub random_requests: u32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Whether the operation has finished or can be resumed with more work.
 pub enum Progress {
+    /// More work is needed. Resume with the same state.
     Pending,
+    /// The operation finished and the result is available.
     Complete,
+    /// The operation was cancelled.
     Cancelled,
 }
 
@@ -134,6 +143,8 @@ impl<'a, const M: usize, const P: usize> Generator<'a, M, P> {
         })
     }
 
+    /// Advance generation using the supplied entropy and work budget. Read the output only after
+    /// completion.
     pub fn step<R: Entropy>(
         &mut self,
         entropy: &mut R,

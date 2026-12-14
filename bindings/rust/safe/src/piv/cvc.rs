@@ -26,7 +26,9 @@ pub use signer::{authenticate_signer, AuthenticatedSigner, SignerProfile};
 /// Curve of the certificate's encoded public key.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Curve {
+    /// NIST P-256, with 32-byte coordinates.
     P256,
+    /// NIST P-384, with 48-byte coordinates.
     P384,
 }
 
@@ -48,6 +50,7 @@ pub enum Signature<'a> {
         der: &'a [u8],
         /// Unsigned DER integer magnitudes.
         r: &'a [u8],
+        /// Second ECDSA signature integer.
         s: &'a [u8],
     },
     /// RSA PKCS #1 v1.5 with SHA-256, used by an intermediate CVC.
@@ -59,11 +62,15 @@ pub enum Signature<'a> {
 pub struct Certificate<'a> {
     /// The encoded TLVs covered by the signature.
     pub signed_data: &'a [u8],
+    /// Issuer reference in the encoded certificate.
     pub issuer: &'a [u8; 8],
+    /// Card or intermediate subject identified by this certificate.
     pub subject: Subject<'a>,
+    /// Curve that determines point format and scalar width.
     pub curve: Curve,
     /// Uncompressed SEC 1 point, including its `04` prefix.
     pub public_key: &'a [u8],
+    /// Issuer signature covering this certificate.
     pub signature: Signature<'a>,
 }
 
@@ -121,8 +128,10 @@ impl<'a> Certificate<'a> {
 #[non_exhaustive]
 pub enum VerificationCurve {
     #[cfg(tc_capability = "piv-cvc-verify-p256")]
+    /// NIST P-256, with 32-byte coordinates.
     P256,
     #[cfg(tc_capability = "piv-cvc-verify-p384")]
+    /// NIST P-384, with 48-byte coordinates.
     P384,
 }
 
@@ -180,6 +189,7 @@ pub struct VerifiedCard<'a>(Certificate<'a>);
 
 #[cfg(tc_piv_cvc_verify)]
 impl<'a> VerifiedCard<'a> {
+    /// Return the certificate associated with this result.
     pub const fn certificate(&self) -> &Certificate<'a> {
         &self.0
     }
@@ -187,6 +197,7 @@ impl<'a> VerifiedCard<'a> {
 
 #[cfg(tc_piv_cvc_verify)]
 impl<'a> Chain<'a> {
+    /// Construct a chain with no intermediate certificate.
     pub const fn direct(card: &'a [u8]) -> Self {
         Self {
             card,
@@ -292,10 +303,13 @@ impl<'a> Chain<'a> {
     tc_capability = "piv-credential-validation"
 ))]
 pub struct ValidationRequest<'card, 'signer> {
+    /// Certificate chain presented for validation.
     pub chain: Chain<'card>,
     /// Complete DER signer certificate from the 5FC122 container.
     pub signer: &'signer [u8],
+    /// Credential profile used to interpret this record.
     pub profile: super::certificate_profile::Profile,
+    /// Curve that determines point format and scalar width.
     pub curve: VerificationCurve,
 }
 

@@ -18,6 +18,7 @@ pub mod legacy_authentication;
 #[cfg(tc_capability = "twic-nexgen-authenticate")]
 pub mod nexgen_authentication;
 #[cfg(tc_piv_sm_link)]
+/// Establish and manage secure messaging on an existing card link.
 pub mod secure;
 #[cfg(any(
     tc_capability = "twic-nexgen-authenticate",
@@ -81,7 +82,9 @@ pub const EXTENDED_COMMAND_SCRATCH_BYTES: usize =
 /// Card interface, used to enforce contactless access rules.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Interface {
+    /// Commands use the physical contact interface.
     Contact,
+    /// Commands use the contactless interface.
     Contactless,
 }
 
@@ -97,10 +100,13 @@ impl Interface {
 /// Interface, APDU limits and exchange budget for one card link.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LinkOptions {
+    /// Physical interface used for this connection.
     pub interface: Interface,
+    /// Length encoding for command APDUs.
     pub format: LengthFormat,
     /// Total transmissions, including GET RESPONSE and retry queries.
     pub exchanges: NonZeroUsize,
+    /// Resource bounds for exchanges on this link.
     pub limits: CardLimits,
     /// Requested response data bytes. The default is 256.
     pub response_bytes: Option<NonZeroU32>,
@@ -162,6 +168,7 @@ impl core::error::Error for CardError {
 pub struct LinkWorkspace(MaybeUninit<sys::TC_PIV_link>);
 
 impl LinkWorkspace {
+    /// Initialize reusable APDU exchange storage.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -646,12 +653,19 @@ impl<T: Transport> Drop for Link<'_, T> {
 #[cfg(tc_capability = "piv-link-state")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LinkInfo {
+    /// Physical interface used for this connection.
     pub interface: Interface,
+    /// Application currently selected on the card.
     pub selected: Option<CardProfile>,
+    /// Whether this link has established PIN verification.
     pub pin_verified: bool,
+    /// Whether the link currently uses secure messaging.
     pub secure_messaging: bool,
+    /// Whether the secure channel was lost during an exchange.
     pub secure_messaging_lost: bool,
+    /// Whether a virtual contact interface is active.
     pub virtual_contact: bool,
+    /// Secure messaging suite advertised by the card.
     pub advertised_suite: Option<u8>,
 }
 
@@ -671,9 +685,13 @@ pub enum ObjectForm {
 #[cfg(tc_piv_data)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DataObject<'a> {
+    /// Framing used for the returned object.
     pub form: ObjectForm,
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Value borrowed from the original encoding.
     pub value: &'a [u8],
+    /// Two-byte response status SW1 and SW2, with SW1 in the high byte.
     pub status_word: u16,
 }
 
@@ -681,7 +699,9 @@ pub struct DataObject<'a> {
 #[cfg(tc_capability = "piv-verify-status")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Reference {
+    /// Cardholder PIN verification.
     Pin(PinReference),
+    /// Reference data for virtual contact pairing.
     PairingCode,
 }
 
@@ -699,8 +719,13 @@ impl Reference {
 #[cfg(tc_capability = "piv-verify-status")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Verification {
+    /// Reference verification succeeded.
     Verified,
-    Unverified { retries: Option<u8> },
+    /// Reference verification has yet to succeed.
+    Unverified {
+        /// Attempts left, or `None` when the card omitted the count.
+        retries: Option<u8>,
+    },
 }
 
 #[cfg(tc_capability = "piv-verify-status")]
@@ -720,6 +745,8 @@ impl Verification {
 #[cfg(tc_capability = "piv-pin-verify")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PinVerification {
+    /// The existing verification state satisfied this request.
     AlreadyVerified,
+    /// Reference data was submitted to the card.
     Submitted,
 }

@@ -23,8 +23,11 @@ fn read_record<const N: usize>(input: &[u8], reader: Reader) -> Result<[usize; N
 pub struct Envelope<'a> {
     /// The original header and record together.
     pub signed_content: &'a [u8],
+    /// Biometric data block borrowed from the signed record.
     pub record: &'a [u8],
+    /// Signature bytes to check against the original signed data.
     pub signature: &'a [u8],
+    /// Federal Agency Smart Credential Number.
     pub fascn: &'a [u8; 25],
 }
 
@@ -48,10 +51,15 @@ impl<'a> Envelope<'a> {
 layout_enum!(
     /// Declared CBEFF record format.
     Format {
+        /// Value outside the set recognized by this reader.
         Unknown=PIV_CBEFF_FORMAT_UNKNOWN,
+        /// Fingerprint image data.
         FingerprintImage=PIV_CBEFF_FINGERPRINT_IMAGE,
+        /// Fingerprint minutiae template.
         FingerprintTemplate=PIV_CBEFF_FINGERPRINT_TEMPLATE,
+        /// Iris image data.
         IrisImage=PIV_CBEFF_IRIS_IMAGE,
+        /// Facial image data.
         FaceImage=PIV_CBEFF_FACE_IMAGE,
     }
 );
@@ -59,9 +67,13 @@ layout_enum!(
 /// Header identifiers used together to select a record format.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FormatIdentifiers {
+    /// Registered owner of the biometric format.
     pub format_owner: u16,
+    /// Owner-assigned record format identifier.
     pub format_type: u16,
+    /// Biometric modality identified in the header.
     pub biometric_type: u32,
+    /// CBEFF flags describing biometric processing and quality.
     pub data_type: u8,
 }
 
@@ -86,12 +98,19 @@ impl FormatIdentifiers {
 /// Metadata from a complete BC value. Validity dates apply to the biometric record.
 #[derive(Clone, Copy)]
 pub struct Metadata<'a> {
+    /// Identifier of the system that created the record.
     pub creator: &'a str,
+    /// Biometric format identifiers declared by the capture system.
     pub format: FormatIdentifiers,
+    /// Quality value carried in the record.
     pub quality: i8,
+    /// Whether the record marks its biometric data as encrypted.
     pub encrypted: bool,
+    /// Time the biometric record was created.
     pub created: UtcTime,
+    /// Start of the biometric validity interval.
     pub valid_from: UtcTime,
+    /// End of the biometric validity interval.
     pub valid_until: UtcTime,
 }
 
@@ -130,12 +149,19 @@ impl<'a> Metadata<'a> {
 /// INCITS 378 fingerprint template with the original record and dimensions.
 #[derive(Clone, Copy)]
 pub struct FingerprintRecord<'a> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Registered vendor identifier of the capture product.
     pub product_owner: u16,
+    /// Vendor-assigned capture product identifier.
     pub product_type: u16,
+    /// Capture equipment identifier from the record.
     pub capture_equipment: u16,
+    /// Image width in pixels.
     pub width: u16,
+    /// Image height in pixels.
     pub height: u16,
+    /// Number of fingerprint views in this record.
     pub view_count: u8,
 }
 
@@ -181,10 +207,12 @@ impl<'a> FaceRecord<'a> {
         })
     }
 
+    /// Full encoding borrowed from the input.
     pub const fn encoded(&self) -> &'a [u8] {
         self.encoded
     }
 
+    /// Return the number of facial images available for indexed access.
     pub const fn image_count(&self) -> u16 {
         self.image_count
     }
@@ -226,22 +254,35 @@ impl<'a> FaceRecord<'a> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Format needed to decode an embedded facial image.
 pub enum ImageEncoding {
+    /// JPEG-compressed image bytes.
     Jpeg,
+    /// JPEG 2000 image data.
     Jpeg2000,
 }
 
 /// One borrowed encoded image and the properties declared in its block.
 #[derive(Clone, Copy)]
 pub struct FaceImage<'a> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Number of feature point entries preceding the image.
     pub feature_count: u16,
+    /// Image width in pixels.
     pub width: u16,
+    /// Image height in pixels.
     pub height: u16,
+    /// Device type recorded by the capture system.
     pub device_type: u16,
+    /// Quality value carried in the record.
     pub quality: u16,
+    /// Facial image category declared by the record.
     pub image_type: u8,
+    /// Compression format of the image bytes.
     pub encoding: ImageEncoding,
+    /// Color space code declared by the record.
     pub color_space: u8,
+    /// Image acquisition method code declared by the record.
     pub source_type: u8,
 }

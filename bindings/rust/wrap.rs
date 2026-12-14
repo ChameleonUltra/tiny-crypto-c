@@ -29,6 +29,7 @@ use super::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
+/// Select padded or unpadded AES key wrap to match the peer.
 pub enum Mode {
     /// RFC 3394. Input is at least 16 bytes and a multiple of eight.
     Kw = ffi::TC_FFI_AES_KW,

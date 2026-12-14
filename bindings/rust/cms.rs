@@ -13,53 +13,77 @@ pub use super::parse::{Algorithm, Error};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Encoding {
+    /// Require canonical DER encoding.
     Der = ffi::TC_FFI_TLV_DER,
+    /// Permit BER framing for the selected operation.
     Ber = ffi::TC_FFI_TLV_BER,
 }
 
 /// Original fields from a ContentInfo carrying SignedData.
 #[derive(Debug, Eq, PartialEq)]
 pub struct SignedData<'a> {
+    /// Version declared by the encoded object.
     pub version: u32,
+    /// Encoded set of digest algorithms declared by SignedData.
     pub digest_algorithms: &'a [u8],
     /// OID contents without the tag and length.
     pub content_type: &'a [u8],
     /// Complete encoded OCTET STRING, or None for detached content.
     pub content: Option<&'a [u8]>,
+    /// Optional certificate set embedded in the CMS object.
     pub certificates: Option<&'a [u8]>,
+    /// Encoded revocation information carried by SignedData.
     pub revocations: Option<&'a [u8]>,
+    /// Encoded SignerInfos set. Check the selected signer separately.
     pub signers: &'a [u8],
 }
 
 /// A single SignerInfo. Key identifiers and signatures retain their tags.
 #[derive(Debug, Eq, PartialEq)]
 pub struct SignerInfo<'a> {
+    /// Version declared by the encoded object.
     pub version: u32,
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Issuer identifier in the original encoding.
     pub issuer: Option<&'a [u8]>,
     /// INTEGER contents, including any sign padding.
     pub serial: Option<&'a [u8]>,
+    /// Whether the ASN.1 INTEGER sign bit indicates a negative serial.
     pub serial_negative: bool,
+    /// Signer key identifier when this form replaces issuer and serial.
     pub subject_key_id: Option<&'a [u8]>,
+    /// Algorithm used to hash the content.
     pub digest_algorithm: Algorithm<'a>,
+    /// Algorithm identifier for the signature, including any parameters.
     pub signature_algorithm: Algorithm<'a>,
+    /// Encoded attributes covered by the signer.
     pub signed_attributes: Option<&'a [u8]>,
+    /// Additional attributes outside this signature.
     pub unsigned_attributes: Option<&'a [u8]>,
+    /// Signature bytes to check against the original signed data.
     pub signature: &'a [u8],
 }
 
 /// Content to authenticate against one SignerInfo.
 pub enum Input<'a> {
+    /// Use the supplied bytes as the message to hash.
     Raw(&'a [u8]),
+    /// Process the content octets of the encoded OCTET STRING.
     Octets(&'a [u8]),
+    /// Use the precomputed digest.
     Digest(&'a [u8]),
 }
 
 /// Signature policy and expected eContentType OID contents.
 pub struct Verification<'a> {
+    /// Expected content type as OID value bytes.
     pub content_type: &'a [u8],
+    /// Attribute identifier profile used to recognize signed fields.
     pub oids: AttributeOids,
+    /// Treatment of attributes outside the selected profile.
     pub other: OtherAttributes,
+    /// Explicit policy exceptions, with zero selecting strict verification.
     pub compatibility: super::validation::ValidationCompatibility,
 }
 
@@ -104,6 +128,7 @@ const WIDTH: usize = ffi::TC_FFI_CMS_SIGNER_ENTRIES as usize;
 pub struct SignerSlot([usize; WIDTH]);
 
 impl SignerSlot {
+    /// Vacant slot for a signer discovered during verification.
     pub const EMPTY: Self = Self([0; WIDTH]);
 }
 
@@ -226,10 +251,15 @@ impl Encoding {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum DigestAlgorithm {
+    /// SHA-1 for legacy profiles.
     Sha1 = ffi::TC_FFI_SHA1,
+    /// SHA-224 with a 28-byte digest.
     Sha224 = ffi::TC_FFI_SHA224,
+    /// SHA-256 with a 32-byte digest.
     Sha256 = ffi::TC_FFI_SHA256,
+    /// SHA-384 with a 48-byte digest.
     Sha384 = ffi::TC_FFI_SHA384,
+    /// SHA-512 with a 64-byte digest.
     Sha512 = ffi::TC_FFI_SHA512,
 }
 
@@ -237,6 +267,7 @@ pub enum DigestAlgorithm {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum AttributeEncoding {
+    /// Require canonical DER encoding.
     Der = ffi::TC_FFI_CMS_ATTRIBUTES_DER,
     /// Preserve definite lengths and the original order of SET members.
     BerDefiniteOrder = ffi::TC_FFI_CMS_ATTRIBUTES_BER_DEFINITE_ORDER,
@@ -246,8 +277,11 @@ pub enum AttributeEncoding {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum AttributeOids {
+    /// Recognize CMS attribute identifiers.
     Cms = ffi::TC_FFI_CMS_OIDS_CMS,
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv = ffi::TC_FFI_CMS_OIDS_PIV,
+    /// Accept the permitted PIV and TWIC attribute identifier pairs.
     PivTwic = ffi::TC_FFI_CMS_OIDS_PIV_TWIC,
 }
 
@@ -257,32 +291,46 @@ pub enum AttributeOids {
 pub enum OtherAttributes {
     /// Skip only cmsAlgorithmProtection, signingCertificate and signingCertificateV2.
     SkipListed = ffi::TC_FFI_CMS_OTHER_SKIP_LISTED,
+    /// Reject unrecognized attributes.
     Reject = ffi::TC_FFI_CMS_OTHER_REJECT,
+    /// Skip attributes outside the recognized set.
     SkipAll = ffi::TC_FFI_CMS_OTHER_SKIP_ALL,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Encoding and identifier rules for processing signed attributes.
 pub struct AttributePolicy {
+    /// Framing rules applied while decoding the signed data.
     pub encoding: AttributeEncoding,
+    /// Attribute identifier profile used to recognize signed fields.
     pub oids: AttributeOids,
+    /// Treatment of attributes outside the selected profile.
     pub other_attributes: OtherAttributes,
 }
 
 /// UTC time asserted by the signer. Establish trusted time separately.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SigningTime {
+    /// Calendar year.
     pub year: u16,
+    /// Month number, starting with January as 1.
     pub month: u8,
+    /// Day of the month, starting at 1.
     pub day: u8,
+    /// Hour on the 24-hour clock.
     pub hour: u8,
+    /// Minutes past the hour.
     pub minute: u8,
+    /// Seconds past the minute.
     pub second: u8,
 }
 
 /// Original PIV or TWIC OID contents and encoded OCTET STRING.
 #[derive(Debug, Eq, PartialEq)]
 pub struct FascnAttribute<'a> {
+    /// Object identifier contents, without the ASN.1 tag and length.
     pub oid: &'a [u8],
+    /// Octet string contents, excluding the tag and length.
     pub octets: &'a [u8],
 }
 
@@ -291,13 +339,19 @@ pub struct FascnAttribute<'a> {
 pub struct SignedAttributes<'a> {
     /// OID contents without the tag and length.
     pub content_type: &'a [u8],
+    /// Digest asserted in the signed attributes.
     pub message_digest: &'a [u8],
+    /// Time claimed by the signer, if included.
     pub signing_time: Option<SigningTime>,
     /// Feed the SET OF tag, then the original length and contents to the verifier.
     pub signature_input: [&'a [u8]; 2],
+    /// Optional S/MIME capabilities advertised by the signer.
     pub smime_capabilities: Option<&'a [u8]>,
+    /// Encoded signer name attribute, if present.
     pub signer_name: Option<&'a [u8]>,
+    /// Federal Agency Smart Credential Number.
     pub fascn: Option<FascnAttribute<'a>>,
+    /// UUID value carried by the entryUUID attribute.
     pub entry_uuid_octets: Option<&'a [u8]>,
 }
 
@@ -459,17 +513,25 @@ impl SignedAttributes<'_> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum PivCmsKind {
+    /// Cardholder Unique Identifier object.
     Chuid = ffi::constants::PIV_CMS_CHUID as u32,
+    /// Biometric data and its accompanying signature.
     Biometric = ffi::constants::PIV_CMS_BIOMETRIC as u32,
+    /// Legacy biometric signature profile from FIPS 201-1.
     BiometricFips201_1 = ffi::constants::PIV_CMS_BIOMETRIC_FIPS201_1 as u32,
+    /// Security Object carrying the signed data group hashes.
     Security = ffi::constants::PIV_CMS_SECURITY as u32,
 }
 
 /// A single-signer CMS object. Validate the content, signature and trust separately.
 pub struct PivCms<'a> {
+    /// Parsed CMS SignedData containing this object.
     pub envelope: SignedData<'a>,
+    /// Requested signer selection mode.
     pub signer: SignerInfo<'a>,
+    /// Parsed signed attributes for the selected signer.
     pub attributes: SignedAttributes<'a>,
+    /// Certificate bytes borrowed from the decoded object.
     pub certificate: Option<&'a [u8]>,
     /// None when no FASC-N and GUID were supplied.
     pub identifiers_match: Option<bool>,

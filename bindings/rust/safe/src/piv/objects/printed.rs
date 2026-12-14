@@ -20,22 +20,32 @@ pub enum Profile {
 /// Calendar date printed on the credential.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExpirationDate {
+    /// Calendar year.
     pub year: u16,
+    /// Month number, starting with January as 1.
     pub month: u8,
+    /// Day of the month, starting at 1.
     pub day: u8,
 }
 
 /// Fields of a Printed Information object.
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct PrintedInformation<'a> {
+    /// Printed cardholder name.
     pub name: &'a str,
+    /// Printed affiliation of the cardholder.
     pub employee_affiliation: &'a str,
     /// Original expiration text in the selected profile's format.
     pub expiration_text: &'a str,
+    /// Expiration date as supplied by the issuer.
     pub expiration: ExpirationDate,
+    /// Serial number printed on the card.
     pub card_serial_number: &'a str,
+    /// Printed identification of the issuer.
     pub issuer_identification: &'a str,
+    /// First printed organization line.
     pub organization_1: Option<&'a str>,
+    /// Second printed organization line.
     pub organization_2: Option<&'a str>,
 }
 
