@@ -92,7 +92,7 @@ typedef TC_result TC_DRBG_result;
 #define TC_DRBG_UNSUPPORTED TC_RESULT_UNSUPPORTED /* mechanism absent from build */
 #define TC_DRBG_LIMIT TC_RESULT_LIMIT             /* request exceeds configured bound */
 #define TC_DRBG_ENTROPY TC_RESULT_ENTROPY         /* entropy source failed */
-#define TC_DRBG_ERROR TC_RESULT_ERROR             /* primitive failed; state destroyed */
+#define TC_DRBG_ERROR TC_RESULT_ERROR             /* primitive failure destroys state */
 
 /* Instantiation parameters. Zero-initialize, then set the fields for the
  * chosen mechanism. The security strength is the mechanism's maximum:

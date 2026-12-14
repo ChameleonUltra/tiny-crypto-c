@@ -214,3 +214,12 @@ TEST_CASE("HMAC-SHA-512 status wrapper")
   check_hmac<tiny_crypto::HMAC_SHA512, TC_SHA512_DIGESTLEN>(rfc4231_sha512, RFC4231_COUNT);
 }
 #endif
+
+TEST_CASE("secure_zero clears just the selected span")
+{
+  uint8_t data[] = {1, 2, 3};
+  tiny_crypto::secure_zero({data + 1, 1});
+  CHECK(data[0] == 1);
+  CHECK(data[1] == 0);
+  CHECK(data[2] == 3);
+}

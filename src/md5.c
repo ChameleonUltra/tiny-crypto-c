@@ -56,7 +56,7 @@ static void compress(void* chaining, const uint8_t* block)
       function = c ^ (b | ~d);
       word = (7 * round) % 16;
     }
-    /* Read words from the shared block instead of expanding a schedule. */
+    /* Read each message word directly from the shared block. */
     sum = a + function + MD5_TABLE_READ(round) + load_word(block + 4 * word);
     a = d;
     d = c;

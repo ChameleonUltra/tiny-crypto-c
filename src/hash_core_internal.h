@@ -23,14 +23,14 @@
    TC_ENABLE_TWIC_NEXGEN_KEY_PROOF)
 
 #define TC_HMAC_DRBG_PROVIDER TC_DRBG_HAVE_HMAC
-#define TC_HMAC_NEED_RESUME_PARTS (TC_HKDF_HAS_EXPAND || TC_HMAC_DRBG_PROVIDER)
+#define TC_HMAC_NEED_RESUME_PARTS (TC_HKDF_HAS_EXPAND || TC_ENABLE_PBKDF2 || TC_HMAC_DRBG_PROVIDER)
 #define TC_HMAC_NEED_KEYED_SNAPSHOT (TC_HMAC_NEED_RESUME_PARTS || TC_KBKDF_HAVE_HMAC)
 #define TC_HMAC_NEED_MULTIPART                                                                     \
   (TC_HKDF_HAS_EXTRACT || TC_HMAC_DRBG_PROVIDER || TC_EC_SIGN_RFC6979_SUPPORTED)
 #define TC_HMAC_CORE_FOR(hash)                                                                     \
   (TC_ENABLE_##hash &&                                                                             \
    (TC_HMAC_CAN_GENERATE(hash) || TC_HMAC_CAN_VERIFY(hash) || TC_HKDF_FOR_HASH(hash) ||            \
-    TC_DRBG_HMAC_FOR(hash) || TC_KBKDF_HMAC_HASH(hash) ||                                          \
+    TC_ENABLE_PBKDF2 || TC_DRBG_HMAC_FOR(hash) || TC_KBKDF_HMAC_HASH(hash) ||                      \
     (TC_EC_SIGN_RFC6979_MASK & TC_EC_CURVE_SELECTION(TC_EC_RFC6979_##hash##_CURVES))))
 #define TC_HMAC_CORE_ENABLED                                                                       \
   (TC_HMAC_CORE_FOR(SHA1) || TC_HMAC_CORE_FOR(SHA224) || TC_HMAC_CORE_FOR(SHA256) ||               \
@@ -189,7 +189,7 @@ TC_status tc_hmac_core_parts(const tc_hash_algorithm_info* info, void* context, 
  * of the context's outer_state member. save copies them out of a context that
  * init just keyed, and restore rebuilds a live context from them, so one
  * snapshot serves many messages without a second context. The snapshot is
- * secret; the caller wipes it. */
+ * secret. The caller wipes it. */
 void tc_hmac_core_save(const tc_hash_algorithm_info* info, void* context, uint8_t* keyed);
 void tc_hmac_core_restore(const tc_hash_algorithm_info* info, void* context, const uint8_t* keyed);
 #endif

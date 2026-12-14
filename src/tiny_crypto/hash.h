@@ -412,10 +412,12 @@ void TC_HMAC_SHA1_ctx_clear(struct TC_HMAC_SHA1_ctx* ctx);
 
 #if TC_HMAC_CAN_GENERATE_ONESHOT(SHA1)
 
-/* One-shot HMAC-SHA-1 truncated to tag.capacity bytes. The default call takes
- * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA1_DIGESTLEN)..TC_SHA1_DIGESTLEN, and the
- * short-tag call takes TC_HASH_MAC_MIN_TAG_LEN up to that minimum - 1. */
+/* Write tag.capacity leading bytes of HMAC-SHA-1. Valid capacities
+ * range from TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA1_DIGESTLEN) to TC_SHA1_DIGESTLEN. */
 TC_status TC_HMAC_SHA1_digest(TC_bytes key, TC_bytes message, TC_buffer tag);
+
+/* Write a short tag of at least TC_HASH_MAC_MIN_TAG_LEN bytes.
+ * tag.capacity must be below TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA1_DIGESTLEN). */
 TC_status TC_HMAC_SHA1_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag);
 #endif
 
@@ -424,6 +426,10 @@ TC_status TC_HMAC_SHA1_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffe
  * constant time. Returns TC_OK, TC_MISMATCH or TC_ERROR under the verify
  * contract. */
 TC_status TC_HMAC_SHA1_verify(TC_bytes key, TC_bytes message, TC_bytes tag);
+
+/* Compare tag.length bytes in constant time. Require at least
+ * TC_HASH_MAC_MIN_TAG_LEN bytes and fewer than
+ * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA1_DIGESTLEN). A mismatch returns TC_MISMATCH. */
 TC_status TC_HMAC_SHA1_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag);
 #endif
 
@@ -446,10 +452,12 @@ void TC_HMAC_SHA224_ctx_clear(struct TC_HMAC_SHA224_ctx* ctx);
 
 #if TC_HMAC_CAN_GENERATE_ONESHOT(SHA224)
 
-/* One-shot HMAC-SHA-224 truncated to tag.capacity bytes. The default call takes
- * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA224_DIGESTLEN)..TC_SHA224_DIGESTLEN, and the
- * short-tag call takes TC_HASH_MAC_MIN_TAG_LEN up to that minimum - 1. */
+/* Write tag.capacity leading bytes of HMAC-SHA-224. Valid capacities
+ * range from TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA224_DIGESTLEN) to TC_SHA224_DIGESTLEN. */
 TC_status TC_HMAC_SHA224_digest(TC_bytes key, TC_bytes message, TC_buffer tag);
+
+/* Write a short tag of at least TC_HASH_MAC_MIN_TAG_LEN bytes.
+ * tag.capacity must be below TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA224_DIGESTLEN). */
 TC_status TC_HMAC_SHA224_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag);
 #endif
 
@@ -458,6 +466,10 @@ TC_status TC_HMAC_SHA224_digest_short_tag(TC_bytes key, TC_bytes message, TC_buf
  * constant time. Returns TC_OK, TC_MISMATCH or TC_ERROR under the verify
  * contract. */
 TC_status TC_HMAC_SHA224_verify(TC_bytes key, TC_bytes message, TC_bytes tag);
+
+/* Compare tag.length bytes in constant time. Require at least
+ * TC_HASH_MAC_MIN_TAG_LEN bytes and fewer than
+ * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA224_DIGESTLEN). A mismatch returns TC_MISMATCH. */
 TC_status TC_HMAC_SHA224_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag);
 #endif
 
@@ -480,10 +492,12 @@ void TC_HMAC_SHA256_ctx_clear(struct TC_HMAC_SHA256_ctx* ctx);
 
 #if TC_HMAC_CAN_GENERATE_ONESHOT(SHA256)
 
-/* One-shot HMAC-SHA-256 truncated to tag.capacity bytes. The default call takes
- * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA256_DIGESTLEN)..TC_SHA256_DIGESTLEN, and the
- * short-tag call takes TC_HASH_MAC_MIN_TAG_LEN up to that minimum - 1. */
+/* Write tag.capacity leading bytes of HMAC-SHA-256. Valid capacities
+ * range from TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA256_DIGESTLEN) to TC_SHA256_DIGESTLEN. */
 TC_status TC_HMAC_SHA256_digest(TC_bytes key, TC_bytes message, TC_buffer tag);
+
+/* Write a short tag of at least TC_HASH_MAC_MIN_TAG_LEN bytes.
+ * tag.capacity must be below TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA256_DIGESTLEN). */
 TC_status TC_HMAC_SHA256_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag);
 #endif
 
@@ -492,6 +506,10 @@ TC_status TC_HMAC_SHA256_digest_short_tag(TC_bytes key, TC_bytes message, TC_buf
  * constant time. Returns TC_OK, TC_MISMATCH or TC_ERROR under the verify
  * contract. */
 TC_status TC_HMAC_SHA256_verify(TC_bytes key, TC_bytes message, TC_bytes tag);
+
+/* Compare tag.length bytes in constant time. Require at least
+ * TC_HASH_MAC_MIN_TAG_LEN bytes and fewer than
+ * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA256_DIGESTLEN). A mismatch returns TC_MISMATCH. */
 TC_status TC_HMAC_SHA256_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag);
 #endif
 
@@ -514,10 +532,12 @@ void TC_HMAC_SHA384_ctx_clear(struct TC_HMAC_SHA384_ctx* ctx);
 
 #if TC_HMAC_CAN_GENERATE_ONESHOT(SHA384)
 
-/* One-shot HMAC-SHA-384 truncated to tag.capacity bytes. The default call takes
- * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA384_DIGESTLEN)..TC_SHA384_DIGESTLEN, and the
- * short-tag call takes TC_HASH_MAC_MIN_TAG_LEN up to that minimum - 1. */
+/* Write tag.capacity leading bytes of HMAC-SHA-384. Valid capacities
+ * range from TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA384_DIGESTLEN) to TC_SHA384_DIGESTLEN. */
 TC_status TC_HMAC_SHA384_digest(TC_bytes key, TC_bytes message, TC_buffer tag);
+
+/* Write a short tag of at least TC_HASH_MAC_MIN_TAG_LEN bytes.
+ * tag.capacity must be below TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA384_DIGESTLEN). */
 TC_status TC_HMAC_SHA384_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag);
 #endif
 
@@ -526,6 +546,10 @@ TC_status TC_HMAC_SHA384_digest_short_tag(TC_bytes key, TC_bytes message, TC_buf
  * constant time. Returns TC_OK, TC_MISMATCH or TC_ERROR under the verify
  * contract. */
 TC_status TC_HMAC_SHA384_verify(TC_bytes key, TC_bytes message, TC_bytes tag);
+
+/* Compare tag.length bytes in constant time. Require at least
+ * TC_HASH_MAC_MIN_TAG_LEN bytes and fewer than
+ * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA384_DIGESTLEN). A mismatch returns TC_MISMATCH. */
 TC_status TC_HMAC_SHA384_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag);
 #endif
 
@@ -548,10 +572,12 @@ void TC_HMAC_SHA512_ctx_clear(struct TC_HMAC_SHA512_ctx* ctx);
 
 #if TC_HMAC_CAN_GENERATE_ONESHOT(SHA512)
 
-/* One-shot HMAC-SHA-512 truncated to tag.capacity bytes. The default call takes
- * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA512_DIGESTLEN)..TC_SHA512_DIGESTLEN, and the
- * short-tag call takes TC_HASH_MAC_MIN_TAG_LEN up to that minimum - 1. */
+/* Write tag.capacity leading bytes of HMAC-SHA-512. Valid capacities
+ * range from TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA512_DIGESTLEN) to TC_SHA512_DIGESTLEN. */
 TC_status TC_HMAC_SHA512_digest(TC_bytes key, TC_bytes message, TC_buffer tag);
+
+/* Write a short tag of at least TC_HASH_MAC_MIN_TAG_LEN bytes.
+ * tag.capacity must be below TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA512_DIGESTLEN). */
 TC_status TC_HMAC_SHA512_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag);
 #endif
 
@@ -560,6 +586,10 @@ TC_status TC_HMAC_SHA512_digest_short_tag(TC_bytes key, TC_bytes message, TC_buf
  * constant time. Returns TC_OK, TC_MISMATCH or TC_ERROR under the verify
  * contract. */
 TC_status TC_HMAC_SHA512_verify(TC_bytes key, TC_bytes message, TC_bytes tag);
+
+/* Compare tag.length bytes in constant time. Require at least
+ * TC_HASH_MAC_MIN_TAG_LEN bytes and fewer than
+ * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA512_DIGESTLEN). A mismatch returns TC_MISMATCH. */
 TC_status TC_HMAC_SHA512_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag);
 #endif
 

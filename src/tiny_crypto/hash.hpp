@@ -338,10 +338,10 @@ public:
   {
     if (out.capacity != digest_size)
       return TC_ERROR;
-    TC_status status = Traits::final(&ctx_, out.data);
-    if (status == TC_OK)
-      status = Traits::init(&ctx_);
-    return status;
+    TC_status rc = Traits::final(&ctx_, out.data);
+    if (rc == TC_OK)
+      rc = Traits::init(&ctx_);
+    return rc;
   }
   TC_CPP_NODISCARD TC_status finish(uint8_t (&out)[Traits::digest_size]) noexcept
   {

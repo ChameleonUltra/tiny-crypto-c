@@ -60,9 +60,14 @@ TEST_CASE("HMAC_DRBG SHA-256 CAVP answer and lifecycle")
 
   // The C random source adapter draws from the same generator.
   TC_random_source random = generator.random_source();
+  REQUIRE(random.fill == TC_DRBG_random);
   CHECK(random.fill(random.context, out, 16) == TC_OK);
+  static uint8_t large[TC_DRBG_MAX_REQUEST_BYTES + 1];
+  CHECK(generator.generate({large, sizeof large}) == TC_DRBG_LIMIT);
+  REQUIRE(generator.fill({large, sizeof large}) == TC_OK);
   // Reseeding needs fresh entropy, and this source is spent.
   CHECK(generator.reseed() == TC_DRBG_ENTROPY);
   generator.uninstantiate();
+  CHECK(generator.fill({out, sizeof out}) == TC_ERROR);
   CHECK(generator.generate(tiny_crypto::buffer{out, 16}) == TC_DRBG_ARGUMENT);
 }

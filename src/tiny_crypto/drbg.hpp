@@ -54,6 +54,12 @@ public:
   {
     ::TC_DRBG_uninstantiate(&state_);
   }
+  /* Split a large output into bounded requests with empty additional input.
+   * Use generate for prediction resistance or detailed result codes. */
+  TC_CPP_NODISCARD status fill(buffer output) noexcept
+  {
+    return ::TC_DRBG_random(&state_, output.data, output.capacity);
+  }
   // A TC_random_source for the C APIs. This object must outlive it.
   TC_random_source random_source() noexcept
   {

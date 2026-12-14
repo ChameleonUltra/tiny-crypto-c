@@ -46,6 +46,12 @@ void tc_work_budget_types(TC_work_budget* budget, TC_RSA_execution* rsa, TC_EC_e
       TC_ECDH, TC_EC_result,
       (TC_EC_curve, TC_bytes, TC_bytes, TC_buffer, TC_EC_workspace*, TC_work_budget*));
   TC_EXPECT_FUNCTION(
+      TC_EC_point_add, TC_EC_result,
+      (TC_EC_curve, TC_bytes, TC_bytes, TC_buffer, TC_EC_workspace*, TC_work_budget*));
+  TC_EXPECT_FUNCTION(
+      TC_EC_point_multiply, TC_EC_result,
+      (TC_EC_curve, TC_bytes, TC_bytes, TC_buffer, TC_EC_workspace*, TC_work_budget*));
+  TC_EXPECT_FUNCTION(
       TC_ECDSA_verify_digest, TC_EC_result,
       (TC_EC_curve, TC_bytes, TC_bytes, TC_bytes, TC_ECDSA_workspace*, TC_work_budget*));
   TC_EXPECT_FUNCTION(TC_ECDSA_sign_digest, TC_EC_result,

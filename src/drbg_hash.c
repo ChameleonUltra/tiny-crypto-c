@@ -9,6 +9,7 @@
 #if TC_DRBG_HAVE_HASH
 #include <string.h>
 #include "drbg_internal.h"
+#include "counter_internal.h"
 #include "hash_dispatch_internal.h"
 #include "internal.h"
 

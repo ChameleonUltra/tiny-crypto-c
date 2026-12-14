@@ -1183,7 +1183,7 @@ struct wycheproof_case {
   int have_key, have_msg, have_tag;
 };
 
-static void run_wycheproof_file(int alg, const char* path)
+static size_t run_wycheproof_file(int alg, const char* path)
 {
   FILE* file;
   static char line[4096];
@@ -1266,6 +1266,7 @@ static void run_wycheproof_file(int alg, const char* path)
 
   munit_assert_long(expected_total, >, 0);
   munit_assert_long(ran, ==, expected_total);
+  return (size_t)ran;
 }
 
 /* A key stored inside the context is rejected, because the wipe would key the
@@ -1316,21 +1317,23 @@ TC_TEST_SHARED(test_hmac_key_overlap)
 
 TC_TEST_SHARED(test_hmac_wycheproof)
 {
+  size_t records = 0;
 #if TC_ENABLE_SHA1
-  run_wycheproof_file(TC_SHA1_DIGESTLEN, HMAC_WYCHEPROOF_DIR "/hmac_sha1_test.json");
+  records += run_wycheproof_file(TC_SHA1_DIGESTLEN, HMAC_WYCHEPROOF_DIR "/hmac_sha1_test.json");
 #endif
 #if TC_ENABLE_SHA224
-  run_wycheproof_file(TC_SHA224_DIGESTLEN, HMAC_WYCHEPROOF_DIR "/hmac_sha224_test.json");
+  records += run_wycheproof_file(TC_SHA224_DIGESTLEN, HMAC_WYCHEPROOF_DIR "/hmac_sha224_test.json");
 #endif
 #if TC_ENABLE_SHA256
-  run_wycheproof_file(TC_SHA256_DIGESTLEN, HMAC_WYCHEPROOF_DIR "/hmac_sha256_test.json");
+  records += run_wycheproof_file(TC_SHA256_DIGESTLEN, HMAC_WYCHEPROOF_DIR "/hmac_sha256_test.json");
 #endif
 #if TC_ENABLE_SHA384
-  run_wycheproof_file(TC_SHA384_DIGESTLEN, HMAC_WYCHEPROOF_DIR "/hmac_sha384_test.json");
+  records += run_wycheproof_file(TC_SHA384_DIGESTLEN, HMAC_WYCHEPROOF_DIR "/hmac_sha384_test.json");
 #endif
 #if TC_ENABLE_SHA512
-  run_wycheproof_file(TC_SHA512_DIGESTLEN, HMAC_WYCHEPROOF_DIR "/hmac_sha512_test.json");
+  records += run_wycheproof_file(TC_SHA512_DIGESTLEN, HMAC_WYCHEPROOF_DIR "/hmac_sha512_test.json");
 #endif
+  tc_test_report_records(records);
   return MUNIT_OK;
 }
 
