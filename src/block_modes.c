@@ -5,6 +5,7 @@
  * DES through a tc_block_cipher descriptor. */
 #include <string.h>
 #include "block_cipher_internal.h"
+#include "counter_internal.h"
 
 #if TC_BLOCK_NEED_CBC_ENCRYPT
 TC_status tc_block_cbc_encrypt(const tc_block_cipher* cipher, uint8_t* iv, uint8_t* buf,

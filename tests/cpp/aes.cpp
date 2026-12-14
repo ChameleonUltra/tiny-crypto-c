@@ -103,12 +103,32 @@ TEST_CASE("AES IV modes fail after a key-only init until set_iv")
 #endif
 
 #if TC_AES_ENABLE_ECB
+TEST_CASE("A block key holds just the expanded schedule")
+{
+  static_assert(sizeof(tiny_crypto::AESBlockKey) == sizeof(TC_AES_key_ctx), "key-only storage");
+  tiny_crypto::AESBlockKey key;
+  uint8_t block[TC_AES_BLOCKLEN];
+  std::memcpy(block, nist_plaintext, sizeof block);
+  CHECK(key.encrypt(block) == TC_ERROR);
+  REQUIRE(key.init({kat_key, TC_AES_KEYLEN}) == TC_OK);
+  REQUIRE(key.encrypt(block) == TC_OK);
+  CHECK(std::memcmp(block, kat_ecb, sizeof block) == 0);
+  REQUIRE(key.decrypt(block) == TC_OK);
+  CHECK(std::memcmp(block, nist_plaintext, sizeof block) == 0);
+  CHECK(key.init({kat_key, TC_AES_KEYLEN - 1}) == TC_ERROR);
+  CHECK(key.encrypt(block) == TC_ERROR);
+  key.clear();
+}
+
 TEST_CASE("AES ECB wrapper")
 {
   tiny_crypto::AES aes;
   uint8_t block[TC_AES_BLOCKLEN];
   REQUIRE(aes.init({kat_key, TC_AES_KEYLEN}) == TC_OK);
   std::memcpy(block, nist_plaintext, sizeof(block));
+  CHECK(aes.encrypt_ecb({block, sizeof block - 1}) == TC_ERROR);
+  CHECK(aes.decrypt_ecb({block, sizeof block - 1}) == TC_ERROR);
+  CHECK(std::memcmp(block, nist_plaintext, sizeof block) == 0);
   CHECK(aes.encrypt_ecb(block) == TC_OK);
   CHECK(std::memcmp(block, kat_ecb, sizeof(block)) == 0);
   CHECK(aes.decrypt_ecb(block) == TC_OK);
@@ -378,6 +398,9 @@ TEST_CASE("AES CMAC streaming class")
     CAPTURE(split);
     tiny_crypto::AESCMAC mac;
     REQUIRE(mac.init({kat_key, TC_AES_KEYLEN}) == TC_OK);
+    const uint8_t zero_iv[sizeof tag] = {};
+    CHECK(mac.set_iv({zero_iv, sizeof zero_iv - 1}) == TC_ERROR);
+    REQUIRE(mac.set_iv({zero_iv, sizeof zero_iv}) == TC_OK);
     CHECK(mac.update({nist_plaintext, split}) == TC_OK);
     CHECK(mac.update({nist_plaintext + split, cmac_40_length - split}) == TC_OK);
     CHECK(mac.finish(tag) == TC_OK);
@@ -452,11 +475,16 @@ TEST_CASE("AES GCM clear and failed re-init leave the object unkeyed")
   CHECK(gcm.init_short_tag({v->key, v->key_len - 1}, iv, 8) == TC_ERROR);
   CHECK(gcm.aad_update({block, 1}) == TC_ERROR);
 
-  /* The array overload of encrypt_finish needs exactly tag_length() bytes. */
-  REQUIRE(gcm.init(key, iv) == TC_OK);
-  uint8_t long_tag[TC_AES_BLOCKLEN + 1];
-  CHECK(gcm.encrypt_finish(long_tag) == TC_ERROR);
-  CHECK(gcm.encrypt_finish(tag) == TC_OK);
+  /* The native capacity contract allows spare output bytes. */
+  REQUIRE(gcm.init(key, iv, 12) == TC_OK);
+  uint8_t short_tag[11] = {0};
+  CHECK(gcm.encrypt_finish(short_tag) == TC_ERROR);
+  for (uint8_t byte : short_tag)
+    CHECK(byte == 0);
+  std::memset(tag, 0x5a, sizeof tag);
+  REQUIRE(gcm.encrypt_finish(tag) == TC_OK);
+  for (size_t i = 12; i < sizeof tag; ++i)
+    CHECK(tag[i] == 0x5a);
   CHECK(gcm.encrypt_finish(tag) == TC_ERROR);
   CHECK(noexcept(gcm.clear()));
 }

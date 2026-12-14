@@ -16,6 +16,55 @@
 
 namespace tiny_crypto {
 
+#if TC_AES_SBOX_RUNTIME_TABLES
+/* Build shared tables once at startup, before any thread or interrupt uses AES. */
+inline void initialize_aes_sbox() noexcept
+{
+  ::TC_AES_init_sbox();
+}
+#endif
+
+#if TC_AES_ENABLE_ECB_ENCRYPT || TC_AES_ENABLE_ECB_DECRYPT
+/* Single-block transform with only the expanded schedule in memory.
+ * Each operation replaces exactly one block. Use a mode for messages. */
+class AESBlockKey {
+  ::TC_AES_key_ctx key_{};
+
+public:
+  AESBlockKey() noexcept = default;
+  AESBlockKey(const AESBlockKey&) = delete;
+  AESBlockKey& operator=(const AESBlockKey&) = delete;
+  ~AESBlockKey() noexcept
+  {
+    clear();
+  }
+
+  TC_CPP_NODISCARD status init(bytes key) noexcept
+  {
+    const status rc = ::TC_AES_key_init(&key_, key);
+    if (rc != TC_OK)
+      clear();
+    return rc;
+  }
+  void clear() noexcept
+  {
+    ::TC_AES_key_ctx_clear(&key_);
+  }
+#if TC_AES_ENABLE_ECB_ENCRYPT
+  TC_CPP_NODISCARD status encrypt(uint8_t (&block)[TC_AES_BLOCKLEN]) const noexcept
+  {
+    return ::TC_AES_ECB_encrypt(&key_, {block, sizeof block});
+  }
+#endif
+#if TC_AES_ENABLE_ECB_DECRYPT
+  TC_CPP_NODISCARD status decrypt(uint8_t (&block)[TC_AES_BLOCKLEN]) const noexcept
+  {
+    return ::TC_AES_ECB_decrypt(&key_, {block, sizeof block});
+  }
+#endif
+};
+#endif
+
 /* AES block cipher for the configured TC_AES_KEYLEN. Keys and IVs are borrowed
  * spans that must stay disjoint from the object. A wrong key or IV length
  * returns TC_ERROR and clears the object, as does any other init failure.
@@ -53,12 +102,12 @@ public:
       TC_AES_ctx_clear(&ctx_);
       return TC_ERROR;
     }
-    TC_status status = TC_AES_init(&ctx_, TC_bytes{key.data, TC_AES_KEYLEN});
-    if (status == TC_OK)
-      status = TC_AES_set_iv(&ctx_, TC_bytes{iv.data, TC_AES_BLOCKLEN});
-    if (status != TC_OK)
+    TC_status rc = TC_AES_init(&ctx_, TC_bytes{key.data, TC_AES_KEYLEN});
+    if (rc == TC_OK)
+      rc = TC_AES_set_iv(&ctx_, TC_bytes{iv.data, TC_AES_BLOCKLEN});
+    if (rc != TC_OK)
       TC_AES_ctx_clear(&ctx_);
-    return status;
+    return rc;
   }
   template <size_t N>
   TC_CPP_NODISCARD TC_status init(const uint8_t (&key)[N],
@@ -79,15 +128,23 @@ public:
 #endif
 
 #if TC_AES_ENABLE_ECB_ENCRYPT
-  TC_CPP_NODISCARD TC_status encrypt_ecb(uint8_t* block) const noexcept
+  TC_CPP_NODISCARD TC_status encrypt_ecb(buffer block) const noexcept
   {
-    return TC_AES_ECB_encrypt(&ctx_.key, TC_buffer{block, TC_AES_BLOCKLEN});
+    return TC_AES_ECB_encrypt(&ctx_.key, block);
+  }
+  template <size_t N> TC_CPP_NODISCARD TC_status encrypt_ecb(uint8_t (&block)[N]) const noexcept
+  {
+    return encrypt_ecb(buffer{block, N});
   }
 #endif
 #if TC_AES_ENABLE_ECB_DECRYPT
-  TC_CPP_NODISCARD TC_status decrypt_ecb(uint8_t* block) const noexcept
+  TC_CPP_NODISCARD TC_status decrypt_ecb(buffer block) const noexcept
   {
-    return TC_AES_ECB_decrypt(&ctx_.key, TC_buffer{block, TC_AES_BLOCKLEN});
+    return TC_AES_ECB_decrypt(&ctx_.key, block);
+  }
+  template <size_t N> TC_CPP_NODISCARD TC_status decrypt_ecb(uint8_t (&block)[N]) const noexcept
+  {
+    return decrypt_ecb(buffer{block, N});
   }
 #endif
 #if TC_AES_ENABLE_CBC_ENCRYPT
@@ -196,13 +253,11 @@ public:
   {
     return encrypt_update(buffer{data, N});
   }
-  /* tag.capacity must equal tag_length(). Another capacity returns TC_ERROR
-   * and keeps the state. */
+  /* Writes tag_length() bytes. A smaller capacity returns TC_ERROR and
+   * preserves the state and output. */
   TC_CPP_NODISCARD TC_status encrypt_finish(buffer tag) noexcept
   {
-    return tag.capacity == ctx_.tag_len
-               ? TC_AES_GCM_encrypt_finish(&ctx_, TC_buffer{tag.data, tag.capacity})
-               : TC_ERROR;
+    return TC_AES_GCM_encrypt_finish(&ctx_, tag);
   }
   template <size_t N> TC_CPP_NODISCARD TC_status encrypt_finish(uint8_t (&tag)[N]) noexcept
   {
@@ -280,14 +335,20 @@ public:
 
   TC_CPP_NODISCARD TC_status init(bytes key) noexcept
   {
-    const TC_status status = TC_AES_CMAC_init(&ctx_, key);
-    if (status != TC_OK)
+    const TC_status rc = TC_AES_CMAC_init(&ctx_, key);
+    if (rc != TC_OK)
       TC_AES_CMAC_ctx_clear(&ctx_);
-    return status;
+    return rc;
   }
   template <size_t N> TC_CPP_NODISCARD TC_status init(const uint8_t (&key)[N]) noexcept
   {
     return init(bytes{key, N});
+  }
+  /* Supply a locally established chaining value before the first update.
+   * Use separate keys for encryption and CMAC. See docs/api.md, Chained CMAC. */
+  TC_CPP_NODISCARD TC_status set_iv(bytes iv) noexcept
+  {
+    return ::TC_AES_CMAC_set_iv(&ctx_, iv);
   }
   TC_CPP_NODISCARD TC_status update(bytes data) noexcept
   {
@@ -312,11 +373,9 @@ private:
 #endif
 #endif
 
-/* The one-shot AEAD wrappers take a sized key and check its length before the
- * C call. A wrong length returns TC_ERROR and leaves every output unchanged.
- * GCM, CCM, EAX and EAX' take TC_AES_KEYLEN bytes. SIV takes
- * TC_AES_SIV_KEYLEN. Otherwise they follow the one-shot AEAD contract in
- * aes.h. */
+/* One-shot AEAD key lengths follow the C operation's configured widths.
+ * SIV takes a key bundle twice the selected AES key length. The C functions
+ * check lengths and apply the output rules in aes.h. */
 #if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_ONESHOT_MASK
 TC_CPP_NODISCARD inline TC_status gcm_encrypt(bytes key, bytes iv, bytes aad, bytes plaintext,
                                               buffer ciphertext, buffer tag) noexcept

@@ -133,7 +133,7 @@ static void tc_aes_gcm_multiply_fast_table(uint8_t* result, const uint8_t* left,
 #endif
 
 /* result = left * H. The built-in multipliers read left in full before they
- * write result, so result may be left itself; the hardware contract requires
+ * write result, so result may alias left. The hardware contract requires
  * distinct arrays. */
 static void tc_aes_gcm_multiply(uint8_t* result, const uint8_t* left,
                                 const struct TC_AES_GCM_ctx* ctx)

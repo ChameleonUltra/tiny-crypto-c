@@ -40,6 +40,18 @@ static void exercise_curve(TC_EC_curve curve, size_t width, TC_hash_algorithm ha
                            &key_workspace, &work),
                    ==, TC_EC_OK);
 
+#if TC_EC_POINT_MASK
+  /* Keep the SEC 1 prefix public and poison both affine coordinates. */
+  __msan_poison(public_key + 1, 2 * width);
+  const TC_bytes base = {public_key, 1 + 2 * width};
+  const TC_buffer result = {public_output, 1 + 2 * width};
+  munit_assert_int(TC_EC_point_multiply(curve, (TC_bytes){private_key, width}, base, result,
+                                        &key_workspace, &work),
+                   ==, TC_EC_OK);
+  munit_assert_int(TC_EC_point_add(curve, base, base, result, &key_workspace, &work), ==, TC_EC_OK);
+  __msan_unpoison(public_key + 1, 2 * width);
+#endif
+
   work.remaining = UINT32_MAX;
   const TC_ECDSA_sign_options options = {hash, 4};
   munit_assert_int(TC_ECDSA_sign_digest(curve, &options, (TC_bytes){private_key, width},

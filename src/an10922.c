@@ -60,9 +60,9 @@ static TC_status an10922_aes(TC_bytes master_key, TC_bytes input, uint8_t* deriv
   if (status == TC_OK) {
     const tc_aes_block_key key = {schedule, 10}; /* AES-128 */
     const tc_block_cipher cipher = tc_aes_block_cipher(&key);
-    status = an10922_subkey(&cipher, 0x87, input.length, subkey_bytes);
+    status = an10922_subkey(&cipher, TC_CMAC_RB_128, input.length, subkey_bytes);
     if (status == TC_OK) {
-      const tc_mac_subkey subkey = {subkey_bytes, 0x87, 0};
+      const tc_mac_subkey subkey = {subkey_bytes, TC_CMAC_RB_128, 0};
       status = an10922_part(&cipher, &subkey, 0x01, input, derived);
     }
   }
@@ -96,9 +96,9 @@ static TC_status an10922_tdea(TC_bytes master_key, TC_bytes input, uint8_t* deri
   {
     const tc_des_block_key key = {keys.schedule, 1};
     const tc_block_cipher cipher = tc_des_block_cipher(&key);
-    status = an10922_subkey(&cipher, 0x1b, input.length, subkey_bytes);
+    status = an10922_subkey(&cipher, TC_CMAC_RB_64, input.length, subkey_bytes);
     if (status == TC_OK) {
-      const tc_mac_subkey subkey = {subkey_bytes, 0x1b, 0};
+      const tc_mac_subkey subkey = {subkey_bytes, TC_CMAC_RB_64, 0};
       for (i = 0; status == TC_OK && i < parts; ++i)
         status = an10922_part(&cipher, &subkey, (uint8_t)(base + i), input,
                               derived + i * TC_DES_BLOCKLEN);

@@ -974,6 +974,34 @@ TC_TEST(test_ccm_tag_policy)
 #endif
 
 #if TC_AES_ENABLE_GCM
+TC_TEST(test_gcm_packet_limits)
+{
+  static const uint8_t key[TC_AES_KEYLEN] = {0};
+  static const uint8_t iv[12] = {0};
+  static const struct {
+    size_t tag;
+    uint64_t limit;
+  } cases[] = {{4, UINT64_C(1024)}, {8, UINT64_C(33554432)}};
+
+  test_initialize_sbox();
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    struct TC_AES_GCM_ctx ctx;
+    uint8_t block[16] = {0};
+    munit_assert_int(TC_AES_GCM_init_short_tag(&ctx, (TC_bytes){key, sizeof key},
+                                               (TC_bytes){iv, sizeof iv}, cases[i].tag),
+                     ==, TC_OK);
+    /* Model complete AAD blocks up to the last block of the packet.
+     * This exercises the SP 800-38D Appendix C counter without hashing 32 MiB. */
+    ctx.aad_len = cases[i].limit - sizeof block;
+    munit_assert_int(TC_AES_GCM_encrypt_update(&ctx, (TC_buffer){block, sizeof block}), ==, TC_OK);
+    const uint8_t first = block[0];
+    munit_assert_int(TC_AES_GCM_encrypt_update(&ctx, (TC_buffer){block, 1}), ==, TC_ERROR);
+    munit_assert_uint(block[0], ==, first);
+    TC_AES_GCM_ctx_clear(&ctx);
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(test_gcm)
 {
   const struct gcm_test_vector* vector = &TEST_GCM_VECTOR;
@@ -1620,6 +1648,7 @@ static MunitTest test_suite_tests[] = {
 #endif
 #endif
 #if TC_AES_ENABLE_GCM
+    {"/gcm-packet-limits", test_gcm_packet_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/gcm", test_gcm, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/gcm-oneshot", test_gcm_oneshot, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #if TC_AES_KEY_BITS == 128

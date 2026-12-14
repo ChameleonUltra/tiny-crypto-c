@@ -109,7 +109,9 @@ TC_TEST(vectors)
       siv_ad_count = strcmp(mode, "siv-aead") == 0 ? 2 : 1;
     } else
       munit_assert_string_equal(mode, "gcm");
-    munit_assert_true(valid || strcmp(verdict, "invalid") == 0);
+    const int malformed = strcmp(verdict, "error") == 0;
+    const TC_status expected_status = valid ? TC_OK : (malformed ? TC_ERROR : TC_MISMATCH);
+    munit_assert_true(valid || malformed || strcmp(verdict, "mismatch") == 0);
     for (i = 0; i < 6; ++i)
       length[i] = decode(hex[i], value[i]);
     munit_assert_size(length[0], ==, siv ? TC_AES_SIV_KEYLEN : TC_AES_KEYLEN);
@@ -118,9 +120,10 @@ TC_TEST(vectors)
     status = decrypt(span(value[0], length[0]), span(value[1], length[1]),
                      span(value[2], length[2]), span(value[4], length[4]),
                      span(value[5], length[5]), (TC_buffer){output, length[4]});
+    if (status != expected_status)
+      munit_errorf("%s case %u: decrypt returned %d, expected %d", mode, id, status,
+                   expected_status);
     if (valid) {
-      if (status != TC_OK)
-        munit_errorf("AEAD case %u: valid decrypt rejected (%d)", id, status);
       munit_assert_size(length[3], ==, length[4]);
       munit_assert_memory_equal(length[3], output, value[3]);
       munit_assert_memory_equal(sizeof output - length[3], output + length[3],
@@ -132,8 +135,6 @@ TC_TEST(vectors)
       munit_assert_memory_equal(length[4], output, value[4]);
       munit_assert_memory_equal(length[5], generated, value[5]);
     } else {
-      if (status != TC_ERROR && status != TC_MISMATCH)
-        munit_errorf("AEAD case %u: invalid decrypt accepted", id);
       /* A mismatch wipes the text output in every mode. */
       if (status == TC_MISMATCH) {
         munit_assert_true(tc_test_all_zero(output, length[4]));
@@ -147,13 +148,14 @@ TC_TEST(vectors)
     status = decrypt(span(value[0], length[0]), span(value[1], length[1]),
                      span(value[2], length[2]), (TC_bytes){output, length[4]},
                      span(value[5], length[5]), (TC_buffer){output, length[4]});
+    if (status != expected_status)
+      munit_errorf("%s case %u: in-place decrypt returned %d, expected %d", mode, id, status,
+                   expected_status);
     if (valid) {
-      munit_assert_int(status, ==, TC_OK);
       munit_assert_memory_equal(length[3], output, value[3]);
     } else if (status == TC_MISMATCH) {
       munit_assert_true(tc_test_all_zero(output, length[4]));
     } else {
-      munit_assert_int(status, ==, TC_ERROR);
       munit_assert_memory_equal(length[4], output, value[4]);
     }
     munit_assert_memory_equal(sizeof output - length[4], output + length[4], expected + length[4]);
@@ -162,7 +164,7 @@ TC_TEST(vectors)
   munit_assert_int(fields, ==, EOF);
   munit_assert_false(ferror(file));
   fclose(file);
-  munit_assert_uint(count, >, 0);
+  tc_test_report_records(count);
   return MUNIT_OK;
 }
 

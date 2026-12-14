@@ -24,11 +24,9 @@
  * Contracts: docs/api.md, including its block-mode and DES sections. */
 
 /*
- * Mode selection (define to 1/0 before including this header, or via -D).
- * Default build enables CTR and Triple-DES only. ECB, CBC, CFB*, OFB, and
- * CMAC are opt-in so a build contains code and context fields only for the
- * modes it enables.
- * Only TC_DES_ENABLE_* names are used so this header can co-exist with aes.h.
+ * The build profile selects the default DES modes and key types. Override
+ * them through the TC_DES_ENABLE_* configuration macros. The selected modes
+ * determine which functions and context fields are available.
  */
 
 /* Modes that keep chaining state in ctx->iv */
@@ -109,8 +107,8 @@ void TC_DES_ctx_clear(struct TC_DES_ctx* ctx);
  * They return TC_ERROR for a NULL or uninitialized context, a context without
  * an IV from TC_DES_set_iv (every mode except ECB, even for an empty buffer),
  * a NULL buffer with a nonzero length, or a buffer that overlaps the context,
- * and leave the context and buffer unchanged. Otherwise a NULL buffer with
- * length 0 returns TC_OK.
+ * and leave the context and buffer unchanged. IV modes accept an empty
+ * buffer. ECB requires exactly TC_DES_BLOCKLEN bytes.
  * Every mode transforms buf in place. The DES cipher itself cannot fail, so
  * a call that passes these checks returns TC_OK unless its own description
  * names another failure.

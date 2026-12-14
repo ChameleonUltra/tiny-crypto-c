@@ -110,7 +110,7 @@ TC_status TC_AES_dynamic_CMAC_verify(const TC_AES_dynamic_key* ctx, TC_bytes mes
     return TC_ERROR;
   const tc_aes_block_key key = {ctx->round_key, ctx->rounds};
   const tc_block_cipher cipher = tc_aes_block_cipher(&key);
-  return tc_mac_cmac_verify(&cipher, 0x87, message, tag, 0);
+  return tc_mac_cmac_verify(&cipher, TC_CMAC_RB_128, message, tag, 0);
 }
 #endif
 
@@ -121,12 +121,12 @@ static TC_status tc_aes_cmac_oneshot(TC_bytes key, TC_bytes msg, TC_buffer tag, 
   if (!TC_AES_WIDTH_ALLOWED(widths, key.length) || !tc_internal_span_valid(key.data, key.length))
     return TC_ERROR;
 
-  const tc_aes_block_key block_key = {schedule, (uint8_t)(key.length / 4 + 6)};
+  const tc_aes_block_key block_key = {schedule, tc_aes_round_count(key.length)};
   TC_status status = tc_aes_expand_variable(schedule, key);
   if (status == TC_OK) {
     const tc_block_cipher cipher = tc_aes_block_cipher(&block_key);
-    status = verify ? tc_mac_cmac_verify(&cipher, 0x87, msg, expected, short_tag)
-                    : tc_mac_cmac_oneshot(&cipher, 0x87, msg, tag, short_tag);
+    status = verify ? tc_mac_cmac_verify(&cipher, TC_CMAC_RB_128, msg, expected, short_tag)
+                    : tc_mac_cmac_oneshot(&cipher, TC_CMAC_RB_128, msg, tag, short_tag);
   }
   TC_secure_zero(schedule, (size_t)(block_key.rounds + 1u) * TC_AES_BLOCKLEN);
   return status;
@@ -207,7 +207,7 @@ static
 #else
   if (tc_aes_expand_variable(ctx->round_key, key) != TC_OK)
     return TC_ERROR;
-  ctx->rounds = (uint8_t)(key.length / 4 + 6);
+  ctx->rounds = tc_aes_round_count(key.length);
 #endif
   if (tc_aes_cmac_generate_subkey(TC_AES_CMAC_STREAM_KEY(ctx), TC_AES_CMAC_STREAM_ROUNDS(ctx),
                                   ctx->k1) != TC_OK) {

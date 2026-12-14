@@ -174,16 +174,6 @@ static TC_status tc_des_mode_result(struct TC_DES_ctx* ctx, TC_status status)
 }
 #endif
 
-/* 8 bytes selects single DES. 16 and 24 bytes select TDEA when it is built. */
-static int tc_des_ctx_keylen_supported(size_t keylen)
-{
-#if TC_DES_ENABLE_TDES
-  if (keylen == TC_DES_KEYLEN_2KEY || keylen == TC_DES_KEYLEN_3KEY)
-    return 1;
-#endif
-  return keylen == TC_DES_KEYLEN;
-}
-
 #if TC_DES_NEEDS_IV
 /* Start a new message: load the IV and reset every per-message stream state. */
 static void tc_des_ctx_start_message(struct TC_DES_ctx* ctx, const uint8_t iv[TC_DES_BLOCKLEN])

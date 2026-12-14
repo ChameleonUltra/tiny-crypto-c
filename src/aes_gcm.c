@@ -5,6 +5,7 @@
  * encryption, one-shot decryption and the short-tag packet limits of
  * appendix C. GHASH lives in aes_ghash.c. */
 #include "aes_internal.h"
+#include "counter_internal.h"
 #include "aes_ghash_internal.h"
 #include "aes_tag_internal.h"
 
@@ -215,7 +216,8 @@ static TC_status tc_aes_gcm_init_impl(struct TC_AES_GCM_ctx* ctx, TC_bytes key, 
     return TC_ERROR;
   gcm_clear(ctx);
   if (!TC_AES_WIDTH_ALLOWED(widths, key.length) || !tc_internal_span_valid(key.data, key.length) ||
-      key.data == NULL || iv == NULL || iv_len == 0 || (uint64_t)iv_len > TC_AES_GCM_MAX_IV_BYTES ||
+      key.data == NULL || iv == NULL || iv_len == 0 ||
+      !tc_aes_gcm_length_is_valid(0, iv_len, TC_AES_GCM_MAX_IV_BYTES) ||
       tc_aes_gcm_tag_class(tag_len) != short_tag)
     return TC_ERROR;
 
@@ -226,7 +228,7 @@ static TC_status tc_aes_gcm_init_impl(struct TC_AES_GCM_ctx* ctx, TC_bytes key, 
   if (tc_aes_expand_variable(ctx->round_key, key) != TC_OK)
     return TC_ERROR;
 #if (TC_AES_GCM_WIDTH_MASK & (TC_AES_GCM_WIDTH_MASK - 1))
-  ctx->rounds = (uint8_t)(key.length / 4 + 6);
+  ctx->rounds = tc_aes_round_count(key.length);
 #endif
 #endif
   /* ctx->h is already zeroed by gcm_clear. */
@@ -350,9 +352,9 @@ static int tc_aes_gcm_oneshot_args_ok(TC_bytes key, TC_bytes iv, TC_bytes aad, T
   return key.data != NULL && TC_AES_WIDTH_ALLOWED(widths, key.length) && iv.data != NULL &&
          iv.length != 0 && tc_internal_span_valid(aad.data, aad.length) && tag.data != NULL &&
          tc_aes_gcm_tag_class(tag.length) == short_tag &&
-         (uint64_t)iv.length <= TC_AES_GCM_MAX_IV_BYTES &&
-         (uint64_t)aad.length <= TC_AES_GCM_MAX_AAD_BYTES &&
-         (uint64_t)input.length <= TC_AES_GCM_MAX_PLAINTEXT_BYTES &&
+         tc_aes_gcm_length_is_valid(0, iv.length, TC_AES_GCM_MAX_IV_BYTES) &&
+         tc_aes_gcm_length_is_valid(0, aad.length, TC_AES_GCM_MAX_AAD_BYTES) &&
+         tc_aes_gcm_length_is_valid(0, input.length, TC_AES_GCM_MAX_PLAINTEXT_BYTES) &&
          tc_aes_text_ok(input, output) &&
          tc_internal_ranges_disjoint(output.data, input.length, tag.data, tag.length) &&
          tc_aes_gcm_packet_lengths_ok(tag.length, (uint64_t)aad.length, (uint64_t)input.length, 0);

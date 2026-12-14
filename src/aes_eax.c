@@ -9,14 +9,14 @@
 #if TC_AES_ENABLE_EAX || TC_AES_ENABLE_EAX_PRIME
 
 /* EAX constants D = dbl(L) and Q = dbl(D) with L = E_K(0), which are the
- * CMAC subkeys. EAX needs only D; EAX' (ANSI C12.22) also chains from Q, and
+ * CMAC subkeys. EAX needs only D. EAX' (ANSI C12.22) also chains from Q, and
  * defines its field values in the reference implementation's little-endian
  * byte order, so it uses the byte-reversed doubling. */
 static TC_status tc_aes_eax_constants(const tc_aes_block_key* key, int prime,
                                       uint8_t d[TC_AES_BLOCKLEN], uint8_t q[TC_AES_BLOCKLEN])
 {
   const tc_block_cipher cipher = tc_aes_block_cipher(key);
-  return tc_mac_derive_subkeys(&cipher, 0x87, prime, d, q);
+  return tc_mac_derive_subkeys(&cipher, TC_CMAC_RB_128, prime, d, q);
 }
 
 /* EAX OMAC with domain prefix [domain]_n when domain >= 0. A negative domain
@@ -30,7 +30,7 @@ static TC_status tc_aes_eax_cmac(const tc_aes_block_key* key,
   uint8_t prefix[TC_AES_BLOCKLEN] = {0};
   const TC_bytes parts[] = {{prefix, TC_AES_BLOCKLEN}, {data, length}};
   const tc_block_cipher cipher = tc_aes_block_cipher(key);
-  const tc_mac_subkey subkey = {d, 0x87, domain < 0};
+  const tc_mac_subkey subkey = {d, TC_CMAC_RB_128, domain < 0};
   prefix[TC_AES_BLOCKLEN - 1u] = (uint8_t)domain;
   return domain >= 0 ? tc_mac_cmac_parts(&cipher, NULL, parts, 2, &subkey, result)
                      : tc_mac_cmac_parts(&cipher, initial, parts + 1, 1, &subkey, result);
@@ -58,7 +58,7 @@ static TC_status tc_aes_eax_crypt(TC_bytes key, uint8_t* schedule, TC_bytes nonc
   const size_t input_len = input_span.length;
   uint8_t* output = output_span.data;
   const int decrypt = expected_tag != NULL;
-  const tc_aes_block_key aes = {schedule, (uint8_t)(key.length / 4 + 6)};
+  const tc_aes_block_key aes = {schedule, tc_aes_round_count(key.length)};
   struct {
     uint8_t nonce_mac[TC_AES_BLOCKLEN];
     uint8_t header_mac[TC_AES_BLOCKLEN];
@@ -201,7 +201,7 @@ static TC_status tc_aes_eax_prime_crypt(TC_bytes key, uint8_t* schedule, TC_byte
   const size_t input_len = input_span.length;
   uint8_t* output = output_span.data;
   const int decrypt = expected_tag != NULL;
-  const tc_aes_block_key aes = {schedule, (uint8_t)(key.length / 4 + 6)};
+  const tc_aes_block_key aes = {schedule, tc_aes_round_count(key.length)};
   struct {
     uint8_t d[TC_AES_BLOCKLEN];
     uint8_t q[TC_AES_BLOCKLEN];

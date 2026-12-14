@@ -121,7 +121,7 @@ TC_TEST(vectors)
   munit_assert_int(fields, ==, EOF);
   munit_assert_false(ferror(file));
   fclose(file);
-  munit_assert_uint(count, >, 0);
+  tc_test_report_records(count);
   return MUNIT_OK;
 }
 

@@ -99,13 +99,6 @@ void TC_AES_ctx_clear(struct TC_AES_ctx* ctx);
  * ctx. */
 TC_status TC_AES_init(struct TC_AES_ctx* ctx, TC_bytes key);
 #endif
-#if TC_ENABLE_AES && TC_AES_CAVP
-/* Test-only single-block hooks used by the AESAVS harness. They return
- * TC_ERROR, leaving block unchanged, when the key cannot be scheduled or
- * block is not TC_AES_BLOCKLEN bytes of storage. */
-TC_status TC_AES_CAVP_encrypt_block(TC_bytes key, TC_buffer block);
-TC_status TC_AES_CAVP_decrypt_block(TC_bytes key, TC_buffer block);
-#endif
 #if TC_ENABLE_AES && TC_AES_SBOX_RUNTIME_TABLES
 /* Build the S-boxes in RAM. Call it once before any key init. Until then,
  * every key init returns TC_ERROR. Each call rebuilds the tables with the
@@ -131,8 +124,9 @@ TC_status TC_AES_set_iv(struct TC_AES_ctx* ctx, TC_bytes iv);
  * one failure rule. They return TC_OK, or TC_ERROR with buf and ctx
  * unchanged for a NULL or unkeyed context, a context without an IV from
  * TC_AES_set_iv (CBC, CTR and OFB, even for an empty buf), a NULL buf with a
- * nonzero length, or a buf that overlaps ctx. An empty buf returns TC_OK. A
- * block cipher failure part way through wipes buf and clears ctx, so
+ * nonzero length, or a buf that overlaps ctx. CBC, CTR and OFB accept an
+ * empty buffer. ECB requires exactly TC_AES_BLOCKLEN bytes. A block cipher
+ * failure part way through wipes buf and clears ctx, so
  * neither partial output nor a broken chaining value survives. ECB takes a
  * const key schedule, so its failure wipes buf only.
  */
@@ -193,7 +187,8 @@ TC_status TC_AES_OFB_crypt(struct TC_AES_ctx* ctx, TC_buffer buf);
  *   bytes (config.h, default 8). Their _short_tag forms take only the
  *   shorter lengths, for protocols that bound failed verifications
  *   (SP 800-38B Appendix A.2). GCM short tags follow SP 800-38D Appendix C.
- * - The text output capacity must be at least the text input length.
+ * - The text output capacity must be at least the text input length. For
+ *   empty text, the output data pointer may be NULL regardless of capacity.
  * - Text input and output are exact aliases or fully disjoint. The tag is
  *   disjoint from the text output. SIV associated data and its descriptor
  *   array are disjoint from the text output. A violation returns TC_ERROR before a write.
@@ -225,10 +220,11 @@ TC_status TC_AES_OFB_crypt(struct TC_AES_ctx* ctx, TC_buffer buf);
  * Tag length t (bits) is one of 128,120,112,104,96,64,32 and is fixed for the
  * key for the life of this context (passed at init).
  *
- * Appendix C short-tag packet limits (most permissive table row):
- *   t=32: |C|+|A| <= 2^10 bytes per packet
- *   t=64: |C|+|A| <= 2^25 bytes per packet
- * Key lifetime / max decryption invocations remain the application's duty.
+ * SP 800-38D Appendix C, last rows of Tables 1 and 2:
+ *   t=32: |C|+|A| <= 2^10 bytes, at most 2^11 decryption calls per key.
+ *   t=64: |C|+|A| <= 2^25 bytes, at most 2^17 decryption calls per key.
+ * The library enforces packet sizes. The application counts all authenticated
+ * decryption attempts across every instance using the key, including failures.
  */
 #define TC_AES_GCM_MAX_PLAINTEXT_BYTES ((((uint64_t)1) << 36) - 32u)
 #define TC_AES_GCM_MAX_AAD_BYTES (UINT64_MAX / 8u)
@@ -296,10 +292,11 @@ TC_status TC_AES_GCM_aad_update(struct TC_AES_GCM_ctx* ctx, TC_bytes aad);
 TC_status TC_AES_GCM_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buf);
 
 /* Write the tag_len-byte tag chosen at init (section 7.1 steps 5 and 6).
- * tag must be disjoint from ctx. Returns TC_OK, or TC_ERROR with tag and ctx
- * unchanged for a NULL argument, an overlap, or a context that was never
- * initialized or is finished. Otherwise finish consumes ctx and wipes it,
- * and a cipher backend failure returns TC_ERROR with tag unchanged. */
+ * Provide at least tag_len bytes of capacity and keep the written bytes
+ * disjoint from ctx. Bytes beyond the tag stay unchanged. Returns TC_ERROR
+ * with tag and ctx unchanged for a NULL argument, short capacity, overlap,
+ * or an uninitialized or finished context. Otherwise finish consumes and
+ * wipes ctx. A cipher backend failure returns TC_ERROR with tag unchanged. */
 TC_status TC_AES_GCM_encrypt_finish(struct TC_AES_GCM_ctx* ctx, TC_buffer tag);
 
 /* Wipe the key schedule, hash subkey and authentication state. NULL is

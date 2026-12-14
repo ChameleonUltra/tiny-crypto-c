@@ -8,7 +8,7 @@
 /* Left-shift in GF(2^128), poly x^128+x^7+x^2+x+1. */
 static inline void tc_aes_gf128_double(uint8_t value[TC_AES_BLOCKLEN])
 {
-  tc_mac_gf_double(value, value, TC_AES_BLOCKLEN, 0x87);
+  tc_mac_gf_double(value, value, TC_AES_BLOCKLEN, TC_CMAC_RB_128);
 }
 
 #define TC_AES_MAC_NEEDS_CTR                                                                       \
@@ -33,5 +33,5 @@ TC_status tc_aes_mac_ctr_xor(const tc_aes_block_key* key, const uint8_t initial[
 TC_status tc_aes_cmac_generate_subkey(const uint8_t* round_key, uint8_t rounds,
                                       uint8_t k1[TC_AES_BLOCKLEN]);
 /* AES-CMAC finalization subkey with the GF(2^128) doubling. */
-#define TC_AES_CMAC_SUBKEY(k1) (&(const tc_mac_subkey){(k1), 0x87, 0})
+#define TC_AES_CMAC_SUBKEY(k1) (&(const tc_mac_subkey){(k1), TC_CMAC_RB_128, 0})
 #endif

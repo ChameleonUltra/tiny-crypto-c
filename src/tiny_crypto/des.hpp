@@ -49,12 +49,12 @@ public:
       TC_DES_ctx_clear(&ctx_);
       return TC_ERROR;
     }
-    TC_status status = TC_DES_init(&ctx_, key);
-    if (status == TC_OK)
-      status = TC_DES_set_iv(&ctx_, iv);
-    if (status != TC_OK)
+    TC_status rc = TC_DES_init(&ctx_, key);
+    if (rc == TC_OK)
+      rc = TC_DES_set_iv(&ctx_, iv);
+    if (rc != TC_OK)
       TC_DES_ctx_clear(&ctx_);
-    return status;
+    return rc;
   }
   template <size_t N>
   TC_CPP_NODISCARD TC_status init(const uint8_t (&key)[N],
@@ -73,15 +73,23 @@ public:
   }
 #endif
 #if TC_DES_ENABLE_ECB_ENCRYPT
-  TC_CPP_NODISCARD TC_status encrypt_ecb(uint8_t* block) const noexcept
+  TC_CPP_NODISCARD TC_status encrypt_ecb(buffer block) const noexcept
   {
-    return TC_DES_ECB_encrypt(&ctx_, TC_buffer{block, TC_DES_BLOCKLEN});
+    return TC_DES_ECB_encrypt(&ctx_, block);
+  }
+  template <size_t N> TC_CPP_NODISCARD TC_status encrypt_ecb(uint8_t (&block)[N]) const noexcept
+  {
+    return encrypt_ecb(buffer{block, N});
   }
 #endif
 #if TC_DES_ENABLE_ECB_DECRYPT
-  TC_CPP_NODISCARD TC_status decrypt_ecb(uint8_t* block) const noexcept
+  TC_CPP_NODISCARD TC_status decrypt_ecb(buffer block) const noexcept
   {
-    return TC_DES_ECB_decrypt(&ctx_, TC_buffer{block, TC_DES_BLOCKLEN});
+    return TC_DES_ECB_decrypt(&ctx_, block);
+  }
+  template <size_t N> TC_CPP_NODISCARD TC_status decrypt_ecb(uint8_t (&block)[N]) const noexcept
+  {
+    return decrypt_ecb(buffer{block, N});
   }
 #endif
 #if TC_DES_ENABLE_CBC_ENCRYPT
@@ -279,14 +287,20 @@ public:
 
   TC_CPP_NODISCARD TC_status init(bytes key) noexcept
   {
-    const TC_status status = TC_DES_CMAC_init(&ctx_, key);
-    if (status != TC_OK)
+    const TC_status rc = TC_DES_CMAC_init(&ctx_, key);
+    if (rc != TC_OK)
       TC_DES_CMAC_ctx_clear(&ctx_);
-    return status;
+    return rc;
   }
   template <size_t N> TC_CPP_NODISCARD TC_status init(const uint8_t (&key)[N]) noexcept
   {
     return init(bytes{key, N});
+  }
+  /* Supply a locally established chaining value before the first update.
+   * Use separate keys for encryption and CMAC. See docs/api.md, Chained CMAC. */
+  TC_CPP_NODISCARD TC_status set_iv(bytes iv) noexcept
+  {
+    return ::TC_DES_CMAC_set_iv(&ctx_, iv);
   }
   TC_CPP_NODISCARD TC_status update(bytes data) noexcept
   {
@@ -312,7 +326,7 @@ private:
 
 #if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_ONESHOT)
 /* One-shot ISO/IEC 9797-1 MAC algorithm 1 or 3. Standard ALG3 takes a
- * 16-byte key; ALG3_3KEY_EXTENSION explicitly selects the 24-byte form.
+ * 16-byte key. ALG3_3KEY_EXTENSION explicitly selects the 24-byte form.
  * des_iso9797_mac writes the full TC_DES_BLOCKLEN-byte MAC and verify
  * compares a full MAC. The _short_tag forms take the leading 4..7 bytes.
  * Verify returns TC_OK, TC_MISMATCH for a wrong MAC, or TC_ERROR for an

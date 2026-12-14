@@ -353,15 +353,19 @@ static void tc_aes_sub_word(uint8_t* bytes)
 #endif
 }
 
-static void tc_aes_key_expansion(uint8_t* round_key, const uint8_t* key, unsigned words)
+static void tc_aes_key_expansion(uint8_t* round_key, const uint8_t* key, uint8_t words)
 {
   unsigned i, j, k;
+  /* FIPS 197 Algorithm 2. Track i mod Nk without linking a software
+   * divide on small cores. The position depends only on the key width. */
+  const uint8_t expanded_words = (uint8_t)(Nb * (words + 7)); /* 44, 52 or 60 words. */
+  uint8_t position = 0;
   uint8_t tempa[4];
   uint8_t rcon = 0x01;
 
   memcpy(round_key, key, words * 4);
 
-  for (i = words; i < Nb * ((words + 6) + 1); ++i) {
+  for (i = words; i < expanded_words; ++i) {
     {
       k = (i - 1) * 4;
       tempa[0] = round_key[k + 0];
@@ -370,7 +374,7 @@ static void tc_aes_key_expansion(uint8_t* round_key, const uint8_t* key, unsigne
       tempa[3] = round_key[k + 3];
     }
 
-    if (i % words == 0) {
+    if (position == 0) {
       {
         const uint8_t u8tmp = tempa[0];
         tempa[0] = tempa[1];
@@ -390,10 +394,12 @@ static void tc_aes_key_expansion(uint8_t* round_key, const uint8_t* key, unsigne
       TC_AES_EAX_PRIME_WIDTH_MASK | TC_AES_SIV_WIDTH_MASK | TC_AES_BINDING_KEY_MASK |              \
       TC_DRBG_CTR_WIDTH_MASK) &                                                                    \
      4)
-    if (words == 8 && i % words == 4) {
+    if (words == 8 && position == 4) {
       tc_aes_sub_word(tempa);
     }
 #endif
+    if (++position == words)
+      position = 0;
     j = i * 4;
     k = (i - words) * 4;
     round_key[j + 0] = round_key[k + 0] ^ tempa[0];
@@ -411,7 +417,7 @@ TC_status tc_aes_expand_variable(uint8_t* schedule, TC_bytes key)
   if (!sbox_ready)
     return TC_ERROR;
 #endif
-  tc_aes_key_expansion(schedule, key.data, (unsigned)(key.length / 4));
+  tc_aes_key_expansion(schedule, key.data, (uint8_t)(key.length / 4));
   return TC_OK;
 }
 #endif
@@ -691,8 +697,8 @@ TC_status tc_aes_dynamic_key_init(TC_AES_dynamic_key* ctx, TC_bytes key, unsigne
   if (!sbox_ready)
     return TC_ERROR;
 #endif
-  tc_aes_key_expansion(ctx->round_key, key.data, (unsigned)(key.length / 4));
-  ctx->rounds = (uint8_t)(key.length / 4 + 6);
+  tc_aes_key_expansion(ctx->round_key, key.data, (uint8_t)(key.length / 4));
+  ctx->rounds = tc_aes_round_count(key.length);
   memset(ctx->round_key + 16 * (ctx->rounds + 1), 0,
          sizeof ctx->round_key - 16 * (ctx->rounds + 1));
   ctx->active = 1;

@@ -11,6 +11,7 @@
 #include <tiny_crypto/des.h>
 #include "internal.h"
 #include "des_internal.h"
+#include "des_iso9797_internal.h"
 #include "mac_core_internal.h"
 
 /*****************************************************************************/
@@ -20,7 +21,7 @@
 
 #if TC_DES_CMAC_STREAM_MASK
 /* DES-CMAC finalization subkey with the GF(2^64) doubling. */
-#define TC_DES_CMAC_SUBKEY(k1) (&(const tc_mac_subkey){(k1), 0x1b, 0})
+#define TC_DES_CMAC_SUBKEY(k1) (&(const tc_mac_subkey){(k1), TC_CMAC_RB_64, 0})
 
 /* CMAC needs only the raw block cipher, so the context schedules keys and
    chains blocks itself. CMAC must keep working with the optional ECB/CBC/TDES
@@ -77,7 +78,7 @@ static TC_status tc_des_cmac_init(struct TC_DES_CMAC_ctx* ctx, TC_bytes key, uns
     return TC_ERROR;
   tc_des_block_key mac_key;
   const tc_block_cipher cipher = tc_des_cmac_cipher(ctx, &mac_key);
-  if (tc_mac_derive_subkeys(&cipher, 0x1b, 0, ctx->k1, NULL) != TC_OK) {
+  if (tc_mac_derive_subkeys(&cipher, TC_CMAC_RB_64, 0, ctx->k1, NULL) != TC_OK) {
     tc_des_cmac_clear(ctx);
     return TC_ERROR;
   }
@@ -188,7 +189,7 @@ static TC_status tc_des_cmac_generate(TC_bytes key, TC_bytes msg, TC_buffer tag,
   if (tc_des_cmac_schedule(key, schedule, &triple, TC_DES_CMAC_GENERATE_ONESHOT_MASK)) {
     const tc_des_block_key block_key = {schedule, triple};
     const tc_block_cipher cipher = tc_des_block_cipher(&block_key);
-    status = tc_mac_cmac_oneshot(&cipher, 0x1b, msg, tag, short_tag);
+    status = tc_mac_cmac_oneshot(&cipher, TC_CMAC_RB_64, msg, tag, short_tag);
   }
   TC_secure_zero(schedule, sizeof schedule);
   return status;
@@ -214,7 +215,7 @@ static TC_status tc_des_cmac_verify(TC_bytes key, TC_bytes msg, TC_bytes tag, in
   if (tc_des_cmac_schedule(key, schedule, &triple, TC_DES_CMAC_VERIFY_MASK)) {
     const tc_des_block_key block_key = {schedule, triple};
     const tc_block_cipher cipher = tc_des_block_cipher(&block_key);
-    status = tc_mac_cmac_verify(&cipher, 0x1b, msg, tag, short_tag);
+    status = tc_mac_cmac_verify(&cipher, TC_CMAC_RB_64, msg, tag, short_tag);
   }
   TC_secure_zero(schedule, sizeof schedule);
   return status;
@@ -246,30 +247,6 @@ static void tc_des_iso9797_clear(struct TC_DES_ISO9797_ctx* ctx)
     TC_secure_zero(ctx, sizeof *ctx);
 }
 
-/* The raw entry points accept runtime parameters, so enforce the exact
- * algorithm, width, padding and operation selections at their boundary. */
-typedef enum { TC_ISO9797_ONESHOT, TC_ISO9797_VERIFY, TC_ISO9797_STREAM } tc_iso9797_operation;
-
-#define TC_ISO9797_DIRECTION(variant, operation)                                                   \
-  ((operation) == TC_ISO9797_VERIFY   ? TC_DES_ISO9797_PAD_MASK(variant, VERIFY)                   \
-   : (operation) == TC_ISO9797_STREAM ? TC_DES_ISO9797_PAD_MASK(variant, GENERATE_STREAM)          \
-                                      : TC_DES_ISO9797_PAD_MASK(variant, GENERATE_ONESHOT))
-static unsigned tc_des_iso9797_paddings(TC_DES_ISO9797_algorithm algorithm, size_t key_bytes,
-                                        tc_iso9797_operation operation)
-{
-  if (algorithm == TC_DES_ISO9797_ALG1) {
-    if (key_bytes == TC_DES_KEYLEN_2KEY)
-      return TC_ISO9797_DIRECTION(ALG1_TDEA2, operation);
-    if (key_bytes == TC_DES_KEYLEN_3KEY)
-      return TC_ISO9797_DIRECTION(ALG1_TDEA3, operation);
-  }
-  if (algorithm == TC_DES_ISO9797_ALG3 && key_bytes == TC_DES_KEYLEN_2KEY)
-    return TC_ISO9797_DIRECTION(ALG3_TDEA2, operation);
-  if (algorithm == TC_DES_ISO9797_ALG3_3KEY_EXTENSION && key_bytes == TC_DES_KEYLEN_3KEY)
-    return TC_ISO9797_DIRECTION(ALG3_TDEA3, operation);
-  return 0;
-}
-
 static TC_status tc_des_iso9797_init(struct TC_DES_ISO9797_ctx* ctx,
                                      TC_DES_ISO9797_algorithm algorithm,
                                      TC_DES_ISO9797_padding padding, TC_bytes key,
@@ -278,8 +255,8 @@ static TC_status tc_des_iso9797_init(struct TC_DES_ISO9797_ctx* ctx,
   if (ctx == NULL || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
   tc_des_iso9797_clear(ctx);
-  if (!tc_internal_span_valid(key.data, key.length) || (unsigned)padding > TC_DES_ISO9797_PAD2 ||
-      !(tc_des_iso9797_paddings(algorithm, key.length, operation) & (1u << (unsigned)padding)))
+  if (!tc_internal_span_valid(key.data, key.length) ||
+      !tc_des_iso9797_selected((uint32_t)algorithm, (uint32_t)padding, key.length, operation))
     return TC_ERROR;
 
   /* Adjacent equal effective keys collapse a DES stage. */
@@ -410,11 +387,6 @@ static TC_status tc_des_iso9797_final(struct TC_DES_ISO9797_ctx* ctx, TC_buffer 
 }
 
 #if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_ONESHOT) || TC_DES_ISO9797_DIRECTION_MASK(VERIFY)
-static int tc_des_iso9797_tag_length(size_t length, int short_tag)
-{
-  return short_tag ? length >= 4 && length < TC_DES_BLOCKLEN : length == TC_DES_BLOCKLEN;
-}
-
 static TC_status tc_des_iso9797_compute(TC_DES_ISO9797_algorithm algorithm,
                                         TC_DES_ISO9797_padding padding, TC_bytes key, TC_bytes msg,
                                         TC_buffer tag, tc_iso9797_operation operation)
