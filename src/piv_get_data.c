@@ -65,17 +65,17 @@ static TC_TLV_result piv_frame(TC_bytes data, TC_bytes tag, const TC_TLV_limits*
 }
 
 /* Frame the answer data of a 9000 or 6282. */
-static TC_TLV_result object_frame(const TC_PIV_link* link, TC_bytes data, uint16_t sw, TC_bytes tag,
-                                  TC_PIV_data_object* out)
+TC_TLV_result tc_piv_object_frame(TC_PIV_application_id application, TC_bytes data, uint16_t sw,
+                                  TC_bytes tag, TC_PIV_data_object* out)
 {
   const TC_TLV_limits limits = {data.length, data.length, 1, 1};
   TC_TLV_result result;
 #if TC_ENABLE_TWIC
-  if (link->application == TC_PIV_APPLICATION_TWIC)
+  if (application == TC_PIV_APPLICATION_TWIC)
     result = tc_twic_object_frame(data, sw, tag, &limits, out);
   else
 #else
-  (void)link;
+  (void)application;
   (void)sw;
 #endif
     /* PIV requires the 53 container, so an empty answer is malformed. */
@@ -114,7 +114,7 @@ static TC_PIV_result data_finish(TC_PIV_link* link, TC_bytes tag, TC_buffer resp
   if (answer->sw != TC_PIV_SW_SUCCESS_VALUE && answer->sw != TC_PIV_SW_END_OF_OBJECT_VALUE)
     return tc_piv_link_fail(link, response, answer->sw, TC_PIV_CARD_STATUS);
   TC_PIV_data_object object;
-  if (object_frame(link, answer->data, answer->sw, tag, &object) != TC_TLV_OK)
+  if (tc_piv_object_frame(link->application, answer->data, answer->sw, tag, &object) != TC_TLV_OK)
     return tc_piv_link_fail(link, response, 0, TC_PIV_INVALID);
   object.status = answer->sw;
   *out = object;

@@ -132,6 +132,8 @@ static TC_status finish_response(TC_PIV_SM* session, const TC_PIV_SM_peer* parse
     status = TC_ERROR;
     goto done;
   }
+  /* SP 800-73-5 Part 2 section 4.1, H6: ID_sICC uses the first eight
+   * digest bytes of the complete 7F21 object, including tag and length. */
   status = sm_sha256(parsed->certificate, TC_SM_SYM(workspace).digest);
   if (status != TC_OK)
     goto done;

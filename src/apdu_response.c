@@ -51,7 +51,7 @@ TC_APDU_RESPONSE_LINKAGE TC_APDU_result tc_apdu_read_response(TC_bytes encoded,
     return TC_APDU_INVALID;
   const size_t nr = encoded.length - TC_APDU_STATUS_BYTES;
   const uint8_t sw1 = encoded.data[nr];
-  const uint16_t sw = (uint16_t)((unsigned)sw1 << 8 | encoded.data[nr + 1]);
+  const uint16_t sw = tc_internal_load_be16(encoded.data + nr);
   if (tc_apdu_classify_status(sw) == TC_APDU_SW_INVALID)
     return TC_APDU_INVALID;
   /* 5.6: an execution or checking error (SW1 64 to 6F) carries no data. */

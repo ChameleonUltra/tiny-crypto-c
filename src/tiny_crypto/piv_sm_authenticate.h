@@ -4,7 +4,8 @@
  * under a validated content-signing certificate and completes key
  * confirmation in one call.
  * Standards: SP 800-73-5 Part 2 section 4.1.
- * Configuration: TC_ENABLE_PIV_SM, TC_ENABLE_PIV_CVC and TC_ENABLE_X509.
+ * Configuration: the SM, X.509 and PIV CVC bundles, or a standalone SM
+ * suite and its matching PIV CVC verification curve.
  * Contracts: docs/api.md, including its size_t work units.
  * Guide: docs/piv-sm.md. */
 #ifndef TINY_CRYPTO_PIV_SM_AUTHENTICATE_H_
@@ -12,7 +13,7 @@
 #include <tiny_crypto/piv_cvc.h>
 #include <tiny_crypto/piv_sm.h>
 
-#if TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
+#if TC_PIV_CVC_NEEDS_VERIFY
 typedef struct {
   TC_PIV_SM_peer peer;
   TC_bytes intermediate, expected_uuid;
@@ -32,7 +33,7 @@ typedef union {
 extern "C" {
 #endif
 
-#if TC_ENABLE_PIV_SM
+#if TC_PIV_SM_NEEDS_AUTHENTICATE
 /* Authenticate the peer CVC under signer with TC_PIV_CVC_chain_verify, then
  * complete key confirmation with TC_PIV_SM_finish (SP 800-73-5 Part 2
  * section 4.1.1, steps H4 onward). signer must already satisfy path, usage,

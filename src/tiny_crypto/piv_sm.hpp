@@ -12,7 +12,7 @@
 
 #include <tiny_crypto/common.hpp>
 #include <tiny_crypto/piv_sm.h>
-#if TC_ENABLE_PIV_SM && TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
+#if TC_PIV_SM_NEEDS_AUTHENTICATE
 #include <tiny_crypto/piv_sm_authenticate.h>
 #endif
 #if TC_PIV_SM_CORE
@@ -24,7 +24,7 @@ typedef ::TC_PIV_SM_peer piv_sm_peer;
 typedef ::TC_PIV_SM_protect_request piv_sm_protect_request;
 typedef ::TC_PIV_SM_unprotect_request piv_sm_unprotect_request;
 typedef ::TC_PIV_SM_suite piv_sm_suite;
-#if TC_ENABLE_PIV_SM && TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
+#if TC_PIV_SM_NEEDS_AUTHENTICATE
 typedef ::TC_PIV_SM_authentication piv_sm_authentication;
 typedef ::TC_PIV_SM_authentication_workspace piv_sm_authentication_workspace;
 #endif
@@ -58,6 +58,15 @@ public:
   {
     return ::TC_PIV_SM_get_state(&session_);
   }
+  TC_CPP_NODISCARD bool peer_matches(bytes certificate) const noexcept
+  {
+    return ::TC_PIV_SM_peer_matches(&session_, certificate) != 0;
+  }
+  TC_CPP_NODISCARD static TC_status ciphertext_size(size_t plaintext_length,
+                                                    size_t& ciphertext_length) noexcept
+  {
+    return ::TC_PIV_SM_ciphertext_size(plaintext_length, &ciphertext_length);
+  }
   TC_CPP_NODISCARD TC_status begin(piv_sm_suite suite, const uint8_t (&host_id)[8],
                                    TC_random_source random, piv_sm_handshake& handshake,
                                    piv_sm_workspace& workspace) noexcept
@@ -69,7 +78,7 @@ public:
   {
     return ::TC_PIV_SM_finish(&session_, &peer, authenticated_key, &workspace);
   }
-#if TC_ENABLE_PIV_SM && TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
+#if TC_PIV_SM_NEEDS_AUTHENTICATE
   TC_CPP_NODISCARD
   credential_status authenticate_response(const piv_sm_authentication& authentication, size_t& work,
                                           piv_sm_authentication_workspace& workspace) noexcept

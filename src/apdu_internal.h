@@ -31,6 +31,11 @@ TC_APDU_result tc_apdu_class_check(uint8_t cla);
  * for a size above SIZE_MAX. Ignores CLA. */
 TC_APDU_result tc_apdu_form_get(size_t nc, uint32_t ne, TC_APDU_length_format format,
                                 tc_apdu_form* out);
+#if TC_APDU_ENABLE_COMMAND
+/* Share the standard and proprietary sizing rules with the host adapter. */
+TC_APDU_result tc_apdu_command_check(const TC_APDU_command* command, TC_APDU_length_format format,
+                                     tc_apdu_form* form, int proprietary);
+#endif
 /* Write command in form to out, which holds form->size bytes and is
  * disjoint from the command data. */
 void tc_apdu_write(const TC_APDU_command* command, const tc_apdu_form* form, uint8_t* out);

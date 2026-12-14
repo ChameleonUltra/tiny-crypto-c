@@ -48,6 +48,24 @@ apdu_command_encode(const apdu_command& command, apdu_length_format format, uint
 {
   return apdu_command_encode(command, format, buffer{out, Size}, written);
 }
+
+/* TC_APDU_proprietary_command_encode into a buffer span. */
+TC_CPP_NODISCARD inline apdu_result apdu_proprietary_command_encode(const apdu_command& command,
+                                                                    apdu_length_format format,
+                                                                    buffer out,
+                                                                    size_t& written) noexcept
+{
+  return ::TC_APDU_proprietary_command_encode(&command, format, out, &written);
+}
+
+/* TC_APDU_proprietary_command_encode into a whole array. */
+template <size_t Size>
+TC_CPP_NODISCARD inline apdu_result
+apdu_proprietary_command_encode(const apdu_command& command, apdu_length_format format,
+                                uint8_t (&out)[Size], size_t& written) noexcept
+{
+  return apdu_proprietary_command_encode(command, format, buffer{out, Size}, written);
+}
 #endif
 
 #if TC_APDU_ENABLE_RESPONSE
@@ -88,6 +106,11 @@ public:
   {
     return ::TC_APDU_channel_init(&channel_, transport, &options, scratch);
   }
+  TC_CPP_NODISCARD apdu_result init_manual(const apdu_channel_options& options,
+                                           buffer scratch) noexcept
+  {
+    return ::TC_APDU_channel_init_manual(&channel_, &options, scratch);
+  }
   TC_CPP_NODISCARD apdu_result restrict(size_t max_command_bytes, size_t max_response_bytes,
                                         unsigned flags) noexcept
   {
@@ -104,6 +127,18 @@ public:
   {
     return transceive(command, buffer{response, Size}, out);
   }
+  TC_CPP_NODISCARD apdu_result transceive_proprietary(const apdu_command& command, buffer response,
+                                                      apdu_response& out) noexcept
+  {
+    return ::TC_APDU_transceive_proprietary(&channel_, &command, response, &out);
+  }
+  template <size_t Size>
+  TC_CPP_NODISCARD apdu_result transceive_proprietary(const apdu_command& command,
+                                                      uint8_t (&response)[Size],
+                                                      apdu_response& out) noexcept
+  {
+    return transceive_proprietary(command, buffer{response, Size}, out);
+  }
   TC_CPP_NODISCARD size_t exchanges_left() const noexcept
   {
     return ::TC_APDU_channel_exchanges_left(&channel_);
@@ -115,6 +150,47 @@ public:
   TC_CPP_NODISCARD ::TC_APDU_channel* native() noexcept
   {
     return &channel_;
+  }
+};
+
+typedef ::TC_APDU_transmission apdu_transmission;
+
+/* Keep the channel, command data and response buffer alive and exclusive
+ * during an exchange. Abandoning a pending command stops the channel. */
+class APDUExchange {
+  ::TC_APDU_exchange exchange_{};
+
+public:
+  APDUExchange() noexcept = default;
+  APDUExchange(const APDUExchange&) = delete;
+  APDUExchange& operator=(const APDUExchange&) = delete;
+  ~APDUExchange() noexcept
+  {
+    abort();
+  }
+
+  TC_CPP_NODISCARD apdu_result begin(APDUChannel& channel, const apdu_command& command,
+                                     buffer response, apdu_transmission& send) noexcept
+  {
+    return ::TC_APDU_exchange_begin(channel.native(), &exchange_, &command, response, 0, &send);
+  }
+
+  TC_CPP_NODISCARD apdu_result begin_proprietary(APDUChannel& channel, const apdu_command& command,
+                                                 buffer response, apdu_transmission& send) noexcept
+  {
+    return ::TC_APDU_exchange_begin(channel.native(), &exchange_, &command, response, 1, &send);
+  }
+
+  /* Success with an empty command publishes the final response. */
+  TC_CPP_NODISCARD apdu_result resume(size_t received, apdu_transmission& send,
+                                      apdu_response& out) noexcept
+  {
+    return ::TC_APDU_exchange_resume(&exchange_, received, &send, &out);
+  }
+
+  void abort() noexcept
+  {
+    ::TC_APDU_exchange_abort(&exchange_);
   }
 };
 #endif

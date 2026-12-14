@@ -1,6 +1,8 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "piv_sm_internal.h"
+#include "iso9797_internal.h"
+#include "counter_internal.h"
 #if TC_PIV_SM_CORE
 #include "aes_internal.h"
 
