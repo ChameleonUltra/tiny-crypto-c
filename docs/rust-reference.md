@@ -14,6 +14,11 @@ Build the full API reference from a checkout.
 cargo doc -p tiny-crypto-rust --all-features --no-deps --open
 ```
 
+Jump to [builds](#application-builds), [symmetric operations](#cryptography-reference),
+[keys and signatures](#keys-and-signatures), [secure channels](#secure-channels),
+[card objects](#cards-certificates-and-wire-formats), [trust](#trust-and-validation),
+[revocation](#revocation-and-certificate-utilities) or [lists and compression](#lists-and-compression).
+
 ## Application builds
 
 Use Cargo features for operations a dependency always needs. If you depend on
@@ -57,6 +62,35 @@ python3 tools/check_rust_image.py path/to/build-report.json path/to/firmware.elf
 
 Use `full` for host testing. [Test commands](rust-testing.md#run-the-host-checks)
 
+### Use a C cipher context from Rust
+
+If a C component passes you a cipher context, use the matching
+`tiny-crypto-c-sys` declarations. Add the selectors you need to
+`crypto.toml`. The following build includes both families.
+
+```toml
+schema = 1
+select = ["raw-aes-modes", "raw-des-modes"]
+```
+
+Build both sides with the same configuration. The selected modes change
+the fields in each context. Use the generated types and key lengths from
+that build. A context initialized in one build can have the wrong size
+for another.
+
+- `raw-aes-modes` exposes ECB, CBC, CTR and OFB. ECB takes a
+  `TC_AES_key_ctx`. For CBC, CTR and OFB, initialize a `TC_AES_ctx` with
+  `TC_AES_init` and load the IV or initial counter with `TC_AES_set_iv`.
+- `raw-des-modes` exposes DES and Triple DES, including inverse CBC and
+  CFB with 1-, 8- and 64-bit segments. Pass the number of **bits** to
+  CFB1. The buffer capacity still counts bytes.
+
+Check each result before using the output. Set the IV once per message,
+keep the context across fragments and call the corresponding clear
+function before releasing the storage. For a Rust application that owns
+its keys and streams, select individual [safe operations](#cryptography-reference)
+to keep unused modes out of the build.
+
 ### Tune native implementations
 
 Add `[tuning]` to choose implementations for the operations in the manifest
@@ -73,14 +107,18 @@ ec_limbs = "byte"
 | Setting     | Values                                                        |
 | ----------- | ------------------------------------------------------------- |
 | `aes_sbox`  | `constant-time`, `packed`, `fast`, `runtime`, `runtime-words` |
+| `des_sbox`  | `constant-time`, `fast`                                       |
 | `gcm_ghash` | `auto`, `bitwise`, `wide`, `fast-table`, `hardware`           |
 | `ec_limbs`  | `auto`, `byte`, `wide`                                        |
 
-An omitted entry uses the native default. AES `fast` and GHASH `fast-table`
-use key-dependent lookups. The GHASH table adds 256 bytes to the GCM context,
+An omitted entry uses the native default. AES and DES/TDEA default to
+`constant-time`. The `des_sbox` setting applies to all selected DES and TDEA
+operations. Check the key type's `SCHEDULE_BYTES` for its storage cost,
+including alignment. AES and DES `fast` and GHASH `fast-table` use key-dependent
+lookups. The GHASH table adds 256 bytes to the GCM context,
 including the temporary context used by one-shot calls. EC `wide` needs a
 C compiler with `unsigned __int128`. Check
-`native_tuning` in the build report for the effective S-box, GHASH backend,
+`native_tuning` in the build report for the effective S-boxes, GHASH backend,
 and EC limb width.
 
 With either runtime S-box mode, call `unsafe { tiny_crypto_rust::initialize_aes_sbox() }`
@@ -150,6 +188,7 @@ enables both. Supply all associated data before the first streaming chunk.
 Select `aes128-gcm-open` separately. It verifies the tag before releasing
 plaintext and clears the output on a tag mismatch. Use a fresh nonce for
 each message under a key. Prefer 12-byte nonces and 16-byte tags.
+For a 4- or 8-byte tag, enforce the [per-key decryption limit](api.md#gcm-short-tag-limits).
 
 **CCM.** Give each packet a 7- to 13-byte nonce, all associated data, and a
 detached tag when opening. `Nonce::maximum_payload_bytes` gives the payload
@@ -178,7 +217,8 @@ stream or payload. These modes require separate message authentication.
 
 Each key schedule occupies 176, 208, or 240 bytes for AES-128, AES-192, or
 AES-256, respectively. A message borrows its expanded key and stores only
-the state for its mode.
+the state for its mode. Dropping a message clears its chaining value or stream
+state. The key remains available until its owner drops it.
 
 The `block` module offers typed key schedules and in-place single-block operations.
 Select the `aes128-block-encrypt` or `aes128-block-decrypt` Cargo feature for
@@ -308,7 +348,27 @@ fn wrap_key(kek: [u8; 16], key: &[u8; 16]) -> Result<[u8; 24], Error> {
 }
 ```
 
+### Stream ciphers and BLAKE2
+
+The `chacha20` and `salsa20` features expose `stream::ChaCha20` and
+`stream::Salsa20`. Construct a stream with a key, a unique nonce and an
+initial block counter. Pass each mutable chunk to `apply_keystream`.
+Authenticate messages separately.
+
+With `blake2`, use `blake2::Blake2b` or `blake2::Blake2s`. Select a
+digest length with `new` or `new_keyed`, feed chunks with `update` and
+consume the hasher with `finalize_into`. Both stream ciphers and hashers
+clear their native state on drop.
+
+## Keys and signatures
+
 ### Key derivation
+
+Select a PBKDF2 digest with `pbkdf2-sha1`, `pbkdf2-sha224`, `pbkdf2-sha256`,
+`pbkdf2-sha384` or `pbkdf2-sha512`. For SHA-256, pass the password and salt
+slices, a `NonZeroU32` iteration count, a `u32` maximum HMAC call count and
+a mutable destination to `kdf::pbkdf2::Sha256::derive_into`. Exceeding the
+limit returns `Error::Limit` before writing to the destination.
 
 HKDF lets a consumer select extraction, expansion, or combined derivation per
 digest. Use `derive_into` to derive one output from a secret. Use `extract` and
@@ -370,7 +430,7 @@ With default options, instantiate draws its nonce from the source and
 generation reseeds after the configured interval. Use
 `PredictionResistance::Required` to reseed before a particular request after
 enabling it in `Options`. A `Drbg` also implements `Entropy` for calls such
-as EC and RSA key generation. [DRBG behavior and C configuration](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/drbg.md)
+as EC and RSA key generation. [DRBG behavior and C configuration](drbg.md)
 
 For CTR_DRBG, append `df` or `no-df` to `drbg-ctr-aes128-`, `drbg-ctr-aes192-`,
 or `drbg-ctr-aes256-`. The feature enables the matching
@@ -391,7 +451,7 @@ cargo run -p tiny-crypto-rust --features drbg-ctr-aes128-no-df --example ctr-drb
 ### Elliptic curves
 
 EC operations have an independent selector for each of `p192`, `p256` and `p384`.
-Append `derive-public-key`, `validate-public-key`, `ecdh`, `ecdsa-verify-prehashed`,
+Append `derive-public-key`, `validate-public-key`, `ecdh`, `point-ops`, `ecdsa-verify-prehashed`,
 `keygen` or `ecdsa-sign-random` to the curve name. For deterministic ECDSA, append
 `ecdsa-rfc6979-sha1`, `ecdsa-rfc6979-sha224`, `ecdsa-rfc6979-sha256`,
 `ecdsa-rfc6979-sha384` or `ecdsa-rfc6979-sha512`. The hash provider used by the RFC 6979
@@ -401,10 +461,26 @@ Use the same operation suffixes in `crypto.toml` with `p521`, `brainpool-p256`,
 `brainpool-p384`, or `brainpool-p512`. The `full` feature also enables these
 operations.
 
+Select `p256-point-ops` for `ec::p256::point_add` and `point_multiply`.
+Both operations accept uncompressed SEC 1 points as fixed-size byte arrays
+and return the full encoded point in a `Secret<PUBLIC_KEY_BYTES>`. Borrow
+the result with `as_bytes()` to chain operations. Dropping the result clears
+its storage. The multiplier is a big-endian `PrivateKey` in the range 1 to
+the group order minus one. Both calls borrow a `KeyWorkspace` and a
+`WorkBudget`. Use `work_units(Operation::PointAdd)` or
+`work_units(Operation::PointMultiply)` to size the budget. Invalid inputs and
+the point at infinity return `Error::Invalid`. The encoding prefix and
+validation result are observable.
+
 For example, selecting `p256-ecdsa-verify-prehashed` and `p384-keygen` exposes P-256
-verification and P-384 generation. Each curve module reports the required budget through
-`work_units`. Callers supply aligned scratch through `KeyWorkspace`, `VerificationWorkspace`
-or `SigningWorkspace`, and implement `Entropy` for key generation or randomized signing.
+verification and P-384 generation. Use each curve module's `COORDINATE_BYTES` for
+one coordinate or private scalar, `PUBLIC_KEY_BYTES` for an uncompressed SEC 1
+point, and `SIGNATURE_BYTES` for a fixed-width ECDSA `r || s` signature. These
+constants size fixed arrays even on curves such as P-521 with a partial top byte.
+
+`work_units` reports the required budget. Callers supply aligned scratch through
+`KeyWorkspace`, `VerificationWorkspace` or `SigningWorkspace`, and implement
+`Entropy` for key generation or randomized signing.
 
 Run the P-256 example from the repository root. It hashes a signed payload,
 verifies it with a provisioned public key, then checks that changing one byte
@@ -421,6 +497,10 @@ embedded probe measures verification starting with a precomputed digest.
 [Verification stack measurements](rust-testing.md#check-stack-use-on-cortex-m4)
 
 ### RSA
+
+`rsa::modulus_supported(bits)` checks which modulus widths the native build
+includes. Each operation has its own selector. A build may support generation
+at a given width while omitting raw public exponentiation at that width.
 
 #### Raw public and private operations
 
@@ -449,6 +529,10 @@ For two-prime key import, borrow the key bytes through
 the key equations, factor bounds, and primality with caller-provided entropy.
 The work budget covers the supplied RNG-attempt limit for each factor.
 Use `validation_work` and `validate_workspace_words` to size it.
+The same selector exposes `rsa::exponent_in_fips_range` for a separate check of
+the big-endian public exponent. It ignores leading zeros and accepts odd values
+strictly between 2^16 and 2^256. Full key validation still requires the
+component and primality checks.
 
 Select `rsa2048-derive-crt` or `rsa2048-validate-crt` for CRT operations on an
 already validated key. Derivation fills a `CrtComponents` buffer that clears
@@ -518,6 +602,8 @@ signature policy. Use `verify_work` and `verify_workspace_words` for a
 borrowed `PublicKey`. The prepared form uses `verify_prepared_work` and
 `verify_prepared_workspace_words`, plus a `PreparedPublicKey` that keeps
 the key bytes and caller-owned cache borrowed across checks.
+`PreparedPublicKey::public_work` reports the cached exponentiation cost
+already included in the verification budget.
 
 Select `rsa2048-pss-sign-sha256-mgf1-sha256` for full-width PSS signing
 or `rsa2048-pss-sign-crt-sha256-mgf1-sha256` for signing with CRT
@@ -533,6 +619,8 @@ Select `rsa2048-oaep-encrypt-sha256-mgf1-sha256` for public-key encryption.
 `rsa::oaep::Oaep<256, Sha256, Sha256>` supplies the work and scratch sizes.
 Pass the plaintext, protocol label, modulus-sized output, and a cryptographic
 entropy source. The first hash controls message capacity.
+`Oaep::padding_work(label)` reports the cost of OAEP padding and both masks.
+Encryption and decryption work queries include that cost.
 
 Select `rsa2048-oaep-decrypt-sha256-mgf1-sha256` for full-width decryption or
 `rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256` for keys with CRT values.
@@ -549,7 +637,7 @@ Use `minimum_step_work` to size each call to `step`. A successful `finish` retur
 components after generation completes. With `step_until`, the application can request
 cancellation between native work units. Dropping the generator clears retained candidates.
 
-## Cards, certificates, and wire formats
+## Secure channels
 
 ### SCP01 and SCP02
 
@@ -557,7 +645,9 @@ Select `scp01` or `scp02` to use both roles in `tiny_crypto_rust::scp_tdea`.
 For a smaller native build, select one of `scp01-host`, `scp01-card`,
 `scp02-host`, or `scp02-card` in the application manifest. Supply one
 `SessionStorage` per concurrent channel. A handshake or active stage borrows
-that storage and wipes it on drop.
+that storage and wipes it on drop. After an uncertain exchange, call
+`Host::abort` or `Card::abort` to consume the active stage and release the
+cleared storage. `SessionStorage::clear` wipes storage outside a session.
 
 For explicit authentication, start `CardAuthentication` to obtain the card
 cryptogram and pass it to `HostAuthentication::begin`. The host sends the
@@ -570,6 +660,68 @@ fields. Append Le through the transport. A 260-byte destination can hold any
 supported protected command. The SCP02 roles also support protected responses
 and R-MAC. The host checks the status word and MAC from END R-MAC before
 applying the final transition. [Rust exchange tests](../bindings/rust/safe/tests/scp_tdea.rs)
+
+For standalone explicit initiation, choose `scp_tdea::scp01` or `scp_tdea::scp02`.
+Use `check_implementation` to check the provisioned option byte. Create a
+`scp_tdea::Workspace` for reusable scratch and the protocol's `KeyStorage` for
+the derived keys. `KeyStorage::derive` writes directly into the storage and
+returns borrowed `SessionKeys`. The workspace can be reused immediately.
+Clear the storage after the last use of its keys or let it drop. Keep static
+keys in separate caller-managed storage.
+
+SCP01 derivation takes two 16-byte keys and `scp01::Challenges` with eight
+bytes each from host and card. SCP02 takes three 16-byte keys and the two
+sequence bytes in wire order. Use that counter with eight host bytes and six
+card bytes in `scp02::Challenges`. On the host, pass the session encryption
+key to `verify_card_cryptogram` before calling `host_cryptogram`. On the card,
+use `card_cryptogram` and `verify_host_cryptogram`. A mismatch returns
+`Error::Invalid`. A standalone proof leaves the EXTERNAL AUTHENTICATE command
+MAC and channel state to your protocol engine.
+
+### SCP03 and SCP11 session storage
+
+Call `storage_words(width)` in the selected module to size a mutable slice of
+`u64` for the session. The query checks the target's native alignment. It returns
+`None` when the width is unavailable or the slice cannot guarantee that alignment.
+Use `storage_layout(width)` for the native size and alignment in bytes.
+
+### SCP03
+
+Select `scp03` for both roles. A smaller application manifest can combine
+`scp03-host` or `scp03-card` with a mode and an AES width. Start a complete session
+with `scp03::Host::start` or `scp03::Card::start`. Use the stage's capacity query
+before processing the next command or response. For applications that manage
+the transcript themselves, see [SCP03 primitives and key storage](rust-scp03.md).
+
+### SCP11
+
+Use `scp11::HostHandshake` or `scp11::CardHandshake` for peer authentication.
+Keep the credential, command, scratch and session storage separate. Use the
+negotiated curve and the exact identifiers covered by the command.
+
+Use `scp11::certificates::GpCertificate::parse` to borrow fields from one
+encoded GlobalPlatform certificate. Its `verify_signature` method checks the
+signature with the supplied issuer key. Apply trust, validity, identity,
+usage and revocation policy before accepting the peer.
+
+For standalone key agreement, supply trusted peer points, the role and the
+negotiated SharedInfo to `scp11::KeyAgreement`. Use `scratch_bytes()` for the
+temporary workspace and `KeyWidth::handshake_bytes()` for the five derived
+keys. `derive` returns a `SessionKeys` value that borrows and clears the key
+storage on drop. Verify the receipt before using the session.
+
+For standalone transcript processing, `Implementation::parse` takes the option
+octets from the protocol OID. `AuthenticationResponse::encoded_size` sizes the
+response without the status word. `parse` borrows the SD point and receipt
+from that response. Validate the point before using the key.
+
+On the host, `Parameters::shared_info` encodes the identifiers for the selected
+variant. `x963_sha256` fills the supplied key buffer. Clear that buffer and
+the shared secret after use. Give `ReceiptInput` the original encoded A6 object
+and both uncompressed public points. Its `verify` method checks all 16 receipt
+bytes. Authenticate the card's credential separately.
+
+## Cards, certificates, and wire formats
 
 ### Smart-card APDUs
 
@@ -618,7 +770,7 @@ to choose the preferred PIN reference from authenticated card data.
 `piv-object-chuid-legacy` for the PIV application, including on TWIC cards.
 Use `twic-object-chuid-signed` or `twic-object-chuid-unsigned` for the TWIC
 application. The signed profiles retain the original segments for CMS
-verification. [PIV and TWIC object reference](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-card.md)
+verification. [PIV and TWIC object reference](piv-card.md)
 
 Use `piv-object-security` to read the Security Object map and its encoded CMS
 value. Choose `piv-object-cbeff` for the biometric envelope,
@@ -630,7 +782,7 @@ Select `piv-cvc-read` to read a complete secure-messaging certificate with
 `piv::cvc::Certificate::read`. The result borrows the issuer, typed subject,
 encoded public key, and signed bytes. Verify the chain and complete key
 confirmation before trusting it.
-[PIV CVC guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-cvc.md)
+[PIV CVC guide](piv-cvc.md)
 
 Select `piv-cvc-verify-p256` for CS2 or `piv-cvc-verify-p384` for CS7, and
 add `piv-cvc-verify-intermediate` when an intermediate is needed. To validate
@@ -646,32 +798,83 @@ An application with an external signer policy can use `piv::cvc::read_signer`
 and `TrustedSigner::for_validated_certificate` with `Chain::verify`. Both
 chain methods receive a `KeyWorkspace` and a signature-verification callback.
 
+To collect certificate revocation list (CRL) lookup targets, select `piv-card-crl-targets`
+with `piv-inventory`, `twic-inventory-legacy` or `twic-inventory-nexgen`. Select the matching
+application with `piv-select` or `twic-select`, then call `Link::read_inventory`.
+
+`Inventory::crl_targets` takes parsing limits, a `piv::inventory::CrlTargetWorkspace`, a byte
+buffer for all decompressed certificates, one `CrlTargetSlot` per distinct issuer and serial
+pair, and a work budget. Set `include_retired` on the workspace to include retired key
+management slots. The returned `&[x509::CrlTarget]` borrows the inventory, decoded bytes and
+slots. Scratch is reusable immediately. Pass the slice directly to CRL preparation when
+that operation is enabled. These are unauthenticated candidates. Objects that fail to decode
+can leave gaps in coverage. Authenticate the certificates and CRLs before using the results.
+
+Select `piv-card-report` to inspect a completed PIV or TWIC report from a trusted native
+producer with the same layout and capacities. `piv::card_report::Report::from_native`
+borrows the report and validates its count and scalar codes. Keep the report and its
+backing storage unchanged. `iter` and `find` return scalar checks without reading retained
+certificate or object pointers. `Requirement::new(kind)` matches all containers and keys
+of that kind. Narrow it with `for_container` or `for_key` using nonzero identifiers.
+`find` returns the first match. `accepts` requires a nonempty list, at least one match
+per requirement and a passing outcome for every match.
+
+For an [inventory check](piv-card-check.md),
+select `piv-card-check` with the inventory, validation and report capabilities. Supply
+`piv::card_check::Request` with separate card and content trust contexts at the same
+evaluation time. Provide `Scratch` with a reusable workspace, validation arena, certificate
+buffer and LDS content buffer. Call `Inventory::check` to inspect a retained snapshot.
+
+For a fresh read, use `Link::with_checked_card` or `ProtectedLink::with_checked_card`.
+Inspect `Checked::report` inside the callback. With key proof enabled, `Checked::prove_keys`
+consumes that handle and appends the requested proofs on the same connection. Check the
+required report entries explicitly and evaluate TWIC cancellation separately. Keep the
+transport, verifier and entropy callbacks panic-free. When supplying plain copies from
+another read, establish that both reads belong to the same physical card.
+
+With `piv-card-report`, `piv-certificate-profile` and a CHUID reader, use
+`piv::objects::ChuidProfile::for_card` to select the signed CHUID rules. Pass the
+`ChuidApplication`, credential `Profile` and ordinary PIV rule (`Piv` or `PivSp80073_4`).
+For TWIC cards, select `twic-certificate-profile`, `twic-application`,
+`piv-object-chuid-legacy` and `twic-object-chuid-signed`. The PIV application uses
+`PivSp80073_4` and the TWIC application uses `TwicSigned`. A missing reader for
+the selected profile returns `Error::Unsupported`.
+
 Choose `piv-sm-cs2` or `piv-sm-cs7` for secure messaging. Add `piv-sm-link`
 to send protected APDUs. Construct the link with your transport and select PIV.
 Pass the suite, eight-byte host ID, entropy and scratch to
 `Link::with_secure_messaging`. Give it one closure to authenticate the CVC
 and another to run commands on the protected link.
-[Rust secure-messaging sessions](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-sm.md#rust-sessions)
+For caller-managed framing, `Handshake::authenticate_response` combines CVC chain
+verification and key confirmation under an already validated content signer.
+Add `piv-cvc-verify-p256` for CS2 or `piv-cvc-verify-p384` for CS7.
+[Rust secure-messaging sessions](piv-sm.md#rust-sessions)
 
 Choose `piv-key-proof-ecdsa-p256` or `piv-key-proof-ecdsa-p384` for ECDSA,
 or a selector such as `piv-key-proof-rsa2048-pkcs1v15` or
-`piv-key-proof-rsa2048-pss` for the card's RSA key. Select the application
+`piv-key-proof-rsa2048-pss` for the card's RSA key.
+Use `piv::key_proof::Policy::parameters` to check the certificate's key usage
+and see which GENERAL AUTHENTICATE algorithm and digest signature the policy
+selects. This step needs no card exchange or entropy.
+
+Select the application
 with `piv-select` or `twic-select`. Give `Link::prove_key` the trusted
 certificate for the slot, a `piv::key_proof::Workspace`, entropy, a work
 budget, and a digest-signature verifier. Use `ProtectedLink::prove_key`
 inside a secure session. Contactless PIV Authentication and Digital
 Signature require an open VCI.
 
-For the TWIC Part 3 v4 challenge, choose `twic-nexgen-key-proof-rsa2048-pkcs1v15`
-or `twic-nexgen-key-proof-rsa2048-pss` and call `Link::prove_twic_nexgen_key`.
-It hashes 127 fresh random bytes for Card Authentication (`9E07`). PSS also
-draws a separate 32-byte salt. Select `NexgenRoute::TwicApplication` after
+For the TWIC NEXGEN challenge, choose `twic-nexgen-key-proof-ecdsa-p384`,
+`twic-nexgen-key-proof-rsa2048-pkcs1v15`, or `twic-nexgen-key-proof-rsa2048-pss`, then call
+`Link::prove_twic_nexgen_key` with the matching `NexgenAlgorithm`. It hashes 127 fresh random
+bytes with SHA-384 for P-384 or SHA-256 for RSA-2048. PSS also draws a separate 32-byte salt.
+Select `NexgenRoute::TwicApplication` after
 `select_twic`, or `NexgenRoute::PivAlternate` after `select_piv` and validation
 of TSA issuance and the card's TWIC identifiers. On a protected PIV link,
 `ProtectedLink::prove_twic_nexgen_key` uses the alternate route. Validate
 the certificate and revocation status before proving key possession.
 
-[PIV key proof rules](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-card.md#key-proofs)
+[PIV key proof rules](piv-card.md#key-proofs)
 
 #### Federal PIV on one link
 
@@ -794,7 +997,7 @@ key fields borrow the original secret input.
 `der-rsa-key-signature-check` checks a proposed RSA signature scheme against
 the encoded restrictions of a PKCS #8 key. It selects no signing or digest
 operation. Validate key mathematics and apply application policy before use.
-See the [selector registry](https://github.com/mistial-dev/tiny-crypto-c/blob/master/bindings/rust/sys/capabilities.toml) for the
+See the [selector registry](../bindings/rust/sys/capabilities.toml) for the
 other DER value and signature readers.
 
 ### Credential identifiers and barcodes
@@ -833,6 +1036,8 @@ directly work in lookup-only and check-only builds. Pass `Limits`,
 `Frames<N>`, and `WorkBudget` to bound processing. Authenticate the CMS
 and associate group numbers with the correct bytes before using a match.
 
+## Trust and validation
+
 ### CMS SignedData
 
 Use `piv-cms-chuid` or `piv-cms-security` to check a card's CMS profile with
@@ -856,8 +1061,9 @@ The signature and attribute bytes borrow the original encoding.
 
 Use `cms-attributes-der` or `cms-attributes-ber-definite` to check a signer's
 `signedAttrs` with `cms::read_signed_attributes`. Select the CMS, PIV, or
-PIV and TWIC OID policy explicitly. Match `content_type_oid` to the envelope
-and compare `message_digest` with the hash of the content. Verify both
+PIV and TWIC OID policy explicitly. Use `SignedAttributes::check_content_digest`
+to compare the envelope's content type and the computed digest. Require
+`Ok(true)` before accepting the match. Verify both
 slices in `signature_input` in order, and establish signer trust separately.
 
 Select `cms-signed-data-der` for `cms::read_signed_data_der` or
@@ -871,6 +1077,12 @@ collections, digest algorithms, and signer set. Detached content is
 `None`. Embedded content keeps its OCTET STRING encoding. These readers
 check the envelope and SignedData version. Verify signatures and signer
 trust separately before accepting the content.
+
+With both signer and envelope readers, pass `signer.digest_algorithm` to
+`SignedData::check_digest_algorithm`. It returns the listed `DigestAlgorithm`.
+For embedded content, pass the complete OCTET STRING to `cms::content_digest`
+and provide at least `algorithm.digest_len()` output bytes. The returned
+slice covers the digest and can be shared across signers using that hash.
 
 Use `cms-verify-content-sha256` or the equivalent selector for your hash
 to authenticate a signer over content bytes. If you already have the
@@ -886,7 +1098,7 @@ reader. Provide path scratch, a candidate index, and signature scratch for BER
 chunks. The callback receives a CMS digest or a certificate's original signed
 bytes and can use one `NativeVerifier` for both. Check the envelope's
 `digestAlgorithms` and content type before computing the digest. Check revocation
-separately. [CMS guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/cms.md)
+separately. [CMS guide](cms.md)
 
 Use `cms-signed-data-path-sha256` or the matching hash selector when you have
 the complete SignedData envelope. Pass the expected content type, the signer
@@ -922,7 +1134,7 @@ verifier, select `x509-signature-native-digest` and the matching key and
 signature operations, then call `NativeVerifier::verify_digest` from the
 callback. Check signer identity, certificate trust, and the envelope's digest
 algorithms before accepting the content.
-[CMS guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/cms.md)
+[CMS guide](cms.md)
 
 ### X.509 public keys
 
@@ -945,6 +1157,52 @@ bytes, names, extensions, and public-key data. The workspace can be reused
 while that view is live. Verify the signature, validity, trust path, and
 applicable revocation policy before relying on the certificate.
 
+With `x509-certificate-read`, add only the checks you use.
+
+- `x509-time-valid-at` enables `Certificate::valid_at`. Both endpoints are inclusive.
+- `x509-name-equal` and `x509-signature-certificate` enable `x509::check_issuer`.
+  Pass the issuer's complete DER Name, public key and a verifier closure. The
+  name comparison and signature share a `SignatureBudget`. A name mismatch
+  returns `Error::Invalid` before the verifier runs.
+- `x509-name-constraints-check` enables `x509::name::check_certificate_names`.
+  Supply one issuer's `ConstraintLists`, parsing frames and a `NameWorkspace`.
+  The check covers the subject, all subject alternative names and, when
+  subjectAltName is absent, email addresses in the subject. Require
+  `Ok(true)` for every applicable issuer.
+
+### Composed certificate and CMS validation
+
+Select `cms-validation`, `validation-workspace`, `x509-certificate-read`,
+`x509-trust-validate`, the CRL index and resolver, and a path source.
+Select matching digest operations such as `cms-signed-data-path-sha256`
+and `cms-verify-digest-sha256`. Build `validation::Context` with the trust
+source, CRL index and verification policy. Use `validate_certificate` for
+DER certificates and `validate_cms` for attached or detached SignedData.
+Provide a verifier for original messages and prehashed digests. Reuse
+the workspace after each call and keep the trust data stable. Both calls
+charge the supplied signature budget. Inspect revocation coverage before
+accepting results under the optional evidence policy.
+
+Use `context.compatibility()` to read the CRL and CMS choices supplied at
+construction. `with_compatibility` replaces all four choices together and keeps
+the trust, evidence and attribute OID policies. For example, select
+`thisUpdate` ordering for a source that omits CRL numbers while retaining
+DER and explicit `rsaEncryption` parameters.
+
+```rust
+use tiny_crypto_rust::{validation::ValidationCompatibility, x509::revocation::OrderPolicy};
+
+let context = context.with_compatibility(ValidationCompatibility {
+    crl_order: OrderPolicy::ThisUpdate,
+    ..Default::default()
+})?;
+```
+
+With `cms-verify-ber`, select `cms_envelope` and `cms_attributes` independently
+using `cms::SignerEncoding::Ber` and `cms::AttributeEncoding::BerDefiniteOrder`.
+Set `allow_absent_rsa_parameters` only for sources that omit those parameters.
+Use `ValidationCompatibility::default()` to restore all four strict choices.
+
 ### X.509 trust anchors and paths
 
 Choose `x509-trust-anchor-certificate`, `x509-trust-anchor-tbs-certificate`
@@ -964,7 +1222,7 @@ certificates and locally trusted anchors. Wrap each anchor in an
 a `SearchWorkspace<N>` and validation arena to `x509::path::discover`.
 The verifier may see several candidate paths. The result borrows the source
 bytes and both workspaces and identifies which anchor accepted the path.
-[Path validation guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-path.md)
+[Path validation guide](x509-path.md)
 
 Use `x509-path-discover-source` when lookup belongs to your application.
 Implement `CertificateSource` for a stable view of the candidate and anchor
@@ -980,7 +1238,7 @@ the revision you authorized. Pass `reader.records()` from `Store::acquire` to
 you finish using the result. Its slot becomes reusable once all readers of the
 retired snapshot drop. The Rust store borrows its record arrays and their DER
 until you finish using the store.
-[Certificate store guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-store.md)
+[Certificate store guide](x509-store.md)
 
 ### Card certificate profiles
 
@@ -994,10 +1252,29 @@ The result also retains the encoded FASC-N OID when present.
 Use `piv::certificate_profile::civ_content_signing_policy_oid` when a CIV path
 must require the CertiPath `id-civContentSigning` policy.
 
+For a standalone subjectAltName, pass the inner DER GeneralNames sequence,
+`IdentifierRules`, limits, `tlv::Frames` and a work budget to
+`piv::certificate_profile::SubjectAltName::read`. Use `matches_chuid` to
+compare the borrowed fields with an authenticated CHUID's FASC-N and GUID.
+The strict TWIC NEXGEN card profile requires a FASC-N-derived UUID. Select
+`IdentifierRules::TwicNexgenCardReader` to allow the UUID to be absent while
+still checking any UUID present. Both TWIC applications accept the registered
+PIV and TWIC FASC-N OIDs. `Profile::identify_oid` classifies OID contents
+under the selected profile. Preserve the original bytes for signature and
+certificate policy checks.
+
+For an isolated CITE build, set `piv_cite_test_oids = true` at the top level of the
+`TINY_CRYPTO_CONFIG` manifest. This replaces the Federal PIV and PIV-I certificate
+policy identifiers with their CITE Appendix A equivalents. Each build accepts one
+set. Extended key usages, CMS content types and TWIC and CIV identifiers are
+unchanged. Omitting the setting or using `false` selects production policies,
+including with Cargo `--all-features`. The setting appears in `BUILD_REPORT` and
+contributes to the build fingerprint.
+
 Use a `CertificateWorkspace` for the DER read. The returned fields borrow
 the original certificate, so you can reuse the workspace. Check trust,
 revocation and any required proof of possession separately.
-[Card certificate checks](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-card-check.md#retained-certificates)
+[Card certificate checks](piv-card-check.md#retained-certificates)
 
 ### CHUID authentication
 
@@ -1063,8 +1340,8 @@ below for its PIV application 9E certificate.
 
 ### TWIC NEXGEN authentication
 
-Select `twic-nexgen-authenticate` with the TWIC CHUID and SHA-256 CMS trust
-workflow, a NEXGEN 9E proof algorithm, `x509-time-unix`, and the CCL
+Select `twic-nexgen-authenticate` with the TWIC CHUID and its CMS digest,
+a NEXGEN 9E proof algorithm, `x509-time-unix`, and the CCL
 snapshot and freshness selectors. Enable either `twic-select` or
 `twic-get-data` to select the TWIC application. With
 `Link::authenticate_retained_twic_nexgen`, supply the unmodified certificate
@@ -1140,6 +1417,10 @@ declare the same group numbers. The outer map sits outside the CMS signature.
 Contiguous content borrows the original bytes. For constructed BER with
 multiple chunks, the encoded OCTET STRING length is sufficient join space.
 
+`DataGroupMap::entries()` yields `Result<MappingEntry, Error>` in card order.
+An error ends iteration after the caller receives it once. Use
+`group_mask().count_ones()` to count the validated groups.
+
 Add a `piv-security-digest-sha*` selector to the application manifest for
 each LDS hash you accept.
 The CMS signature and LDS hashes select their algorithms independently.
@@ -1149,6 +1430,88 @@ supply the decrypted value. A match compares one container against the
 signed digest at the group named by the outer map. Apply the credential
 profile's required container and identity checks before accepting a card.
 
+For a complete inventory, pass one `InventoryObject` per mapped container to
+`AuthenticatedSecurity::check_inventory`. Each object holds its container ID
+and ordered value segments. The check accepts any container order and uses
+one work budget for all digests. Keep the authenticated Security Object,
+inventory and segments alive while using the returned `AuthenticatedInventory`.
+
+With `twic-certificate-profile` and `twic-object-chuid-unsigned`, call
+`AuthenticatedInventory::validate_unsigned_chuid` with the value from
+container `0x3002`, its encoding, the card certificate and the remaining
+budget. This checks the exact bytes, the signed CHUID's FASC-N and GUID,
+the card certificate identifiers and the expiration date at the original
+evaluation time. The returned fields borrow the supplied encoding.
+
+### Retained card certificates
+
+Add `piv-card-certificate-validation` and either `piv-certificate-profile` or
+`twic-certificate-profile` to a `cms-validation` selection. Pass a
+`piv::card_certificate_validation::Request` to
+`validation::Context::validate_card_certificate` with the workspace, signature
+budget and verifier. The returned path and identifiers borrow the input DER.
+
+Use `Usage::CardAuthentication` for 9E. For 9A pass the authenticated CHUID GUID
+through `Usage::PivAuthentication`. On a TWIC card's PIV application, select
+`Request::twic_piv_authentication` to apply the TWIC reader rules explicitly.
+Select `x509-revocation-ocsp` and `x509-ocsp-verify` for
+`validate_card_certificate_with_ocsp`. Leaf OCSP evidence supplements the CRLs
+held by the context. See [retained certificates](piv-card-check.md#retained-certificates).
+
+### Native CHUID and Security Object validation
+
+Add `piv-credential-validation` to the Security Object authentication profile.
+Select `cms-validation`, `validation-workspace`, `x509-certificate-read` and a
+matching CMS path and digest verifier, such as `cms-signed-data-path-sha256`
+and `cms-verify-digest-sha256`. This profile enables the composed C validators
+and the PIV object family. For a TWIC profile select `twic-certificate-profile`,
+`piv-cms-twic-oids` and the applicable signed CHUID reader. Native credential
+digest checks use the hash providers enabled in the build. The standalone
+`piv-security-digest-sha*` selectors govern the separate
+`security_authentication` API.
+
+1. Pass a validated 9E `CardCertificate` and the original CHUID request to
+   `piv::credential_validation::validate_chuid`. The signer
+   `validation::Context` must use the card certificate's evaluation time.
+   Use `ReaderPolicy::CardProfile` for the selected card profile. For a PIV
+   card under TWIC reader rules choose `ReaderPolicy::TwicReader` explicitly.
+1. Call `ValidatedChuid::authenticate_security` to check individual containers
+   with `AuthenticatedMap::check_digest`. Use `Data::new` with the container ID
+   and ordered value segments. Only `DigestCheck::Match` confirms a match.
+   Keep the original Security Object and the nonempty LDS content buffer
+   available while the map is live.
+1. For a complete inventory, call `ValidatedChuid::validate_security` directly
+   with one `Data` per mapped container. The operation verifies the signature
+   and all mapped digests together. The inventory borrows the descriptors,
+   their bytes and the signer. Both scratch buffers are reusable on return.
+
+Inspect `revocation_checked()` when policy allows missing CRLs. These checks
+authenticate stored objects. Proving possession of the card key is separate.
+
+`piv::credential_validation::validate_content_signer` checks the certificate
+against the selected card's content-signing policy. The certificate report
+borrows the original DER. Use the same context and evaluation time throughout.
+
+- `ValidatedInventory::validate_unsigned_chuid` needs `twic-certificate-profile`
+  and `twic-object-chuid-unsigned`. Supply the exact bytes covered by the
+  ordered segments of container `0x3002` and the accepted card certificate.
+- `ValidatedChuid::validate_biometric` needs `piv-cms-biometric`,
+  `piv-object-cbeff-format` and `piv-object-cbeff-metadata`. Pass the `BC`
+  field value after any TWIC decryption. Choose fingerprint template or face
+  image, the signature profile and whether to require a current record. Iris
+  returns `Error::Unsupported`. The record and signer borrow the original
+  inputs. An embedded signer must pass the same trust policy and use a key
+  distinct from the CHUID signer's key.
+- `piv::cvc::ValidationRequest::validate` needs `piv-cvc-read` and either
+  `piv-cvc-verify-p256` or `piv-cvc-verify-p384`. Add
+  `piv-cvc-verify-intermediate` for an intermediate CVC. Pass the signer
+  certificate DER and the original CVC chain. The verified key borrows the
+  card CVC. When revocation checks are optional, obtain signer evidence with
+  `validate_content_signer`. Complete secure messaging key confirmation
+  before accepting a session.
+
+## Revocation and certificate utilities
+
 ### X.509 certificate revocation lists
 
 Select `x509-crl-read` to read a DER CRL with `x509::read_revocation_list`. The result
@@ -1156,7 +1519,7 @@ borrows the signed bytes, issuer and optional lists. Add `x509-crl-extensions`
 to decode the Extensions sequence with `x509::read_crl_extensions` and an
 `OidWorkspace`. Both readers use caller-owned `tlv::Frames` and a remaining
 work budget. Check the signature, issuer trust, freshness and scope before applying a CRL.
-[CRL parsing](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-crl.md)
+[CRL parsing](x509-crl.md)
 
 Select `x509-crl-index` to append DER CRLs to `x509::crl_index::Index`. Give
 it one caller-owned `RecordSlot` per CRL. `push_der` uses a
@@ -1198,12 +1561,12 @@ your certificate source selector. Use `x509::revocation::discover` with
 `x509-path-discover` for arrays, or `discover_from_source` with
 `x509-path-discover-source` for callbacks. Both retain the path, source, anchor
 and evaluation time for `HeldPath::check_crls`.
-[Path revocation guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-revocation.md#rust)
+[Path revocation guide](x509-revocation.md#rust)
 
 Add `x509-trust-validate` to discover a path and check CRL evidence in one
 operation with `x509::trust::Context::authenticate`. The caller chooses
 whether missing current evidence prevents acceptance.
-[Certificate authentication](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-revocation.md#authenticate-a-certificate)
+[Certificate authentication](x509-revocation.md#authenticate-a-certificate)
 
 ### X.509 extensions
 
@@ -1296,9 +1659,11 @@ To combine nonce-free OCSP responses with CRLs, add `x509-revocation-ocsp`
 to an `x509-crl-resolve` and `x509-ocsp-verify` profile. Call
 `HeldPath::check_revocation_with_ocsp` with one response slot per held
 certificate, in path order.
-[Held-path revocation guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-revocation.md#use-ocsp-responses-on-a-held-path)
+[Held-path revocation guide](x509-revocation.md#use-ocsp-responses-on-a-held-path)
 
-[OCSP guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-ocsp.md)
+[OCSP guide](x509-ocsp.md)
+
+## Lists and compression
 
 ### TWIC canceled card lists
 
@@ -1315,7 +1680,7 @@ stage a `KeySource` with `prepare_source`. The store borrows each source for
 its lifetime. A reader becomes stale after replacement and keeps its slot
 until you drop it. Authenticate the download, check freshness, and persist
 the verified list and publication floor before publishing. The store
-operates on one thread. [List storage and publication](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/twic-ccl.md)
+operates on one thread. [List storage and publication](twic-ccl.md)
 
 ### GZIP decompression
 

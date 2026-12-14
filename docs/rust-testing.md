@@ -2,12 +2,12 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# Test Rust on a host or Pico
+# Test Tiny-Crypto-Rust on a host or Pico
 
 ## Run the host checks
 
-Run these commands from the repository root to test the minimum supported
-Rust version, a mixed-feature build, and the API examples.
+From the repository root, test [Tiny-Crypto-Rust](rust.md) with the minimum supported
+compiler, check a mixed-feature build and generate the API documentation.
 
 ```sh
 cargo +1.85.0 test --locked --workspace --all-features
@@ -18,12 +18,82 @@ cargo +1.85.0 doc --locked -p tiny-crypto-rust --all-features --no-deps
 The mixed CMAC test exercises AES-128 generation and AES-256 verification.
 Its compile-fail doctest checks that the AES-128 verifier stays out of the build.
 
+Run `python3 tests/rust/check_feature_union.py` with the dependencies cached
+to test manifest selection and [native tuning](rust-reference.md#tune-native-implementations).
+The DES test checks the same block under the default, `constant-time` and
+`fast` S-box settings. It checks the build report and expanded key size
+when switching settings in one Cargo target directory.
+
+### Review binding coverage
+
+Run `python3 tests/test_binding_parity.py --report` to compare the all-enabled C
+declarations with the checked-in inventory. The sys allowlist records public
+names selected by bindgen. Safe Rust evidence has three categories.
+
+- **Literals** are source references, including macro arguments the checker
+  cannot resolve. Comments and strings are excluded.
+- **Macros** identify a public function passed by position to a local macro
+  that calls the corresponding parameter through the sys crate.
+- **Shims** identify reviewed alternative entry points. The checker requires
+  each adapter to appear in the sys allowlist and the safe crate. Clang must
+  also find the shared implementation in both native paths. Split exchanges
+  require every listed step. For APDU, the two `Channel` exchange methods
+  share the manual begin and resume operations. The `apdu_channel` consumer
+  tests check their different responses to procedure status words.
+
+The report combines these categories when listing missing Rust operations.
+Review the routes in `tests/bindings/rust_adapters.py` when changing a shim.
+Use consumer tests to check feature selection, argument handling and results.
+
+### Check the raw Rust exports
+
+Run these commands from the repository root with a native C toolchain and
+`nm` available.
+
+```sh
+cargo fetch --locked
+python3 tests/rust/check_native_archive.py --family raw
+cargo test --locked -p tiny-crypto-c-sys --features full --lib
+```
+
+The archive check compares the functions in the generated Rust declarations
+with the symbols in the linked C archive. It enables runtime AES tables in
+the full build to include `TC_AES_init_sbox`. Separate builds check each
+raw cipher family and confirm that a narrow CBC selection keeps the C
+context operations out of the archive. The unit test calls the raw modes,
+including inverse CBC and all three DES feedback widths.
+
+### Check packaged crates
+
+Run `python3 tests/rust/check_packages.py` from a clean checkout with the locked
+dependencies cached. It packages both crates offline, checks that the archives
+exclude integration tests and vector fixtures, and builds the unpacked crates.
+It then adds the checkout's `ec_extended` test to the temporary manifest with
+`TINY_CRYPTO_VECTOR_ROOT` pointing to the checkout's `tests/vectors` directory.
+
+The routine P-521 and Brainpool test checks key derivation, validation and
+agreement with built-in generator points. The package check also runs the
+extended signature test against one Wycheproof vector per curve. That test
+requires the vector root and fails if any selected file is missing. Each curve
+also rejects a zero signature. Run `python3 tests/rust/check_packages.py --full`
+to exercise all 14,338 supported Wycheproof ECDSA cases against the unpacked
+crates. Pre-release CI enables this replay.
+
 ### Run the extended tests
 
 The routine suite covers feature selection, borrowing, buffer bounds,
 streaming, errors, and small known-answer tests. Run it alongside the
 checked-in corpora and RSA-4096 key generation from a full checkout. The
-extended ECDSA replay also needs `python3` on Unix or `python` on Windows.
+ECDSA, X.509 and TLV replays use the shared corpus readers. Install `python3`
+on Unix or `python` on Windows. The Rust checks cover 3,326 certificate parser
+cases, 1,547 DER framing cases and nine ISO card-verifiable certificate TLVs.
+
+The `validation_corpora` integration test shares the native path verdicts and
+runs 260 PKITS scenarios, 421 x509-limbo paths, 44,015 Unicode name comparisons
+and four certificate slots on each of 55 ICAM inventories. For card 25 the
+captured empty Discovery Object fails parsing. A separate missing-object response
+lets the test exercise all four certificate slots. Keep that control distinct
+from the captured result.
 
 ```sh
 TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
@@ -123,20 +193,34 @@ For RP2350 Hazard3, use the `riscv32imac-unknown-none-elf` Rust target. Point
 toolchain's `riscv32-pico-elf-gcc` and `riscv32-pico-elf-g++`. Replace the Arm target in the
 command with the RISC-V target. [Raspberry Pi toolchain releases](https://github.com/raspberrypi/pico-sdk-tools/releases)
 
-The `gcm-mixed-link` example checks AES-128 seal and AES-256 open known answers.
-Run it on a development host with:
+On a development host, run `gcm-mixed-link` to check AES-128 sealing and
+AES-256 opening against known answers.
 
 ```sh
 cargo run -p tiny-crypto-rust --features aes128-gcm-seal,aes256-gcm-open --example gcm-mixed-link
 ```
 
-To link it for the boards above, use that feature pair and example in the
-`cargo rustc` command. Append `-C link-arg=-e -C link-arg=tc_gcm_mixed_probe`
-after the linker script argument. Pre-release CI checks the linked probe
-against an 8 KiB flash ceiling and a zero static RAM ceiling.
+Pre-release CI checks the linked probe against an 8 KiB flash ceiling and a
+zero static RAM ceiling. The Arm build enables Rust link-time optimization
+for this probe to remove unused panic formatting code across crates.
+Use the same settings to reproduce the size check.
 
-The `kbkdf-counter-link` example checks fixed-input encoding and one
-HMAC-SHA-256 counter-mode derivation. Run it on a development host with:
+```sh
+target=thumbv6m-none-eabi
+CARGO_PROFILE_RELEASE_LTO=true cargo +1.85.0 rustc --locked -p tiny-crypto-rust \
+  --release --target "$target" --features aes128-gcm-seal,aes256-gcm-open \
+  --example gcm-mixed-link -- -C "link-arg=-T$PWD/bindings/rust/safe/examples/aes128-link.ld" \
+  -C link-arg=-e -C link-arg=tc_gcm_mixed_probe
+python3 tests/rust/check_probe_link.py --profile gcm-mixed \
+  "target/$target/release/examples/gcm-mixed-link"
+```
+
+For RP2350 Arm set `target=thumbv8m.main-none-eabihf`. For Hazard3 use
+`target=riscv32imac-unknown-none-elf`, omit `CARGO_PROFILE_RELEASE_LTO=true`
+and pass `--tool-prefix "$PICO_TOOLCHAIN_PATH/riscv32-pico-elf-"` to the checker.
+
+Run `kbkdf-counter-link` on the host to check fixed-input encoding and one
+HMAC-SHA-256 counter-mode derivation.
 
 ```sh
 cargo run -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-fixed-input --example kbkdf-counter-link
@@ -155,8 +239,8 @@ write by each probe and its callees. It measures the exercised paths with
 interrupts disabled. Include unwritten reservations and your application's
 call and interrupt paths when sizing a device stack.
 
-With the Arm GNU Toolchain, QEMU, and the `thumbv7em-none-eabihf` target for
-Rust 1.85.0 installed, run the same checks locally:
+For a local run, install the Arm GNU Toolchain, `qemu-system-arm` and the
+`thumbv7em-none-eabihf` target for Rust 1.85.0.
 
 ```sh
 RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_probe_stack.py
