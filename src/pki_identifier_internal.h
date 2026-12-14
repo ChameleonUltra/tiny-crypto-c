@@ -9,7 +9,7 @@
  * identifier must match. An absent SKI cannot match a keyIdentifier hint.
  * Issuer alternatives support directoryName. Unresolved other name
  * forms return UNSUPPORTED. Inputs are parsed, borrowed and disjoint from
- * scratch/output. Output changes only on OK; scratch/work are provisional. */
+ * scratch/output. Output changes only on OK. Scratch/work are provisional. */
 static inline TC_TLV_result
 tc_pki_authority_matches(const TC_X509_authority_key_identifier* authority,
                          const TC_X509_certificate* candidate, const TC_TLV_limits* limits,

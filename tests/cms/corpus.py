@@ -18,6 +18,8 @@ INVALID_SIGNATURE_SAMPLES = {
     "icam_cards/06_Tampered_PHOTO/10_Face_Object.bin",
     "icam_cards/07_Tampered_Fingerprints/9_Fingerprints.bin",
 }
+SD33_MISSING_FASCN = "sd33/card10/facial_image_5FC108.bin"
+SD33_MISMATCH = "sd33/card07/facial_image_5FC108.bin"
 MISSING_SIGNER_SAMPLE = "icam_cards/19_CHUID_UUID_mismatch/9_Fingerprints.bin"
 IDENTIFIER_MISMATCH_SAMPLES = {
     f"icam_cards/{card}/{name}.bin"
@@ -34,6 +36,7 @@ IDENTIFIER_MISMATCH_SAMPLES = {
     )
     for name in names
 }
+IDENTIFIER_MISMATCH_SAMPLES.add(SD33_MISMATCH)
 HEADER_FASCN_MISMATCH_SAMPLES = IDENTIFIER_MISMATCH_SAMPLES - {
     "icam_cards/19_CHUID_UUID_mismatch/10_Face_Object.bin",
     "icam_cards/19_CHUID_UUID_mismatch/9_Fingerprints.bin",
@@ -59,6 +62,12 @@ def biometric_signature(value):
     return value[signature_offset:]
 
 
+def object_fields(path):
+    """SD33 includes the outer response template on some card objects."""
+    fields = fields_of(path.read_bytes())
+    return fields_of(fields[0x53]) if 0x53 in fields else fields
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", type=Path, required=True)
@@ -72,26 +81,24 @@ def main():
             kind, tag = "chuid", 0x3e
         elif "security_object" in name:
             kind, tag = "security", 0xbb
-        elif any(part in name for part in ("fingerprints", "face_object", "iris")):
+        elif any(part in name for part in ("fingerprints", "face_object", "facial_image", "iris")):
             kind, tag = "biometric", 0xbc
         else:
             continue
-        fields = fields_of(path.read_bytes())
-        if 0x53 in fields:
-            fields = fields_of(fields[0x53])
-        value = fields[tag]
+        relative = path.relative_to(args.corpus).as_posix()
+        value = object_fields(path)[tag]
         if kind == "biometric":
             signature = biometric_signature(value)
-            relative = path.relative_to(args.corpus).as_posix()
             expected = "valid"
             if relative in INVALID_SIGNATURE_SAMPLES or relative == EMPTY_UUID_SAMPLE:
                 expected = "invalid"
             elif relative == MISSING_SIGNER_SAMPLE:
                 expected = "missing-signer"
-            chuid_fields = fields_of((path.parent / "8_CHUID_Object.bin").read_bytes())
+            chuid_file = "chuid_5FC102.bin" if relative.startswith("sd33/") else "8_CHUID_Object.bin"
+            chuid_fields = object_fields(path.parent / chuid_file)
             chuid = chuid_fields[0x3e]
             identifiers = chuid_fields[0x30] + chuid_fields[0x34]
-            binding = "invalid" if relative == EMPTY_UUID_SAMPLE else (
+            binding = "invalid" if relative in (EMPTY_UUID_SAMPLE, SD33_MISSING_FASCN) else (
                 "mismatch" if relative in IDENTIFIER_MISMATCH_SAMPLES else "match")
             header = "mismatch" if relative in HEADER_FASCN_MISMATCH_SAMPLES else "match"
             metadata = "invalid" if relative in INVALID_METADATA_SAMPLES else "valid"
@@ -101,22 +108,25 @@ def main():
         if not value:
             raise AssertionError(f"Empty CMS in {path}")
         # This capture encodes entryUUID as an empty OCTET STRING (RFC 4530 §2.1).
-        verdict = "invalid-attributes" if path.relative_to(args.corpus).as_posix() == EMPTY_UUID_SAMPLE else "valid"
+        verdict = "invalid-attributes" if relative == EMPTY_UUID_SAMPLE else "valid"
+        if relative == SD33_MISSING_FASCN:
+            verdict = "missing-fascn"
         records.append(f"{kind} {verdict} {value.hex()}\n")
         sources.append(str(path.relative_to(args.corpus)))
         counts[kind] += 1
-    if counts["chuid"] < 70 or counts["security"] < 69 or counts["biometric"] < 111:
+    if counts != {"chuid": 70, "security": 69, "biometric": 121}:
         raise AssertionError(f"Incomplete CMS corpus: {dict(counts)}")
     with tempfile.TemporaryDirectory(prefix="tiny-crypto-cms-corpus-") as directory:
         vectors = Path(directory) / "cms.txt"
         vectors.write_text("".join(records), encoding="ascii")
         try:
-            run_reader([args.reader, "--cms-vectors", vectors])
+            run_reader([args.reader, "--cms-vectors", vectors], expected_records=len(records))
         except AssertionError as error:
             listing = "\n".join(f"{index}: {path}" for index, path in enumerate(sources))
             raise AssertionError(f"{error}\nCorpus record order:\n{listing}") from error
         vectors.write_text("".join(biometric_records), encoding="ascii")
-        run_reader([args.reader, "--biometric-vectors", vectors])
+        run_reader([args.reader, "--biometric-vectors", vectors],
+                   expected_records=len(biometric_records))
     print(f"CMS schema checks and truncated prefixes: {dict(counts)}")
 
 

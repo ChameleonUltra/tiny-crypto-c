@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import xml.etree.ElementTree as ET
 
 
 def fields(data):
@@ -38,14 +39,41 @@ def fields(data):
     return result
 
 
-# These need signature mathematics, authorization policy, or issuer context,
-# or are explicitly permitted (unknown extensions and ISO-8859-1 mnemonics).
-PARSEABLE = {
-    "body_car_non_ascii", "body_chat_reserved_bits_set", "body_chat_role_cvca_in_terminal",
-    "body_chr_equals_car_on_terminal", "body_extension_unknown_oid", "body_pubkey_point_not_on_curve",
-    "signature_all_zero", "signature_der_encoded", "signature_flipped_bit", "signature_short",
-}
-CERT_REJECT = {"BP256_terminal_profile_id_1", "BP256_terminal_forced_is_oid_with_at_bits", "P521_cvca"}
+def description_hashes(source, records):
+    """Match fixture metadata to the encoded references, including rejected certificates."""
+    metadata = "config.xml" if source.name == "generated" else "CVCertificates.xml"
+    pending = {f"./certs/{path.name}": path for path in records}
+    descriptions = {f"./desc/{path.name}": path for path in source.glob("descriptions/*.bin")}
+    hashes = {}
+    for cert in ET.parse(source / metadata).findall("{*}cert"):
+        name = cert.findtext("{*}outputFile")
+        if name not in pending:
+            raise AssertionError(f"{metadata}: unknown or duplicate certificate {name}")
+        path = pending.pop(name)
+        body = records[path][0]
+        for tag, field in ((0x42, "certAuthRef"), (0x5f20, "certHolderRef")):
+            if body[tag][0].decode("ascii") != cert.findtext("{*}" + field):
+                raise AssertionError(f"{path}: {field} differs from {metadata}")
+        for item in cert.findall("{*}extensions/{*}description/{*}fileDescription"):
+            if path in hashes or item.text not in descriptions:
+                raise AssertionError(f"{metadata}: invalid description for {path}")
+            hashes[path] = hashlib.sha256(descriptions.pop(item.text).read_bytes()).digest()
+    if pending or descriptions:
+        raise AssertionError(f"{metadata}: unlisted files {sorted(pending) + sorted(descriptions)}")
+    return hashes
+
+
+def check_description(path, output, expected):
+    # TR-03110 Part 3 C.3.1. The native iterator returns opaque tagged fields.
+    # Compare the description digest in the fixture, independent of signature or trust.
+    digests = []
+    for key, value in output.items():
+        if key.startswith("extension_"):
+            oid, encoded = value.split(":")
+            if oid == "04007f000703010301":
+                digests.append(fields(bytes.fromhex(encoded))[0x80][0])
+    if digests != ([] if expected is None else [expected]):
+        raise AssertionError(f"{path}: description digest mismatch")
 
 
 def main():
@@ -58,15 +86,26 @@ def main():
         output = subprocess.check_output([str(args.reader), str(path), *map(str, extra)], text=True)
         return dict(line.split("=", 1) for line in output.splitlines())
 
-    entries = json.loads((args.corpus / "generated/manifest.json").read_text())["entries"]
+    generated = args.corpus / "generated"
+    entries = json.loads((generated / "manifest.json").read_text())["entries"]
+    parse_expectations = {}
     for entry in entries:
-        path = args.corpus / "generated" / entry["file"]
+        path = generated / entry["file"]
         if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
             raise AssertionError(f"Changed fixture: {path}")
+        if entry["kind"] == "cvc":
+            expected = entry["tiny_crypto_parse"]
+            if type(expected) is not bool or path in parse_expectations:
+                raise AssertionError(f"Invalid parse expectation: {path}")
+            parse_expectations[path] = expected
     certificates = sorted(args.corpus.glob("*/certs/*.cvcert"))
-    if len(certificates) < 99:
-        raise AssertionError("Incomplete certificate corpus")
+    malformed = sorted(generated.glob("malformed/*.cvcert"))
+    if set(generated.glob("certs/*.cvcert")) | set(malformed) != parse_expectations.keys():
+        raise AssertionError("Generated CVC files differ from manifest")
+    if len(certificates) != 99:
+        raise AssertionError(f"Expected 99 configured certificates, found {len(certificates)}")
     count = 0
+    description_count = 0
     for source in ("eid_testbeds", "generated"):
         records = {}
         for path in certificates:
@@ -75,6 +114,7 @@ def main():
             outer = fields(fields(path.read_bytes())[0x7f21][0])
             body = fields(outer[0x7f4e][0])
             records[path] = (body, fields(body[0x7f49][0]), outer)
+        hashes = description_hashes(args.corpus / source, records)
         holders = {body[0x5f20][0]: path for path, (body, _, _) in records.items()}
 
         def domain(path):
@@ -88,13 +128,16 @@ def main():
             raise AssertionError("No inherited EC domain")
 
         for path, (body, key, outer) in records.items():
-            expected = path.stem not in CERT_REJECT
+            expected = parse_expectations[path] if source == "generated" else True
             output = read(path)
             if (output["result"] == "0") != expected:
                 raise AssertionError(f"{path}: parse result {output['result']}")
             if not expected:
                 count += 1
                 continue
+            check_description(path, output, hashes.get(path))
+            if path in hashes:
+                description_count += 1
             for name, value in (("issuer", body[0x42][0]), ("holder", body[0x5f20][0]),
                                 ("signed_data", outer[0x7f4e][1]), ("signature", outer[0x5f37][0])):
                 if output[name] != value.hex():
@@ -111,13 +154,18 @@ def main():
             if contextual["context_encoding"] != expected_result:
                 raise AssertionError(f"{path}: context encoding {contextual['context_encoding']}")
             count += 1
-    malformed = sorted((args.corpus / "generated/malformed").glob("*.cvcert"))
+    if description_count != 6:
+        raise AssertionError(f"Expected 6 certificate descriptions, checked {description_count}")
     if len(malformed) < 54:
         raise AssertionError("Incomplete malformed corpus")
     for path in malformed:
         output = read(path)
-        if (output["result"] == "0") != (path.stem in PARSEABLE):
+        if (output["result"] == "0") != parse_expectations[path]:
             raise AssertionError(f"{path}: parse result {output['result']}")
+        if path.stem == "body_pubkey_rsa_oid_with_ec_point" and output["result"] != "-1":
+            raise AssertionError(f"{path}: the recognized RSA OID must reject the EC key fields")
+        if path.stem == "body_pubkey_unknown_oid" and output["result"] != "-3":
+            raise AssertionError(f"{path}: the unknown key OID must report unsupported")
         if path.stem in ("signature_short", "signature_der_encoded"):
             outer = fields(fields(path.read_bytes())[0x7f21][0])
             body = fields(outer[0x7f4e][0])
@@ -144,7 +192,8 @@ def main():
         output = read(path, "key")
         if (output["result"] == "0") != expected:
             raise AssertionError(f"{path}: key result {output['result']}")
-    print(f"Checked {count} certificates, {len(malformed)} malformed variants, and {len(keys)} public keys")
+    print(f"Checked {count} certificates, {len(malformed)} malformed variants, "
+          f"{len(keys)} public keys and {description_count} description digests")
 
 
 if __name__ == "__main__":

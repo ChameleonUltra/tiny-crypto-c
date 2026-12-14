@@ -70,7 +70,7 @@ typedef struct {
 } tc_pki_candidate_checks;
 
 /* next supplies one parsed, borrowed certificate. Charge one unit per candidate
- * in addition to callback work. Failed paths may be retried; source errors stop
+ * in addition to callback work. Failed paths may be retried. Source errors stop
  * the search. Caller keeps input, cursor, scratch and output storage disjoint. */
 static inline TC_TLV_result tc_pki_certificate_search(
     void* cursor, tc_pki_candidate_next next, const tc_pki_candidate_checks* checks,

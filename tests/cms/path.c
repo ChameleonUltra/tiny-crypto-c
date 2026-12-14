@@ -967,8 +967,8 @@ static MunitResult credential_workflow(const MunitParameter params[], void* user
             for (size_t alias = 0; alias < sizeof targets / sizeof *targets; ++alias) {
               const TC_bytes returned = {targets[alias], 1};
               candidate_source aliased = {&returned, 1, 0, TC_TLV_OK, 0};
-              const TC_X509_store_source candidates = {&aliased, 1, 0, read_candidate, NULL};
-              combined_store_source combined_alias = {&candidates, &external};
+              const TC_X509_store_source alias_candidates = {&aliased, 1, 0, read_candidate, NULL};
+              combined_store_source combined_alias = {&alias_candidates, &external};
               const TC_X509_store_source source_alias = {&combined_alias, 1, 1, combined_candidate,
                                                          combined_anchor};
               TC_X509_store alias_store = {0};
@@ -1268,6 +1268,9 @@ static MunitResult signer_path_build(const MunitParameter params[], void* user)
                       {{invalid, sizeof invalid}, TC_X509_PATH_INVALID},
                       {{wrong, sizeof wrong}, TC_X509_PATH_INVALID},
                       {{empty, sizeof empty}, TC_X509_PATH_INVALID}};
+      /* The rebuilt envelopes use indefinite lengths, including the signer SET. */
+      TC_CMS_path_options ber = settings;
+      ber.verification = cms_policy;
       uint8_t rewritten[CMS_CAPACITY];
       for (size_t i = 0; i < sizeof variants / sizeof *variants; ++i) {
         const size_t rewritten_length = test_cms_encode_envelope(
@@ -1281,7 +1284,7 @@ static MunitResult signer_path_build(const MunitParameter params[], void* user)
                                                           &detached_input,
                                                           detached ? 1u : 0u,
                                                           {NULL, 0}},
-                             &external, &settings, &workspace, &work, &found),
+                             &external, &ber, &workspace, &work, &found),
                          ==, variants[i].status);
         if (variants[i].status != TC_X509_PATH_VALID)
           munit_assert_memory_equal(sizeof found, &found, &saved);
@@ -1311,7 +1314,7 @@ static MunitResult signer_path_build(const MunitParameter params[], void* user)
                                                           &detached_input,
                                                           detached ? 1u : 0u,
                                                           {NULL, 0}},
-                             &external, &settings, &workspace, &work, &found),
+                             &external, &ber, &workspace, &work, &found),
                          ==, selected == 1 ? TC_X509_PATH_VALID : TC_X509_PATH_INVALID);
         if (selected != 1)
           munit_assert_memory_equal(sizeof found, &found, &saved);
@@ -1745,15 +1748,15 @@ static MunitResult revocations(const MunitParameter params[], void* user)
     munit_assert_int(tc_cms_revocations_next(&revocations, &tree, &record), ==, TC_TLV_END);
     {
       const TC_bytes external_crl = record.encoded;
-      candidate_source context = {&external_crl, 1, 0, TC_TLV_OK, 0};
-      const tc_pki_record_source source = {&context, 1, read_candidate};
+      candidate_source crl_source = {&external_crl, 1, 0, TC_TLV_OK, 0};
+      const tc_pki_record_source source = {&crl_source, 1, read_candidate};
       munit_assert_int(tc_cms_revocations_init(container.revocations, &source, 2, 2 * CMS_CAPACITY,
                                                &limits, &tree, &revocations),
                        ==, TC_TLV_OK);
       munit_assert_int(tc_cms_revocations_next(&revocations, &tree, &record), ==, TC_TLV_OK);
-      munit_assert_size(context.calls, ==, 0);
+      munit_assert_size(crl_source.calls, ==, 0);
       munit_assert_int(tc_cms_revocations_next(&revocations, &tree, &record), ==, TC_TLV_OK);
-      munit_assert_size(context.calls, ==, 1);
+      munit_assert_size(crl_source.calls, ==, 1);
       munit_assert_ptr_equal(record.encoded.data, external_crl.data);
       munit_assert_int(tc_cms_revocations_next(&revocations, &tree, &record), ==, TC_TLV_END);
     }

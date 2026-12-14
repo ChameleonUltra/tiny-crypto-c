@@ -5,14 +5,38 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void field(const char* name, TC_bytes value)
+static void hex_bytes(TC_bytes value)
 {
   size_t i;
-  printf("%s=", name);
   for (i = 0; i < value.length; ++i)
     printf("%02x", value.data[i]);
+}
+
+static void field(const char* name, TC_bytes value)
+{
+  printf("%s=", name);
+  hex_bytes(value);
   putchar('\n');
 }
+
+static int extensions(TC_bytes encoded, const TC_TLV_limits* limits)
+{
+  TC_TLV_reader reader;
+  TC_EAC_CVC_extension extension;
+  if (TC_EAC_CVC_extensions_init(&reader, encoded, limits) != TC_TLV_OK)
+    return 0;
+  for (size_t i = 0;; ++i) {
+    TC_TLV_result result = TC_EAC_CVC_extension_next(&reader, &extension);
+    if (result != TC_TLV_OK)
+      return result == TC_TLV_END;
+    printf("extension_%zu=", i);
+    hex_bytes(extension.oid);
+    putchar(':');
+    hex_bytes(extension.fields);
+    putchar('\n');
+  }
+}
+
 int main(int argc, char** argv)
 {
   static uint8_t data[65536];
@@ -52,6 +76,8 @@ int main(int argc, char** argv)
   printf("result=%d\n", result);
   if (result != TC_TLV_OK)
     return memcmp(&certificate, &saved, sizeof certificate) ? 1 : 0;
+  if (!extensions(certificate.extensions, &limits))
+    return 1;
   field("issuer", certificate.issuer);
   field("holder", certificate.holder);
   field("signed_data", certificate.signed_data);

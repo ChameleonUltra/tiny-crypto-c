@@ -62,7 +62,7 @@ typedef struct {
 
 /* Borrow all candidates but expose only one anchor, at view index zero.
  * Keep the original source snapshot and this context alive and unchanged.
- * Results use the view's anchor index; context retains the original index.
+ * Results use the view's anchor index. The context retains the original index.
  * Input/context/output storage must be disjoint. Outputs change only on OK.
  * Path-build callback guards still validate the forwarded anchor record. */
 TC_TLV_result tc_pki_source_select_anchor(const TC_X509_store_source* source, size_t anchor_index,

@@ -78,6 +78,8 @@ typedef struct {
  * identifier for version 3. A pivSigner-DN attribute must equal the
  * certificate subject. Trust comes from source anchors alone. Unsigned
  * attributes, including countersignatures, stay unauthenticated.
+ * A certificate parsing error encountered during signer discovery stops
+ * the search. Signature and path failures can allow another candidate.
  * - request, source, options and all their bytes stay stable during the call.
  *   They may overlap each other and must be disjoint from workspace arrays,
  *   work and out.

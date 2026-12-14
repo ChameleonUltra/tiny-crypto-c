@@ -11,14 +11,14 @@
  * tags are 04/24. Character boundaries need not coincide with chunk boundaries.
  * Callers preflight disjoint input/scratch. Callback output is provisional.
  * The string walker and the attribute and Name readers below it depend on
- * the X.509 attribute rules, so x509_name.c defines them; pki_tree.c defines
- * the element readers. */
+ * the X.509 attribute rules, so x509_name.c defines them. The element
+ * readers live in pki_tree.c. */
 TC_TLV_result tc_pki_string_walk(TC_bytes encoded, unsigned tag, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
                                  tc_asn1_string_consume consume, void* context, size_t* length);
 
-/* Bound the scan before parsing. Successful reads charge only their object;
- * failed reads consume the reserved allowance. Inputs and scratch are disjoint. */
+/* Bound the scan before parsing. Successful reads charge only their object.
+ * Failed reads consume the reserved allowance. Inputs and scratch are disjoint. */
 TC_TLV_result tc_pki_tree_read(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
                                const tc_pki_tree_workspace* workspace, TC_TLV_element* out);
 

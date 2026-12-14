@@ -3,11 +3,13 @@
 #ifndef TC_PKI_EXTENSIONS_INTERNAL_H_
 #define TC_PKI_EXTENSIONS_INTERNAL_H_
 #include "pki_internal.h"
+#include "tlv_internal.h"
 #include "pki_budget_internal.h"
 #include "pki_tree_internal.h"
 #include "pki_spans_internal.h"
 
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_EXTENSIONS || TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
+#if TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK || TC_X509_NEEDS_CRL_EXTENSIONS ||                      \
+    TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
 static inline TC_TLV_result tc_pki_extensions_init(TC_TLV_reader* reader,
                                                    const TC_X509_certificate* certificate,
                                                    const TC_TLV_limits* limits, size_t* work)
@@ -44,7 +46,7 @@ static inline TC_TLV_result tc_pki_extensions_visit(TC_bytes encoded, const TC_T
     return TC_TLV_ARGUMENT;
   if (!encoded.data && !encoded.length)
     return TC_TLV_OK;
-  result = tc_pki_tree_open(encoded, 0x30, TC_TLV_DER, limits, tree, &reader);
+  result = tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, TC_TLV_DER, limits, tree, &reader);
   if (result != TC_TLV_OK)
     return result;
   if (tc_pki_end(&reader))
@@ -90,7 +92,7 @@ static inline unsigned tc_pki_extension_id(const TC_X509_extension* extension)
   return extension->oid.data[2];
 }
 
-#if TC_ENABLE_X509 || TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
+#if TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK || TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
 /* Borrow the extnValue of the one extension whose OID is oid. A NULL span
  * means absent, and a second occurrence is INVALID. Work is charged as by
  * tc_pki_extension_next. out changes only on OK. */

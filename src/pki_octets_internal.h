@@ -5,12 +5,12 @@
 #include "pki_internal.h"
 #include "pki_budget_internal.h"
 
-/* pki_octets.c defines the readers; the X.509 feature builds it. */
+/* The X.509 feature builds the readers from pki_octets.c. */
 
 typedef TC_TLV_result (*tc_pki_octets_consume)(void* context, TC_bytes bytes);
 
 /* Visit only primitive value bytes, in order, including nested BER chunks.
- * Headers/EOC are excluded. Callback state is provisional until OK; discard
+ * Headers/EOC are excluded. Callback state is provisional until OK. Discard
  * it on error. Input, frames, work and callback state must be disjoint. */
 TC_TLV_result tc_pki_octets_implicit(TC_bytes encoded, unsigned root_tag, TC_TLV_profile profile,
                                      const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,

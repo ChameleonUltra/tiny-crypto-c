@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
 #include "der_internal.h"
+#include "calendar_internal.h"
 #include "tlv_internal.h"
 #if TC_EAC_CVC_NEEDS_PARSING || TC_ENABLE_EAC_CVC_CHECK_ENCODING
 #include <tiny_crypto/eac_cvc.h>
@@ -354,7 +355,7 @@ TC_TLV_result TC_EAC_CVC_check_encoding(const TC_EAC_CVC* certificate,
   const TC_EAC_CVC_public_key* subject;
   const TC_EAC_CVC_public_key* domain;
   size_t width;
-  if (!certificate || !issuer || !certificate->signature.data)
+  if (!certificate || !issuer || !certificate->signature.data || !certificate->signature.length)
     return TC_TLV_ARGUMENT;
   subject = &certificate->public_key;
   if (subject->algorithm == TC_EAC_ECDSA) {

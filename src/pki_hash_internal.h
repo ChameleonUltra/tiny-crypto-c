@@ -19,11 +19,6 @@ static inline TC_TLV_result tc_pki_hash_parameters_profile(const TC_DER_algorith
              : TC_TLV_INVALID;
 }
 
-static inline TC_TLV_result tc_pki_hash_parameters(const TC_DER_algorithm* algorithm)
-{
-  return tc_pki_hash_parameters_profile(algorithm, TC_TLV_DER);
-}
-
 /* Resolve metadata independently of compiled hash implementations. Unknown
  * OIDs return UNSUPPORTED. Malformed OIDs and invalid parameters for known
  * algorithms return INVALID. Defined in pki_key.c. */

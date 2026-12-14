@@ -44,6 +44,24 @@ enum {
 void tc_cms_path_workspace_plan_writes(tc_pki_storage_plan* plan,
                                        const TC_CMS_path_workspace* workspace);
 
+static inline TC_X509_revocation_workspace
+tc_cms_revocation_workspace(const TC_CMS_credential_workspace* workspace)
+{
+  const TC_X509_revocation_workspace scratch = {&workspace->path->validation,
+                                                &workspace->path->search,
+                                                workspace->crl_states,
+                                                workspace->crl_capacity,
+                                                workspace->nodes,
+                                                workspace->node_capacity,
+                                                workspace->scopes,
+                                                workspace->scope_capacity,
+                                                workspace->signer_path,
+                                                workspace->signer_path_capacity,
+                                                workspace->signer_policies,
+                                                workspace->signer_policy_capacity};
+  return scratch;
+}
+
 /* Record the path workspace and every credential scratch array that path
  * building and revocation processing write: held_path, crl_states, nodes,
  * scopes, signer_path and signer_policies, each at its full capacity. */
@@ -65,8 +83,8 @@ typedef struct {
 } tc_cms_other_format;
 /* RFC 5652 OtherCertificateFormat/OtherRevocationInfoFormat, implicitly tagged.
  * The value is required and retained verbatim. Format-specific validation is
- * the application's responsibility. Input/scratch/out must be disjoint;
- * spans borrow input and out changes only on OK. */
+ * the application's responsibility. Input/scratch/out must be disjoint.
+ * Spans borrow input and out changes only on OK. */
 TC_TLV_result tc_cms_other_format_read(TC_bytes encoded, tc_cms_other_kind kind,
                                        const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree, tc_cms_other_format* out);
@@ -183,7 +201,7 @@ typedef struct {
  * certificate choices still consume record/byte limits but need no index slot.
  * Certificate schemas are checked when path discovery reads a candidate.
  * Each external candidate is fetched once. Anchors retain external indexing.
- * Index spans borrow record bytes; keep them, context and external snapshot
+ * Index spans borrow record bytes. Keep them, context and external snapshot
  * stable until all path results expire. Inputs, index, context and outputs are
  * disjoint from each other and tree scratch/work. Index is provisional on
  * failure. Candidates/context/out remain unchanged. */

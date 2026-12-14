@@ -362,26 +362,16 @@ TC_TEST(rsa_signature)
       size_t work = WORK_BUDGET;
       munit_assert_int(
           TC_CMS_signer_verify_digest(
-              &(TC_CMS_signer_verify_request){&info,
-                                              (TC_bytes){data_type, sizeof data_type},
-                                              {.attributes = TC_CMS_ATTRIBUTES_DER,
-                                               .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                                              &key,
-                                              &provider,
-                                              &limits},
+              &(TC_CMS_signer_verify_request){&info, (TC_bytes){data_type, sizeof data_type},
+                                              cms_policy, &key, &provider, &limits},
               (TC_bytes){digest, sizeof digest}, &verification, &work),
           ==, TC_X509_SIGNATURE_VALID);
       digest[0] ^= 1;
       work = WORK_BUDGET;
       munit_assert_int(
           TC_CMS_signer_verify_digest(
-              &(TC_CMS_signer_verify_request){&info,
-                                              (TC_bytes){data_type, sizeof data_type},
-                                              {.attributes = TC_CMS_ATTRIBUTES_DER,
-                                               .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                                              &key,
-                                              &provider,
-                                              &limits},
+              &(TC_CMS_signer_verify_request){&info, (TC_bytes){data_type, sizeof data_type},
+                                              cms_policy, &key, &provider, &limits},
               (TC_bytes){digest, sizeof digest}, &verification, &work),
           ==, TC_X509_SIGNATURE_INVALID);
       digest[0] ^= 1;
@@ -731,30 +721,19 @@ TC_TEST(signed_data)
         const TC_CMS_signature_workspace verification = {
             {frames, FRAME_CAPACITY}, scratch, sizeof scratch};
         size_t verification_work = WORK_BUDGET;
-        munit_assert_int(
-            TC_CMS_signer_verify_digest(
-                &(TC_CMS_signer_verify_request){&parsed_chunks,
-                                                container.content_type,
-                                                {.attributes = TC_CMS_ATTRIBUTES_DER,
-                                                 .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                                                &key,
-                                                &provider,
-                                                &limits},
-                computed_content, &verification, &verification_work),
-            ==, TC_X509_SIGNATURE_VALID);
+        munit_assert_int(TC_CMS_signer_verify_digest(
+                             &(TC_CMS_signer_verify_request){&parsed_chunks, container.content_type,
+                                                             cms_policy, &key, &provider, &limits},
+                             computed_content, &verification, &verification_work),
+                         ==, TC_X509_SIGNATURE_VALID);
         if (split && split < signature.length) {
           TC_CMS_signature_workspace short_workspace = verification;
           short_workspace.signature_capacity = signature.length - 1;
           verification_work = WORK_BUDGET;
           munit_assert_int(
               TC_CMS_signer_verify_digest(
-                  &(TC_CMS_signer_verify_request){&parsed_chunks,
-                                                  container.content_type,
-                                                  {.attributes = TC_CMS_ATTRIBUTES_DER,
-                                                   .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                                                  &key,
-                                                  &provider,
-                                                  &limits},
+                  &(TC_CMS_signer_verify_request){&parsed_chunks, container.content_type,
+                                                  cms_policy, &key, &provider, &limits},
                   computed_content, &short_workspace, &verification_work),
               ==, TC_X509_SIGNATURE_LIMIT);
           munit_assert_ptr_equal(joined.data, scratch);
@@ -1637,11 +1616,11 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
                   '1',  'J',  'A', 'N', '2', '0', '2',  '6',  0x05, 0x08, '1',
                   '2',  '3',  '4', '5', '6', '7', '8',  0x06, 0x08, '7',  '0',
                   '9',  '9',  '1', '2', '3', '4', 0x07, 0x00, 0x08, 0x00};
-              static const uint8_t record[] = {1, 2, 3, 4};
+              static const uint8_t biometric_plain[] = {1, 2, 3, 4};
               const TC_TWIC_tpk privacy_key = {{0}};
               uint8_t printed_cipher[64], biometric_cipher[34], mixed_security[OBJECT_BYTES];
               memcpy(printed_cipher, printed, sizeof printed);
-              memcpy(biometric_cipher + 2, record, sizeof record);
+              memcpy(biometric_cipher + 2, biometric_plain, sizeof biometric_plain);
               size_t printed_length, biometric_length;
               munit_assert_int(TC_TWIC_object_encrypt(
                                    &privacy_key, (TC_buffer){printed_cipher, sizeof printed_cipher},
@@ -1650,7 +1629,7 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
               munit_assert_int(TC_TWIC_object_encrypt(
                                    &privacy_key,
                                    (TC_buffer){biometric_cipher + 2, sizeof biometric_cipher - 2},
-                                   sizeof record, &biometric_length),
+                                   sizeof biometric_plain, &biometric_length),
                                ==, TC_OK);
               biometric_cipher[0] = 0xbc;
               biometric_cipher[1] = (uint8_t)biometric_length;
@@ -1659,9 +1638,9 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
                                            {biometric_cipher, biometric_length + 2}};
               const size_t mixed_length = encode_security_inventory(
                   certificate, key, containers, selected, 2, mixed_security, sizeof mixed_security);
-              TC_bytes supplied[] = {selected[0], selected[1]};
-              ExampleSecurityData mixed_inventory[] = {{containers[0], &supplied[0], 1},
-                                                       {containers[1], &supplied[1], 1}};
+              TC_bytes mixed_parts[] = {selected[0], selected[1]};
+              ExampleSecurityData mixed_inventory[] = {{containers[0], &mixed_parts[0], 1},
+                                                       {containers[1], &mixed_parts[1], 1}};
               ExampleSecurityRequest mixed_request = {{mixed_security, mixed_length},
                                                       TC_PIV_SECURITY_CONTENTS,
                                                       TC_TWIC_NEXGEN_CARD,
@@ -1670,9 +1649,10 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
                                                       mixed_inventory,
                                                       2};
               for (unsigned choice = 0; choice < 3; ++choice) {
-                supplied[0] =
+                mixed_parts[0] =
                     choice == 1 ? (TC_bytes){printed_cipher, printed_length} : selected[0];
-                supplied[1] = choice == 2 ? (TC_bytes){record, sizeof record} : selected[1];
+                mixed_parts[1] =
+                    choice == 2 ? (TC_bytes){biometric_plain, sizeof biometric_plain} : selected[1];
                 work = TRUST_WORK;
                 munit_assert_int(example_validate_security(&mixed_request, held, &options,
                                                            &revocation, &work, &security_storage),
@@ -1956,12 +1936,12 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
             if (check == BIO_HEADER)
               biometric[59] ^= 1;
           }
-          for (unsigned attributes = 0; attributes < 4; ++attributes) {
+          for (unsigned identifier_mask = 0; identifier_mask < 4; ++identifier_mask) {
             const TC_bytes empty = {NULL, 0};
             ExampleBiometricRequest legacy = biometric_request;
             legacy.encoded.length = encode_biometric(
-                certificate, key, 0, attributes & 1 ? chuid.fascn : empty,
-                attributes & 2 ? chuid.card_uuid : empty, biometric, sizeof biometric);
+                certificate, key, 0, identifier_mask & 1 ? chuid.fascn : empty,
+                identifier_mask & 2 ? chuid.card_uuid : empty, biometric, sizeof biometric);
             for (unsigned selected = 0; selected < 2; ++selected) {
               legacy.signature_profile =
                   selected ? TC_PIV_CMS_BIOMETRIC_FIPS201_1 : TC_PIV_CMS_BIOMETRIC;
@@ -1969,23 +1949,23 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
               munit_assert_int(example_validate_biometric(&legacy, held, &options, &revocation,
                                                           &work, &storage, &biometric_result),
                                ==,
-                               (attributes & 1) && (selected || (attributes & 2))
+                               (identifier_mask & 1) && (selected || (identifier_mask & 2))
                                    ? TC_CREDENTIAL_VALID
                                    : TC_CREDENTIAL_INVALID);
             }
           }
           EVP_PKEY* biometric_key = EVP_EC_gen("prime256v1");
           munit_assert_not_null(biometric_key);
-          X509* biometric_signer = make_certificate(biometric_key, "Biometric signer", root);
-          munit_assert_int(ASN1_INTEGER_set(X509_get_serialNumber(biometric_signer), 2), ==, 1);
-          add_extension(biometric_signer, NID_basic_constraints, "critical,CA:FALSE");
-          add_extension(biometric_signer, NID_key_usage, "critical,digitalSignature");
-          add_extension(biometric_signer, NID_ext_key_usage, "2.16.840.1.101.3.6.7");
-          add_extension(biometric_signer, NID_certificate_policies, "2.16.840.1.101.3.2.1.3.39");
+          X509* biometric_leaf = make_certificate(biometric_key, "Biometric signer", root);
+          munit_assert_int(ASN1_INTEGER_set(X509_get_serialNumber(biometric_leaf), 2), ==, 1);
+          add_extension(biometric_leaf, NID_basic_constraints, "critical,CA:FALSE");
+          add_extension(biometric_leaf, NID_key_usage, "critical,digitalSignature");
+          add_extension(biometric_leaf, NID_ext_key_usage, "2.16.840.1.101.3.6.7");
+          add_extension(biometric_leaf, NID_certificate_policies, "2.16.840.1.101.3.2.1.3.39");
           uint8_t biometric_certificate[CERT_BYTES];
           /* Reissued certificates still carry the same mathematical key. */
           for (unsigned reissued = 0; reissued < 3; ++reissued) {
-            X509* redundant = reissued ? biometric_signer : certificate;
+            X509* redundant = reissued ? biometric_leaf : certificate;
             if (reissued) {
               munit_assert_int(
                   EVP_PKEY_set_utf8_string_param(key, OSSL_PKEY_PARAM_EC_POINT_CONVERSION_FORMAT,
@@ -2012,11 +1992,11 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
           munit_assert_int(EVP_PKEY_set_utf8_string_param(
                                key, OSSL_PKEY_PARAM_EC_POINT_CONVERSION_FORMAT, "uncompressed"),
                            ==, 1);
-          munit_assert_int(X509_set_pubkey(biometric_signer, biometric_key), ==, 1);
-          (void)encode_certificate(biometric_signer, root_key, EVP_sha256(), biometric_certificate,
+          munit_assert_int(X509_set_pubkey(biometric_leaf, biometric_key), ==, 1);
+          (void)encode_certificate(biometric_leaf, root_key, EVP_sha256(), biometric_certificate,
                                    sizeof biometric_certificate);
           biometric_request.encoded.length =
-              encode_biometric(biometric_signer, biometric_key, 1, chuid.fascn, chuid.card_uuid,
+              encode_biometric(biometric_leaf, biometric_key, 1, chuid.fascn, chuid.card_uuid,
                                biometric, sizeof biometric);
           work = TRUST_WORK;
           munit_assert_int(example_validate_biometric(&biometric_request, held, &options,
@@ -2039,7 +2019,7 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
           {
             uint8_t revoked_bytes[CERT_BYTES];
             const TC_bytes revoked_crl = {revoked_bytes,
-                                          encode_issuer_crl(root, root_key, biometric_signer,
+                                          encode_issuer_crl(root, root_key, biometric_leaf,
                                                             revoked_bytes, sizeof revoked_bytes)};
             TC_X509_crl_record revoked_record;
             TC_X509_crl_index revoked_index;
@@ -2058,7 +2038,7 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
           /* Omission with a different signing key must fail CHUID signer
            * selection. */
           biometric_request.encoded.length =
-              encode_biometric(biometric_signer, biometric_key, 0, chuid.fascn, chuid.card_uuid,
+              encode_biometric(biometric_leaf, biometric_key, 0, chuid.fascn, chuid.card_uuid,
                                biometric, sizeof biometric);
           work = TRUST_WORK;
           munit_assert_int(example_validate_biometric(&biometric_request, held, &options,
@@ -2070,14 +2050,14 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
           for (size_t size = 0; size < sizeof rsa_sizes / sizeof *rsa_sizes; ++size) {
             EVP_PKEY* rsa_key = EVP_RSA_gen(rsa_sizes[size]);
             munit_assert_not_null(rsa_key);
-            munit_assert_int(X509_set_pubkey(biometric_signer, rsa_key), ==, 1);
+            munit_assert_int(X509_set_pubkey(biometric_leaf, rsa_key), ==, 1);
             const size_t rsa_certificate_length =
-                encode_certificate(biometric_signer, root_key, EVP_sha256(), biometric_certificate,
+                encode_certificate(biometric_leaf, root_key, EVP_sha256(), biometric_certificate,
                                    sizeof biometric_certificate);
             const TC_bytes rsa_certificate = {biometric_certificate, rsa_certificate_length};
             bound_chuid.signer = object.certificate;
             biometric_request.encoded.length =
-                encode_biometric(biometric_signer, rsa_key, 1, chuid.fascn, chuid.card_uuid,
+                encode_biometric(biometric_leaf, rsa_key, 1, chuid.fascn, chuid.card_uuid,
                                  biometric, sizeof biometric);
             work = TRUST_WORK;
             munit_assert_int(example_validate_biometric(&biometric_request, held, &options,
@@ -2091,7 +2071,7 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
                                                         &biometric_result),
                              ==, TC_CREDENTIAL_INVALID);
             biometric_request.encoded.length =
-                encode_biometric(biometric_signer, rsa_key, 0, chuid.fascn, chuid.card_uuid,
+                encode_biometric(biometric_leaf, rsa_key, 0, chuid.fascn, chuid.card_uuid,
                                  biometric, sizeof biometric);
             work = TRUST_WORK;
             munit_assert_int(example_validate_biometric(&biometric_request, held, &options,
@@ -2100,7 +2080,7 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
                              ==, TC_CREDENTIAL_VALID);
             EVP_PKEY_free(rsa_key);
           }
-          X509_free(biometric_signer);
+          X509_free(biometric_leaf);
           work = chuid_work;
         }
         if (variant == CLEAR && !purpose_rejected && !profile_rejected && !wrong_signer_name) {

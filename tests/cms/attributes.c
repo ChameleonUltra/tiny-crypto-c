@@ -524,6 +524,13 @@ TC_TEST(identifier_octets)
         munit_assert_int(TC_CMS_signed_attributes_read((TC_bytes){input, length},
                                                        &cms_attribute_policies[mode], &limits,
                                                        (TC_TLV_frames){frames, 8}, &work, &parsed),
+                         ==, TC_TLV_OK);
+        memcpy(&parsed, &saved, sizeof parsed);
+        input[length - 1] ^= 1;
+        work = WORK;
+        munit_assert_int(TC_CMS_signed_attributes_read((TC_bytes){input, length},
+                                                       &cms_attribute_policies[mode], &limits,
+                                                       (TC_TLV_frames){frames, 8}, &work, &parsed),
                          ==, TC_TLV_INVALID);
         munit_assert_memory_equal(sizeof parsed, &parsed, &saved);
       }
@@ -731,7 +738,7 @@ TC_TEST(policy_arguments)
     for (int bad = -1; bad <= 1; bad += 2) {
       TC_CMS_verification_policy policy = {0};
       if (field == 0)
-        policy.envelope = (TC_CMS_envelope_encoding)(bad < 0 ? bad : TC_CMS_ENVELOPE_DER + bad);
+        policy.envelope = (TC_CMS_envelope_encoding)(bad < 0 ? bad : TC_CMS_ENVELOPE_BER + bad);
       else if (field == 1)
         policy.attributes =
             (TC_CMS_attribute_encoding)(bad < 0 ? bad : TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER + bad);
