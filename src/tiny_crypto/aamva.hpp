@@ -17,7 +17,7 @@ namespace tiny_crypto {
 namespace aamva {
 
 namespace detail {
-/* Accept a fixed-width identifier or its NUL-terminated string literal.
+/** Accept a fixed-width identifier or its NUL-terminated string literal.
  * A longer identifier must never match by prefix. */
 template <size_t Width, size_t N>
 TC_CPP_NODISCARD inline bool exact_width(const char (&code)[N]) noexcept
@@ -28,7 +28,7 @@ TC_CPP_NODISCARD inline bool exact_width(const char (&code)[N]) noexcept
 } // namespace detail
 
 #if TC_FORMAT_SELECTED(AAMVA_SUBFILE)
-/* The subfile borrows the input, including its two-letter designator and final CR. */
+/** The subfile borrows the input, including its two-letter designator and final CR. */
 template <size_t N>
 TC_CPP_NODISCARD inline result find_subfile(bytes encoded, const char (&designator)[N],
                                             bytes& subfile) noexcept
@@ -40,7 +40,7 @@ TC_CPP_NODISCARD inline result find_subfile(bytes encoded, const char (&designat
 #endif
 
 #if TC_FORMAT_SELECTED(AAMVA_FIELD)
-/* The value borrows the subfile. Missing fields return TC_TLV_END, even when
+/** The value borrows the subfile. Missing fields return TC_TLV_END, even when
  * a present field could have an empty value. */
 template <size_t N>
 TC_CPP_NODISCARD inline result find_field(bytes subfile, const char (&identifier)[N],

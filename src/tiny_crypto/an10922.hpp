@@ -15,7 +15,7 @@
 #if TC_ENABLE_AN10922
 namespace tiny_crypto {
 
-/* Output must be disjoint from both inputs. Success writes one key of the
+/** Output must be disjoint from both inputs. Success writes one key of the
  * selected width. The caller owns and clears the derived key. */
 TC_CPP_NODISCARD inline status an10922_diversify(TC_AN10922_algorithm algorithm, bytes master_key,
                                                  bytes input, buffer key) noexcept
@@ -23,6 +23,8 @@ TC_CPP_NODISCARD inline status an10922_diversify(TC_AN10922_algorithm algorithm,
   return ::TC_AN10922_diversify(algorithm, master_key, input, key);
 }
 
+/** Derive a diversified key from a master key and the card-specific input. Select the
+ * matching AES or TDEA profile. */
 template <size_t N>
 TC_CPP_NODISCARD inline status an10922_diversify(TC_AN10922_algorithm algorithm, bytes master_key,
                                                  bytes input, uint8_t (&key)[N]) noexcept

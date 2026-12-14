@@ -14,7 +14,7 @@
 #if TC_ENABLE_CHACHA20 || TC_ENABLE_SALSA20
 namespace tiny_crypto {
 namespace detail {
-/* A stream owns the key and the unused bytes of its current block. */
+/** A stream owns the key and the unused bytes of its current block. */
 template <typename Context, typename Counter, TC_status (*Init)(Context*, bytes, bytes, Counter),
           TC_status (*Xor)(Context*, buffer), void (*Clear)(Context*)>
 class stream_cipher {
@@ -29,16 +29,17 @@ public:
     clear();
   }
 
-  /* Start a new stream. Use a unique nonce for every message under this key. */
+  /** Start a new stream. Use a unique nonce for every message under this key. */
   TC_CPP_NODISCARD TC_status init(bytes key, bytes nonce, Counter counter) noexcept
   {
     return Init(&ctx_, key, nonce, counter);
   }
-  /* Encrypt or decrypt in place. A rejected call leaves data and position intact. */
+  /** Encrypt or decrypt in place. A rejected call leaves data and position intact. */
   TC_CPP_NODISCARD TC_status xcrypt(buffer data) noexcept
   {
     return Xor(&ctx_, data);
   }
+  /** Erase the current state before reuse or early release. */
   void clear() noexcept
   {
     Clear(&ctx_);

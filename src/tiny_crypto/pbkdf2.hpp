@@ -25,18 +25,28 @@ namespace tiny_crypto {
   }
 
 #if TC_ENABLE_SHA1
+/** Derive output.capacity bytes using PBKDF2 with HMAC-SHA1. Each digest block costs
+ * iterations calls. */
 TINY_CRYPTO_PBKDF2_DECLARE(1)
 #endif
 #if TC_ENABLE_SHA224
+/** Derive output.capacity bytes using PBKDF2 with HMAC-SHA224. Each digest block costs
+ * iterations calls. */
 TINY_CRYPTO_PBKDF2_DECLARE(224)
 #endif
 #if TC_ENABLE_SHA256
+/** Derive output.capacity bytes using PBKDF2 with HMAC-SHA256. Each digest block costs
+ * iterations calls. */
 TINY_CRYPTO_PBKDF2_DECLARE(256)
 #endif
 #if TC_ENABLE_SHA384
+/** Derive output.capacity bytes using PBKDF2 with HMAC-SHA384. Each digest block costs
+ * iterations calls. */
 TINY_CRYPTO_PBKDF2_DECLARE(384)
 #endif
 #if TC_ENABLE_SHA512
+/** Derive output.capacity bytes using PBKDF2 with HMAC-SHA512. Each digest block costs
+ * iterations calls. */
 TINY_CRYPTO_PBKDF2_DECLARE(512)
 #endif
 

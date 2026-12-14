@@ -16,7 +16,7 @@
 namespace tiny_crypto {
 
 #if TC_CRC_ENABLE_16
-/* Start with TC_CRC16_ISO14443A_INIT or TC_CRC16_ISO14443B_INIT.
+/** Start with TC_CRC16_ISO14443A_INIT or TC_CRC16_ISO14443B_INIT.
  * Complement only the final CRC_B register. */
 TC_CPP_NODISCARD inline status crc16_update(uint16_t& crc, bytes data) noexcept
 {
@@ -25,7 +25,7 @@ TC_CPP_NODISCARD inline status crc16_update(uint16_t& crc, bytes data) noexcept
 #endif
 
 #if TC_CRC_ENABLE_32
-/* Start with TC_CRC32_INIT. Complement the final register for IEEE CRC-32. */
+/** Start with TC_CRC32_INIT. Complement the final register for IEEE CRC-32. */
 TC_CPP_NODISCARD inline status crc32_update(uint32_t& crc, bytes data) noexcept
 {
   return ::TC_CRC32_update(&crc, data);

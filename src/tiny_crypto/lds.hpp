@@ -13,7 +13,7 @@
 namespace tiny_crypto {
 namespace lds {
 #if TC_LDS_OPERATIONS & TC_LDS_OP_READ
-/* Parse DER. The view borrows encoded. Authenticate CMS separately. */
+/** Parse DER. The view borrows encoded. Authenticate CMS separately. */
 TC_CPP_NODISCARD inline result read(bytes encoded, const TC_TLV_limits& limits,
                                     TC_TLV_frames frames, size_t& work,
                                     TC_LDS_security_object& out) noexcept
@@ -22,7 +22,7 @@ TC_CPP_NODISCARD inline result read(bytes encoded, const TC_TLV_limits& limits,
 }
 #endif
 #if TC_LDS_OPERATIONS & TC_LDS_OP_CONTENT
-/* Keep both the CMS octets and join buffer stable while using the view. */
+/** Keep both the CMS octets and join buffer stable while using the view. */
 TC_CPP_NODISCARD inline result read_content(bytes octets, const TC_TLV_limits& limits,
                                             TC_TLV_frames frames, size_t& work, buffer joined,
                                             TC_LDS_security_object& out) noexcept
@@ -31,7 +31,7 @@ TC_CPP_NODISCARD inline result read_content(bytes octets, const TC_TLV_limits& l
 }
 #endif
 #if TC_LDS_OPERATIONS & TC_LDS_OP_HASH_FIND
-/* Borrow a digest by data group number. */
+/** Borrow a digest by data group number. */
 TC_CPP_NODISCARD inline result find_hash(const TC_LDS_security_object& object, unsigned number,
                                          const TC_TLV_limits& limits, TC_TLV_frames frames,
                                          size_t& work, bytes& out) noexcept
@@ -40,7 +40,7 @@ TC_CPP_NODISCARD inline result find_hash(const TC_LDS_security_object& object, u
 }
 #endif
 #if TC_LDS_HASH_CHECK_ALGORITHMS
-/* Check matched only after TC_TLV_OK. The input spans are hashed in order. */
+/** Check matched only after TC_TLV_OK. The input spans are hashed in order. */
 TC_CPP_NODISCARD inline result check_hash(const TC_LDS_security_object& object, unsigned number,
                                           const bytes* parts, size_t count,
                                           const TC_TLV_limits& limits, TC_TLV_frames frames,
@@ -48,6 +48,7 @@ TC_CPP_NODISCARD inline result check_hash(const TC_LDS_security_object& object, 
 {
   return ::TC_LDS_hash_check(&object, number, parts, count, &limits, frames, &work, &matched);
 }
+/** Compare a data group's encoded bytes with its digest in the security object. */
 template <size_t N>
 TC_CPP_NODISCARD inline result check_hash(const TC_LDS_security_object& object, unsigned number,
                                           const bytes (&parts)[N], const TC_TLV_limits& limits,

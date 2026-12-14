@@ -22,12 +22,14 @@ typedef ::TC_X509_crl_record crl_record;
 typedef ::TC_X509_crl_index crl_index;
 
 #if TC_ENABLE_X509_CRL_READ || TC_ENABLE_X509_REVOCATION
-/* Encodings remain borrowed. Work and scratch may change even on failure. */
+/** Encodings remain borrowed. Work and scratch may change even on failure. */
 TC_CPP_NODISCARD inline result read_crl(bytes encoded, const limits& bounds, ::TC_TLV_frames frames,
                                         size_t& work, crl& out) noexcept
 {
   return ::TC_X509_crl_read(encoded, &bounds, frames, &work, &out);
 }
+/** Parse a certificate revocation list into borrowed fields. Verify its issuer and signature
+ * separately. */
 template <size_t N>
 TC_CPP_NODISCARD inline result read_crl(bytes encoded, const limits& bounds,
                                         ::TC_TLV_frame (&frames)[N], size_t& work,
@@ -38,6 +40,8 @@ TC_CPP_NODISCARD inline result read_crl(bytes encoded, const limits& bounds,
 #endif
 
 #if TC_ENABLE_X509_CRL_EXTENSIONS || TC_ENABLE_X509_REVOCATION
+/** Read crl.extensions, or {nullptr, 0} when absent (RFC 5280 section 5.2). present and critical
+ * use the TC_X509_CRL_EXT masks. */
 TC_CPP_NODISCARD inline result read_crl_extensions(bytes encoded, const limits& bounds,
                                                    const workspace& scratch, size_t& work,
                                                    crl_extensions& out) noexcept
@@ -47,7 +51,7 @@ TC_CPP_NODISCARD inline result read_crl_extensions(bytes encoded, const limits& 
 #endif
 
 #if TC_X509_NEEDS_CRL_INDEX
-/* Keep records and each encoded CRL stable while the index is used.
+/** Keep records and each encoded CRL stable while the index is used.
  * Inspect each record's policy separately, even after successful indexing. */
 TC_CPP_NODISCARD inline result index_crls(const bytes* encoded, size_t count, const limits& bounds,
                                           const workspace& scratch, size_t& work,
@@ -57,6 +61,8 @@ TC_CPP_NODISCARD inline result index_crls(const bytes* encoded, size_t count, co
   return ::TC_X509_crl_index_init(encoded, count, &bounds, &scratch, &work, records, capacity,
                                   &out);
 }
+/** Build a lookup over the supplied CRLs. Retain their encodings for as long as the index is
+ * in use. */
 template <size_t Count, size_t Capacity>
 TC_CPP_NODISCARD inline result index_crls(const bytes (&encoded)[Count], const limits& bounds,
                                           const workspace& scratch, size_t& work,

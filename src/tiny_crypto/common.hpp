@@ -24,19 +24,24 @@
 
 namespace tiny_crypto {
 
+/** Read-only byte span. Keep its backing storage alive until the operation releases it. */
 typedef ::TC_bytes bytes;
+/** Writable byte span. Capacity counts bytes available to the operation. */
 typedef ::TC_buffer buffer;
+/** Operation result. Read output values only when the operation permits it. */
 typedef ::TC_result result;
+/** Primitive status. Check TC_OK before using cryptographic output. */
 typedef ::TC_status status;
+/** Decision reported by credential validation, distinct from a parser result. */
 typedef ::TC_credential_status credential_status;
 
-/* Erase exactly the writable span supplied by the caller. */
+/** Erase exactly the writable span supplied by the caller. */
 inline void secure_zero(buffer storage) noexcept
 {
   ::TC_secure_zero(storage.data, storage.capacity);
 }
 
-/* Compare two byte spans. Returns TC_OK when both hold the same bytes and
+/** Compare two byte spans. Returns TC_OK when both hold the same bytes and
  * TC_MISMATCH when the contents or the lengths differ. A span with NULL data
  * and a nonzero length returns TC_ERROR. Lengths are public. The scan covers
  * the common length and its timing is independent of content. */

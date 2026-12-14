@@ -24,7 +24,7 @@ typedef ::TC_PIV_key_proof_request piv_key_proof_request;
 typedef ::TC_PIV_key_proof_workspace piv_key_proof_workspace;
 
 #if TC_ENABLE_PIV_KEY_PROOF
-/* TC_PIV_key_parameters_select. */
+/** TC_PIV_key_parameters_select. */
 TC_CPP_NODISCARD inline piv_result piv_key_parameters_select(const TC_X509_certificate& certificate,
                                                              const piv_key_policy& policy,
                                                              piv_key_parameters& out) noexcept
@@ -32,7 +32,7 @@ TC_CPP_NODISCARD inline piv_result piv_key_parameters_select(const TC_X509_certi
   return ::TC_PIV_key_parameters_select(&certificate, &policy, &out);
 }
 
-/* TC_PIV_key_prove. */
+/** TC_PIV_key_prove. */
 TC_CPP_NODISCARD inline piv_result
 piv_key_prove(PIVLink& link, const piv_key_proof_request& request, TC_random_source random,
               const TC_X509_signature_provider& provider, piv_key_proof_workspace& workspace,
@@ -46,7 +46,7 @@ piv_key_prove(PIVLink& link, const piv_key_proof_request& request, TC_random_sou
 typedef ::TC_TWIC_nexgen_proof_route twic_nexgen_proof_route;
 typedef ::TC_TWIC_nexgen_proof_request twic_nexgen_proof_request;
 
-/* TC_TWIC_nexgen_key_prove. */
+/** TC_TWIC_nexgen_key_prove. */
 TC_CPP_NODISCARD inline piv_result
 twic_nexgen_key_prove(PIVLink& link, const twic_nexgen_proof_request& request,
                       TC_random_source random, const TC_X509_signature_provider& provider,

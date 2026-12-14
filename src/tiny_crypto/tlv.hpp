@@ -18,14 +18,14 @@ namespace tiny_crypto {
 namespace tlv {
 
 #if TC_TLV_ENCODE_PROFILES
-/* Supply a complete encoded tag. The size includes tag, length and value. */
+/** Supply a complete encoded tag. The size includes tag, length and value. */
 TC_CPP_NODISCARD inline result encoded_size(bytes tag, size_t value_length,
                                             ::TC_TLV_profile profile, size_t& size) noexcept
 {
   return ::TC_TLV_encoded_size(tag, value_length, profile, &size);
 }
 
-/* Keep output and written disjoint from each other and both inputs.
+/** Keep output and written disjoint from each other and both inputs.
  * Both outputs retain their original values on failure. */
 TC_CPP_NODISCARD inline result encode(bytes tag, bytes value, ::TC_TLV_profile profile,
                                       buffer output, size_t& written) noexcept
@@ -37,6 +37,7 @@ TC_CPP_NODISCARD inline result encode(bytes tag, bytes value, ::TC_TLV_profile p
 /* The prefix readers leave following siblings unread. Element spans borrow
  * input. Keep those bytes alive and unchanged while inspecting the spans. */
 #if TC_TLV_HEADER_PROFILES
+/** Read only the tag and length octets at the start of input. */
 TC_CPP_NODISCARD inline result read_header(bytes input, ::TC_TLV_profile profile,
                                            const ::TC_TLV_limits& limits,
                                            ::TC_TLV_header& out) noexcept
@@ -46,7 +47,7 @@ TC_CPP_NODISCARD inline result read_header(bytes input, ::TC_TLV_profile profile
 #endif
 
 #if TC_TLV_READ_PROFILES
-/* Read one definite-length element without traversing its children. */
+/** Read one definite-length element without traversing its children. */
 TC_CPP_NODISCARD inline result read(bytes input, ::TC_TLV_profile profile,
                                     const ::TC_TLV_limits& limits, ::TC_TLV_element& out) noexcept
 {
@@ -55,7 +56,7 @@ TC_CPP_NODISCARD inline result read(bytes input, ::TC_TLV_profile profile,
 #endif
 
 #if TC_TLV_TREE_PROFILES || TC_TLV_WALK_PROFILES || (TC_TLV_ENABLE_STREAM && TC_TLV_STREAM_PROFILES)
-/* Borrow one frame per open constructed level. */
+/** Borrow one frame per open constructed level. */
 template <size_t Depth>
 TC_CPP_NODISCARD inline ::TC_TLV_frames make_frames(::TC_TLV_frame (&frames)[Depth]) noexcept
 {
@@ -64,7 +65,7 @@ TC_CPP_NODISCARD inline ::TC_TLV_frames make_frames(::TC_TLV_frame (&frames)[Dep
 #endif
 
 #if TC_TLV_TREE_PROFILES
-/* Check one complete tree, including indefinite BER when selected. */
+/** Check one complete tree, including indefinite BER when selected. */
 TC_CPP_NODISCARD inline result read_tree(bytes input, ::TC_TLV_profile profile,
                                          const ::TC_TLV_limits& limits, ::TC_TLV_frames frames,
                                          ::TC_TLV_element& out) noexcept
@@ -74,7 +75,7 @@ TC_CPP_NODISCARD inline result read_tree(bytes input, ::TC_TLV_profile profile,
 #endif
 
 #if TC_TLV_WALK_PROFILES
-/* Validate every root in input. Omit the visitor for a framing check alone. */
+/** Validate every root in input. Omit the visitor for a framing check alone. */
 TC_CPP_NODISCARD inline result walk(bytes input, ::TC_TLV_profile profile,
                                     const ::TC_TLV_limits& limits, ::TC_TLV_frames frames,
                                     ::TC_TLV_visit visit = nullptr,
@@ -86,13 +87,13 @@ TC_CPP_NODISCARD inline result walk(bytes input, ::TC_TLV_profile profile,
 } // namespace tlv
 
 #if TC_TLV_CURSOR_PROFILES
-/* This wrapper owns the cursor. The caller owns the bytes it reads. Explicit init
+/** This wrapper owns the cursor. The caller owns the bytes it reads. Explicit init
  * keeps initialization failures visible without exceptions or allocations. */
 class TLVReader {
 public:
   TLVReader() noexcept : reader_(), ready_(false)
   {}
-  /* Start a root reader with TC_TLV_reader_init. input stays borrowed and
+  /** Start a root reader with TC_TLV_reader_init. input stays borrowed and
    * unchanged while the reader is used. A failure leaves this reader unusable
    * until the next successful init. */
   TC_CPP_NODISCARD TC_TLV_result init(TC_bytes input, TC_TLV_profile profile,
@@ -105,14 +106,14 @@ public:
       ready_ = true;
     return rc;
   }
-  /* Borrow a whole C array. */
+  /** Borrow a whole C array. */
   template <size_t Size>
   TC_CPP_NODISCARD TC_TLV_result init(const uint8_t (&input)[Size], TC_TLV_profile profile,
                                       const TC_TLV_limits& limits) noexcept
   {
     return init(TC_bytes{input, Size}, profile, limits);
   }
-  /* Read a definite constructed template from the parent's input. Padding
+  /** Read a definite constructed template from the parent's input. Padding
    * and truncation inside the template return TC_TLV_INVALID. parent may be
    * this reader. A failure leaves this reader unusable. */
   TC_CPP_NODISCARD TC_TLV_result init_child(const TLVReader& parent,
@@ -127,7 +128,7 @@ public:
       ready_ = true;
     return rc;
   }
-  /* TC_TLV_next. An unusable reader returns TC_TLV_ARGUMENT. */
+  /** TC_TLV_next. An unusable reader returns TC_TLV_ARGUMENT. */
   TC_CPP_NODISCARD TC_TLV_result next(TC_TLV_element& element) noexcept
   {
     return ready_ ? TC_TLV_next(&reader_, &element) : TC_TLV_ARGUMENT;
@@ -140,7 +141,7 @@ private:
 #endif
 
 #if TC_TLV_ENABLE_STREAM && TC_TLV_STREAM_PROFILES
-/* The stream borrows exclusive frame storage through finish. A failed init
+/** The stream borrows exclusive frame storage through finish. A failed init
  * invalidates the previous state. Treat events as provisional until finish. */
 class TLVStream {
   ::TC_TLV_stream stream_{};
@@ -151,6 +152,8 @@ public:
   TLVStream(const TLVStream&) = delete;
   TLVStream& operator=(const TLVStream&) = delete;
 
+  /** Start an incremental decode of a sequence of root objects. Limits are copied. frames is
+   * borrowed until the decode ends. */
   TC_CPP_NODISCARD result init(::TC_TLV_profile profile, const ::TC_TLV_limits& limits,
                                ::TC_TLV_frames frames) noexcept
   {
@@ -159,7 +162,7 @@ public:
     return rc;
   }
 
-  /* OK and MORE both consume the chunk. Event spans are valid only during
+  /** OK and MORE both consume the chunk. Event spans are valid only during
    * the callback, which must neither throw nor reenter the stream. */
   TC_CPP_NODISCARD result feed(bytes chunk, ::TC_TLV_visit visit = nullptr,
                                void* context = nullptr) noexcept
@@ -167,6 +170,7 @@ public:
     return ready_ ? ::TC_TLV_stream_feed(&stream_, chunk, visit, context) : TC_TLV_ARGUMENT;
   }
 
+  /** End the message. OK when every object is complete. */
   TC_CPP_NODISCARD result finish() noexcept
   {
     return ready_ ? ::TC_TLV_stream_finish(&stream_) : TC_TLV_ARGUMENT;
