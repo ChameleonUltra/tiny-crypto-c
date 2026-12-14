@@ -6,6 +6,21 @@
 #include <type_traits>
 
 #if TC_ENABLE_OSDP_SC
+static_assert(std::is_same<TC_OSDP_SC_result, TC_result>::value,
+              "OSDP uses the shared result type");
+static_assert(TC_OSDP_SC_ARGUMENT == TC_RESULT_ARGUMENT && TC_OSDP_SC_LIMIT == TC_RESULT_LIMIT &&
+                  TC_OSDP_SC_STATE == TC_RESULT_STATE && TC_OSDP_SC_AUTH == TC_RESULT_AUTH,
+              "OSDP failures must be distinguishable from progress");
+
+TEST_CASE("OSDP sizing accounts for the padding block and overflow")
+{
+  size_t n = 0;
+  CHECK(tiny_crypto::osdp_ciphertext_size(16, n) == TC_OSDP_SC_OK);
+  CHECK(n == 32);
+  CHECK(tiny_crypto::osdp_ciphertext_size(SIZE_MAX, n) == TC_OSDP_SC_ARGUMENT);
+  CHECK(n == 32);
+}
+
 TEST_CASE("OSDP C++ sessions authenticate before exchanging detached data")
 {
   using tiny_crypto::bytes;

@@ -5,11 +5,11 @@
 /* GlobalPlatform Secure Channel Protocol cryptography and session state.
  *
  * SCP01 and SCP02 use two-key TDEA. SCP03 and SCP11 use AES for secure
- * messaging. This header exposes the protocol
- * cryptography and secure messaging without owning a card transport or
- * allocating memory.
+ * messaging. The caller owns transport and storage.
  *
- * Standards: GlobalPlatform Card Specification v2.3.1, appendices D and E.
+ * Standards: GlobalPlatform Card Specification v2.2.1 Appendix D (SCP01)
+ * and v2.3.1 Appendix E (SCP02), Amendment D v1.2 (SCP03), and
+ * Amendment F v1.4 (SCP11).
  * Configuration: TC_ENABLE_SCP and the protocol-specific TC_SCP_ENABLE_*
  * switches. Contracts: docs/api.md and docs/scp.md.
  */
@@ -162,7 +162,7 @@ TC_SCP_result TC_SCP01_session_keys_derive(TC_SCP_TDEA_workspace* workspace,
                                            TC_SCP01_session_keys* out);
 
 /* Generate the eight-byte card or host authentication cryptogram. Card
- * authentication orders host || card; host authentication orders card ||
+ * authentication orders host || card. Host authentication orders card ||
  * host. Keep the workspace, inputs, and output disjoint. The operation wipes
  * the workspace after use. A valid output span shorter than eight bytes
  * returns TC_SCP_LIMIT. */
@@ -666,7 +666,7 @@ TC_SCP_result TC_SCP11_x963_sha256(TC_bytes shared_secret, TC_bytes shared_info,
 
 /* Calculate or verify the full 16-byte MUTUAL/INTERNAL AUTHENTICATE receipt.
  * crt_tlv is the exact encoded A6 object from the command. Public keys are
- * uncompressed SEC 1 points; this helper supplies their 5F49 TLV headers.
+ * uncompressed SEC 1 points. This helper supplies their 5F49 TLV headers.
  * Receipt generation returns TC_SCP_LIMIT for a valid output span shorter
  * than 16 bytes. */
 TC_SCP_result TC_SCP11_receipt(TC_bytes receipt_key, TC_bytes crt_tlv,
@@ -866,7 +866,7 @@ TC_SCP_result TC_SCP02_session_keys_derive(TC_SCP_TDEA_workspace* workspace,
                                            TC_bytes sequence_counter, TC_SCP02_session_keys* out);
 
 /* Generate explicit-initiation SCP02 authentication cryptograms. The card
- * form authenticates host || sequence-counter || card; the host form
+ * form authenticates host || sequence-counter || card. The host form
  * authenticates sequence-counter || card || host. Keep the workspace, inputs,
  * and output disjoint. The operation wipes the workspace after use. A valid
  * output span shorter than eight bytes returns TC_SCP_LIMIT. */

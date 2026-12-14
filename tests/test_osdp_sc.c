@@ -3,6 +3,7 @@
 #include <tiny_crypto/osdp_sc.h>
 #include <tiny_crypto/aes.h>
 #include "test_util.h"
+#include "cavp.h"
 #include <string.h>
 
 static const uint8_t scbk[] = {0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
@@ -58,14 +59,11 @@ static const struct {
 /* Decode recorded frames only to locate independently generated fields. */
 static size_t decode_fixture(const char* hex, uint8_t wire[64])
 {
-  const size_t length = strlen(hex) / 2;
-  munit_assert_size(length, <=, 64);
-  for (size_t i = 0; i < length; ++i) {
-    const char high = hex[2 * i], low = hex[2 * i + 1];
-    const unsigned a = (unsigned)(high >= 'a' ? high - 'a' + 10 : high - '0');
-    const unsigned b = (unsigned)(low >= 'a' ? low - 'a' + 10 : low - '0');
-    wire[i] = (uint8_t)((a << 4) | b);
-  }
+  munit_assert_not_null(hex);
+  const size_t length = tc_test_hex(hex, wire, 64);
+  munit_assert_size(strlen(hex), ==, 2 * length);
+  munit_assert_size(length, >=, 4);
+  munit_assert_size(length, ==, (size_t)wire[2] + 256u * wire[3]);
   return length;
 }
 
@@ -77,28 +75,30 @@ static void assert_cleared(const TC_OSDP_SC_session* session)
 
 static void start(TC_OSDP_SC_session* acu, TC_OSDP_SC_session* pd, size_t fixture)
 {
+  munit_assert_size(fixture, <, sizeof vectors / sizeof vectors[0]);
   const TC_OSDP_SC_key* key = &vectors[fixture].key;
+  const size_t trailer = 1u + vectors[fixture].use_crc;
   const TC_bytes a = {acu_random, sizeof acu_random}, b = {pd_random, sizeof pd_random};
   uint8_t pd_proof[16], acu_proof[16], rmac[16], wire[64];
   munit_assert_int(TC_OSDP_SC_acu_start(acu, key, a), ==, TC_OSDP_SC_OK);
   munit_assert_int(TC_OSDP_SC_pd_start(pd, key, a, b, (TC_buffer){pd_proof, 15}), ==,
-                   TC_OSDP_SC_BUFFER);
+                   TC_OSDP_SC_LIMIT);
   munit_assert_int(TC_OSDP_SC_pd_start(pd, key, a, b, (TC_buffer){pd_proof, sizeof pd_proof}), ==,
                    TC_OSDP_SC_OK);
-  decode_fixture(vectors[fixture].handshake[0], wire);
+  munit_assert_size(decode_fixture(vectors[fixture].handshake[0], wire), ==, 17 + trailer);
   munit_assert_memory_equal(a.length, a.data, wire + 9);
-  decode_fixture(vectors[fixture].handshake[1], wire);
+  munit_assert_size(decode_fixture(vectors[fixture].handshake[1], wire), ==, 41 + trailer);
   munit_assert_memory_equal(b.length, b.data, wire + 17);
   munit_assert_memory_equal(sizeof pd_proof, pd_proof, wire + 25);
   munit_assert_int(TC_OSDP_SC_acu_verify(acu, b, (TC_bytes){pd_proof, sizeof pd_proof},
                                          (TC_buffer){acu_proof, sizeof acu_proof}),
                    ==, TC_OSDP_SC_OK);
-  decode_fixture(vectors[fixture].handshake[2], wire);
+  munit_assert_size(decode_fixture(vectors[fixture].handshake[2], wire), ==, 25 + trailer);
   munit_assert_memory_equal(sizeof acu_proof, acu_proof, wire + 9);
   munit_assert_int(TC_OSDP_SC_pd_complete(pd, (TC_bytes){acu_proof, sizeof acu_proof},
                                           (TC_buffer){rmac, sizeof rmac}),
                    ==, TC_OSDP_SC_OK);
-  decode_fixture(vectors[fixture].handshake[3], wire);
+  munit_assert_size(decode_fixture(vectors[fixture].handshake[3], wire), ==, 25 + trailer);
   munit_assert_memory_equal(sizeof rmac, rmac, wire + 9);
   munit_assert_int(TC_OSDP_SC_acu_complete(acu, (TC_bytes){rmac, sizeof rmac}), ==, TC_OSDP_SC_OK);
   const int installation = key->source == TC_OSDP_SC_INSTALLATION;
@@ -109,10 +109,16 @@ static void start(TC_OSDP_SC_session* acu, TC_OSDP_SC_session* pd, size_t fixtur
 TC_TEST(known_answers)
 {
   static const size_t sizes[] = {0, 1, 15, 16, 17};
+  size_t checked = 0;
+  munit_assert_size(sizeof vectors / sizeof vectors[0], ==, 2);
+  munit_assert_int(vectors[0].key.source, ==, TC_OSDP_SC_INSTALLATION);
+  munit_assert_int(vectors[1].key.source, ==, TC_OSDP_SC_PROVISIONED);
+  const size_t frames = sizeof vectors[0].protected_frames / sizeof vectors[0].protected_frames[0];
+  munit_assert_size(frames, ==, 2 * (sizeof sizes / sizeof sizes[0]));
   for (size_t fixture = 0; fixture < sizeof vectors / sizeof vectors[0]; ++fixture) {
     TC_OSDP_SC_session acu = {0}, pd = {0};
     start(&acu, &pd, fixture);
-    for (size_t i = 0; i < 10; ++i) {
+    for (size_t i = 0; i < frames; ++i) {
       uint8_t wire[64], data[17], ciphertext[32], output[32], tag[4];
       const int reply = i % 2 != 0;
       TC_OSDP_SC_session* sender = reply ? &pd : &acu;
@@ -125,7 +131,7 @@ TC_TEST(known_answers)
       const TC_bytes prefix = {wire, 8};
       size_t encrypted = 0, written = SIZE_MAX;
       munit_assert_int(TC_OSDP_SC_ciphertext_size(length, &encrypted), ==, TC_OSDP_SC_OK);
-      munit_assert_size(encrypted, ==, wire_size - prefix.length - sizeof tag - trailer);
+      munit_assert_size(wire_size, ==, prefix.length + encrypted + sizeof tag + trailer);
       munit_assert_int(TC_OSDP_SC_seal(sender, prefix, (TC_bytes){data, length},
                                        (TC_buffer){ciphertext, sizeof ciphertext},
                                        (TC_buffer){tag, sizeof tag}),
@@ -138,12 +144,14 @@ TC_TEST(known_answers)
                        ==, TC_OSDP_SC_OK);
       munit_assert_size(written, ==, length);
       munit_assert_memory_equal(length, output, data);
+      ++checked;
     }
     TC_OSDP_SC_clear(&acu);
     TC_OSDP_SC_clear(&pd);
     assert_cleared(&acu);
     assert_cleared(&pd);
   }
+  munit_assert_size(checked, ==, 20);
   return MUNIT_OK;
 }
 
@@ -227,13 +235,13 @@ TC_TEST(rejects_bad_tag_and_preserves_output)
   const TC_bytes prefix = {(const uint8_t*)"prefix", 6}, data = {(const uint8_t*)"a", 1};
   const TC_buffer encrypted = {ciphertext, sizeof ciphertext}, tag_output = {tag, sizeof tag};
   munit_assert_int(TC_OSDP_SC_seal(&acu, prefix, data, (TC_buffer){ciphertext, 15}, tag_output), ==,
-                   TC_OSDP_SC_BUFFER);
+                   TC_OSDP_SC_LIMIT);
   munit_assert_int(TC_OSDP_SC_seal(&acu, prefix, data, encrypted, tag_output), ==, TC_OSDP_SC_OK);
   size_t written = SIZE_MAX;
   const TC_bytes cipher = {ciphertext, sizeof ciphertext}, mac = {tag, sizeof tag};
   memset(clear, 0xa5, sizeof clear);
   munit_assert_int(TC_OSDP_SC_open(&pd, prefix, cipher, mac, (TC_buffer){clear, 15}, &written), ==,
-                   TC_OSDP_SC_BUFFER);
+                   TC_OSDP_SC_LIMIT);
   tag[0] ^= 1;
   munit_assert_int(
       TC_OSDP_SC_open(&pd, prefix, cipher, mac, (TC_buffer){clear, sizeof clear}, &written), ==,
@@ -292,12 +300,13 @@ TC_TEST(wipes_authenticated_ciphertext_with_invalid_padding)
       "53001d000b0217807d0de6a36bd75b93dd6bc03b70fe8acbe5a4833f58",
       "53001d000b021760435d79fa526e078033032c989472998a7003dd8bb4",
   };
+  size_t checked = 0;
   for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {
     TC_OSDP_SC_session acu = {0}, pd = {0};
     start(&acu, &pd, 1);
     uint8_t wire[64], output[16];
     const uint8_t zero[sizeof output] = {0};
-    decode_fixture(invalid[i], wire);
+    munit_assert_size(decode_fixture(invalid[i], wire), ==, 29);
     memset(output, 0xa5, sizeof output);
     size_t written = SIZE_MAX;
     munit_assert_int(TC_OSDP_SC_open(&pd, (TC_bytes){wire, 8}, (TC_bytes){wire + 8, 16},
@@ -308,7 +317,9 @@ TC_TEST(wipes_authenticated_ciphertext_with_invalid_padding)
     munit_assert_memory_equal(sizeof zero, output, zero);
     assert_cleared(&pd);
     TC_OSDP_SC_clear(&acu);
+    ++checked;
   }
+  munit_assert_size(checked, ==, 2);
   return MUNIT_OK;
 }
 

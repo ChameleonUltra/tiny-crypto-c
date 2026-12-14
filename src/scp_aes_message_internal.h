@@ -64,6 +64,7 @@ static inline int scp03_mode_valid(TC_SCP03_mode mode)
 #endif
 
 tc_scp_aes_session* tc_scp_aes_session_get(TC_buffer storage, uint32_t protocol);
+TC_SCP_result tc_scp_aes_session_clear(uint32_t protocol, TC_buffer storage);
 void tc_scp_aes_session_abort(uint32_t protocol, TC_buffer storage);
 TC_SCP_result tc_scp_aes_command_mac(TC_bytes session_mac, TC_SCP03_mode mode,
                                      TC_bytes chaining_value, TC_SCP_command command, TC_buffer mac,

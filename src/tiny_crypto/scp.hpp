@@ -84,11 +84,11 @@ public:
   {
     if (storage_.data != nullptr)
       return TC_SCP_INVALID;
-    const scp_result result =
+    const scp_result rc =
         ::TC_SCP03_host_begin(storage, &configuration, challenges, card_cryptogram);
-    if (result == TC_SCP_OK)
+    if (rc == TC_SCP_OK)
       storage_ = storage;
-    return result;
+    return rc;
   }
   /* Build EXTERNAL AUTHENTICATE after authenticating the card. The returned
    * command borrows output through transmission. */
@@ -141,11 +141,11 @@ public:
   {
     if (storage_.data != nullptr)
       return TC_SCP_INVALID;
-    const scp_result result =
+    const scp_result rc =
         ::TC_SCP03_card_begin(storage, &configuration, challenges, output, &card_cryptogram);
-    if (result == TC_SCP_OK)
+    if (rc == TC_SCP_OK)
       storage_ = storage;
-    return result;
+    return rc;
   }
   /* Verify EXTERNAL AUTHENTICATE and activate the card session. */
   TC_CPP_NODISCARD scp_result accept_external_authentication(const scp_command& command) noexcept
@@ -190,11 +190,14 @@ protected:
   {
     if (storage_.data != nullptr)
       return TC_SCP_INVALID;
-    const scp_result result = ::TC_SCP11_messaging_init_with_policy(
-        storage, role, mode, &parameters, &keys, receipt, policy, policy_context);
-    if (result == TC_SCP_OK)
+    const scp_result rc =
+        !policy && !policy_context && parameters.variant != TC_SCP11_C
+            ? ::TC_SCP11_messaging_init(storage, role, mode, &parameters, &keys, receipt)
+            : ::TC_SCP11_messaging_init_with_policy(storage, role, mode, &parameters, &keys,
+                                                    receipt, policy, policy_context);
+    if (rc == TC_SCP_OK)
       storage_ = storage;
-    return result;
+    return rc;
   }
 
 public:
@@ -205,6 +208,13 @@ public:
   TC_CPP_NODISCARD static size_t storage_alignment() noexcept
   {
     return ::TC_SCP11_session_alignment();
+  }
+  /* Query the current session before allocating an output buffer. */
+  TC_CPP_NODISCARD scp_result message_capacity(::TC_SCP_message_operation operation,
+                                               uint16_t status_word, size_t input_length,
+                                               size_t& required) const noexcept
+  {
+    return ::TC_SCP11_message_capacity(storage_, operation, status_word, input_length, &required);
   }
   void abort() noexcept
   {

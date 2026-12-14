@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
 #include "mac_core_internal.h"
+#include "iso9797_internal.h"
 #include "scp_tdea_internal.h"
 
 #if TC_SCP_ENABLE_02
@@ -162,10 +163,8 @@ static void activate(TC_SCP02_session* session)
   memcpy(session->initial_response_icv, session->command_icv, sizeof session->initial_response_icv);
   session->rmac_active =
       (session->security_level & TC_SCP_SECURITY_R_MAC) ? RMAC_EXPLICIT : RMAC_DISABLED;
-  session->first_command = 0;
-  session->state = TC_SCP_SESSION_ACTIVE;
-  TC_secure_zero(session->card_cryptogram, sizeof session->card_cryptogram);
-  TC_secure_zero(session->host_cryptogram, sizeof session->host_cryptogram);
+  tc_scp_tdea_activate(&session->first_command, &session->state, session->card_cryptogram,
+                       session->host_cryptogram);
 }
 
 #if TC_SCP02_ENABLE_HOST
@@ -176,13 +175,10 @@ TC_SCP_result TC_SCP02_session_authenticate_peer(TC_SCP02_session* session,
     return TC_SCP_ARGUMENT;
   if (session->role != TC_SCP_ROLE_HOST || session->state != TC_SCP_SESSION_INITIALIZED)
     return TC_SCP_INVALID;
-  if (!tc_scp_tdea_storage_disjoint(session, sizeof *session, session->workspace, &card_cryptogram,
-                                    1))
-    return TC_SCP_ARGUMENT;
-  const TC_SCP_result result = tc_scp_compare(session->card_cryptogram, card_cryptogram);
-  if (result == TC_SCP_OK)
-    session->state = TC_SCP_SESSION_PEER_AUTHENTICATED;
-  else
+  const TC_SCP_result result =
+      tc_scp_tdea_verify_peer(session, sizeof *session, session->workspace,
+                              session->card_cryptogram, card_cryptogram, &session->state);
+  if (result == TC_SCP_INVALID)
     TC_SCP02_session_abort(session);
   return result;
 }
@@ -220,9 +216,11 @@ TC_SCP_result TC_SCP02_host_external_finish(TC_SCP02_session* session, uint16_t 
 {
   if (session == NULL)
     return TC_SCP_ARGUMENT;
-  if (session->role != TC_SCP_ROLE_HOST || session->state != TC_SCP_SESSION_RESPONSE_PENDING)
+  const tc_scp_external_action action = tc_scp_external_result(
+      session->role, session->state == TC_SCP_SESSION_RESPONSE_PENDING, status_word);
+  if (action == TC_SCP_EXTERNAL_UNEXPECTED)
     return TC_SCP_INVALID;
-  if (status_word != 0x9000u) {
+  if (action == TC_SCP_EXTERNAL_ABORT) {
     TC_SCP02_session_abort(session);
     return TC_SCP_INVALID;
   }
@@ -528,8 +526,7 @@ TC_SCP_result TC_SCP02_response_unprotect(TC_SCP02_session* session, TC_SCP_comm
     return TC_SCP_INVALID;
   }
   const size_t data_length = input.length - 10;
-  const uint16_t status =
-      (uint16_t)((uint16_t)input.data[input.length - 2] << 8 | input.data[input.length - 1]);
+  const uint16_t status = tc_internal_load_be16(input.data + input.length - 2);
   if (data_length > UINT8_MAX || (!response_carries_data(status) && data_length != 0)) {
     TC_SCP02_session_abort(session);
     return TC_SCP_INVALID;

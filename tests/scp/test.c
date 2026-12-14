@@ -10,6 +10,7 @@
 #include "test_util.h"
 #include <string.h>
 
+#if TC_SCP_ENABLE_02
 static const uint8_t static_key[16] = {0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47,
                                        0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f};
 static const uint8_t gp_host_nonce[8] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88};
@@ -24,6 +25,9 @@ static const uint8_t expected_dek[16] = {0x0e, 0x51, 0xfd, 0xf1, 0x96, 0x14, 0x1
 static const uint8_t expected_card[8] = {0x9f, 0xb4, 0xa9, 0x22, 0x70, 0x81, 0xe1, 0xd0};
 static const uint8_t expected_host[8] = {0x77, 0x40, 0x51, 0xb3, 0x2e, 0x61, 0xe0, 0x46};
 
+#endif
+
+#if TC_SCP_ENABLE_03
 /* SCP03 fixture transcribed from OpenPhysical/Gp4Net
  * scripts/scp03_test_vectors.json at commit
  * 63b93d5e29710173fa6b68eada4aea5b686265ce. Gp4Net is
@@ -85,6 +89,9 @@ static const uint8_t samsung_card_256_s16[16] = {0x99, 0xd2, 0x96, 0x6c, 0xf0, 0
 static const uint8_t samsung_host_256_s16[16] = {0x71, 0xd1, 0xa0, 0x91, 0xc5, 0xd2, 0x4a, 0xf1,
                                                  0x77, 0xb0, 0x0e, 0x69, 0xb1, 0xa3, 0x2b, 0x4e};
 
+#endif
+
+#if TC_SCP_ENABLE_02
 TC_TEST(scp02_known_answer)
 {
   TC_SCP_TDEA_workspace workspace;
@@ -99,6 +106,7 @@ TC_TEST(scp02_known_answer)
   munit_assert_memory_equal(sizeof expected_enc, expected_enc, keys.encryption);
   munit_assert_memory_equal(sizeof expected_session_mac, expected_session_mac, keys.command_mac);
   munit_assert_memory_equal(sizeof expected_dek, expected_dek, keys.data_encryption);
+#if TC_SCP02_ENABLE_CARD
   munit_assert_int(TC_SCP02_card_cryptogram(&workspace,
                                             (TC_bytes){keys.encryption, sizeof keys.encryption},
                                             (TC_bytes){gp_host_nonce, sizeof gp_host_nonce},
@@ -107,6 +115,8 @@ TC_TEST(scp02_known_answer)
                                             (TC_buffer){cryptogram, sizeof cryptogram}),
                    ==, TC_SCP_OK);
   munit_assert_memory_equal(sizeof expected_card, expected_card, cryptogram);
+#endif
+#if TC_SCP02_ENABLE_HOST
   munit_assert_int(TC_SCP02_host_cryptogram(&workspace,
                                             (TC_bytes){keys.encryption, sizeof keys.encryption},
                                             (TC_bytes){gp_host_nonce, sizeof gp_host_nonce},
@@ -115,6 +125,7 @@ TC_TEST(scp02_known_answer)
                                             (TC_buffer){cryptogram, sizeof cryptogram}),
                    ==, TC_SCP_OK);
   munit_assert_memory_equal(sizeof expected_host, expected_host, cryptogram);
+#endif
   munit_assert_memory_equal(sizeof workspace, (uint8_t[sizeof workspace]){0}, &workspace);
   TC_SCP02_session_keys_clear(&keys);
   return MUNIT_OK;
@@ -124,24 +135,66 @@ TC_TEST(scp02_rejects_bad_cryptogram)
 {
   TC_SCP_TDEA_workspace workspace;
   uint8_t changed[8];
+  const TC_bytes key = {expected_enc, sizeof expected_enc};
+  const TC_bytes host = {gp_host_nonce, sizeof gp_host_nonce};
+  const TC_bytes counter = {sequence, sizeof sequence};
+  const TC_bytes card = {gp_card_nonce, sizeof gp_card_nonce};
+#if TC_SCP02_ENABLE_HOST
   memcpy(changed, expected_card, sizeof changed);
   changed[7] ^= 1;
-  munit_assert_int(
-      TC_SCP02_card_cryptogram_verify(
-          &workspace, (TC_bytes){expected_enc, sizeof expected_enc},
-          (TC_bytes){gp_host_nonce, sizeof gp_host_nonce}, (TC_bytes){sequence, sizeof sequence},
-          (TC_bytes){gp_card_nonce, sizeof gp_card_nonce}, (TC_bytes){changed, sizeof changed}),
-      ==, TC_SCP_INVALID);
+  munit_assert_int(TC_SCP02_card_cryptogram_verify(&workspace, key, host, counter, card,
+                                                   (TC_bytes){changed, sizeof changed}),
+                   ==, TC_SCP_INVALID);
+#endif
+#if TC_SCP02_ENABLE_CARD
+  memcpy(changed, expected_host, sizeof changed);
+  changed[7] ^= 1;
+  munit_assert_int(TC_SCP02_host_cryptogram_verify(&workspace, key, host, counter, card,
+                                                   (TC_bytes){changed, sizeof changed}),
+                   ==, TC_SCP_INVALID);
+#endif
   return MUNIT_OK;
 }
 
+#endif
+
 #if TC_SCP_ENABLE_03
+/* Verify the peer's published bytes independently of the local role. */
+static void check_cryptograms(TC_bytes mac_key, TC_SCP03_mode mode, TC_bytes host, TC_bytes card,
+                              const uint8_t* expected_card_tag, const uint8_t* expected_host_tag)
+{
+  uint8_t tag[16];
+  const size_t width = (size_t)mode;
+  munit_assert_size(width, <=, sizeof tag);
+  const TC_buffer output = {tag, width};
+  const TC_bytes input = {tag, width};
+#if TC_SCP03_ENABLE_CARD
+  munit_assert_int(TC_SCP03_card_cryptogram(mac_key, mode, host, card, output), ==, TC_SCP_OK);
+  munit_assert_memory_equal(width, expected_card_tag, tag);
+  memcpy(tag, expected_host_tag, width);
+  munit_assert_int(TC_SCP03_host_cryptogram_verify(mac_key, mode, host, card, input), ==,
+                   TC_SCP_OK);
+  tag[0] ^= 1;
+  munit_assert_int(TC_SCP03_host_cryptogram_verify(mac_key, mode, host, card, input), ==,
+                   TC_SCP_INVALID);
+#endif
+#if TC_SCP03_ENABLE_HOST
+  munit_assert_int(TC_SCP03_host_cryptogram(mac_key, mode, host, card, output), ==, TC_SCP_OK);
+  munit_assert_memory_equal(width, expected_host_tag, tag);
+  memcpy(tag, expected_card_tag, width);
+  munit_assert_int(TC_SCP03_card_cryptogram_verify(mac_key, mode, host, card, input), ==,
+                   TC_SCP_OK);
+  tag[0] ^= 1;
+  munit_assert_int(TC_SCP03_card_cryptogram_verify(mac_key, mode, host, card, input), ==,
+                   TC_SCP_INVALID);
+#endif
+}
+
 TC_TEST(scp03_s8_aes128_known_answer)
 {
   uint8_t session_enc[16];
   uint8_t session_mac[16];
   uint8_t session_rmac[16];
-  uint8_t cryptogram[8];
   TC_SCP03_session_keys keys;
 
   munit_assert_int(TC_SCP03_session_keys_init(&keys, (TC_buffer){session_enc, sizeof session_enc},
@@ -157,28 +210,10 @@ TC_TEST(scp03_s8_aes128_known_answer)
   munit_assert_memory_equal(sizeof scp03_expected_enc, scp03_expected_enc, session_enc);
   munit_assert_memory_equal(sizeof scp03_expected_mac, scp03_expected_mac, session_mac);
   munit_assert_memory_equal(sizeof scp03_expected_rmac, scp03_expected_rmac, session_rmac);
-  munit_assert_int(TC_SCP03_card_cryptogram((TC_bytes){session_mac, sizeof session_mac},
-                                            TC_SCP03_S8, (TC_bytes){scp03_host, sizeof scp03_host},
-                                            (TC_bytes){scp03_card, sizeof scp03_card},
-                                            (TC_buffer){cryptogram, sizeof cryptogram}),
-                   ==, TC_SCP_OK);
-  munit_assert_memory_equal(sizeof cryptogram, scp03_expected_card_cryptogram, cryptogram);
-  munit_assert_int(TC_SCP03_host_cryptogram((TC_bytes){session_mac, sizeof session_mac},
-                                            TC_SCP03_S8, (TC_bytes){scp03_host, sizeof scp03_host},
-                                            (TC_bytes){scp03_card, sizeof scp03_card},
-                                            (TC_buffer){cryptogram, sizeof cryptogram}),
-                   ==, TC_SCP_OK);
-  munit_assert_memory_equal(sizeof cryptogram, scp03_expected_host_cryptogram, cryptogram);
-  const TC_bytes mac_key = {session_mac, sizeof session_mac};
-  const TC_bytes host = {scp03_host, sizeof scp03_host}, card = {scp03_card, sizeof scp03_card};
-  munit_assert_int(TC_SCP03_card_cryptogram_verify(
-                       mac_key, TC_SCP03_S8, host, card,
-                       (TC_bytes){scp03_expected_card_cryptogram, sizeof cryptogram}),
-                   ==, TC_SCP_OK);
-  cryptogram[0] ^= 1;
-  munit_assert_int(TC_SCP03_host_cryptogram_verify(mac_key, TC_SCP03_S8, host, card,
-                                                   (TC_bytes){cryptogram, sizeof cryptogram}),
-                   ==, TC_SCP_INVALID);
+  check_cryptograms((TC_bytes){session_mac, sizeof session_mac}, TC_SCP03_S8,
+                    (TC_bytes){scp03_host, sizeof scp03_host},
+                    (TC_bytes){scp03_card, sizeof scp03_card}, scp03_expected_card_cryptogram,
+                    scp03_expected_host_cryptogram);
   TC_SCP03_session_keys_clear(&keys);
   munit_assert_memory_equal(sizeof session_enc, (uint8_t[16]){0}, session_enc);
   return MUNIT_OK;
@@ -192,12 +227,24 @@ TC_TEST(scp03_samsung_width_and_mode_matrix)
       {16, TC_SCP03_S16, samsung_card_s16, samsung_card_128_s16, samsung_host_128_s16},
       {24, TC_SCP03_S16, samsung_card_s16, samsung_card_192_s16, samsung_host_192_s16},
       {32, TC_SCP03_S16, samsung_card_s16, samsung_card_256_s16, samsung_host_256_s16}};
+  /* The separate Gp4Net test supplies AES-128/S8. Pin each remaining
+   * combination so a duplicate cannot stand in for a missing transcript. */
+  const unsigned expected[2] = {TC_SCP03_ENABLE_S8 ? TC_SCP03_AES_MASK & 6u : 0,
+                                TC_SCP03_ENABLE_S16 ? TC_SCP03_AES_MASK : 0};
+  munit_assert_size(sizeof cases / sizeof cases[0], ==, 5);
+  unsigned checked[2] = {0};
   size_t index;
   for (index = 0; index < sizeof cases / sizeof cases[0]; ++index) {
+    const unsigned mode = cases[index].mode == TC_SCP03_S16;
+    const size_t length = cases[index].key_length;
+    const unsigned bit = length == 16 ? 1u : length == 24 ? 2u : length == 32 ? 4u : 0;
+    munit_assert_uint(bit, !=, 0);
+    munit_assert_true(mode || cases[index].mode == TC_SCP03_S8);
+    if (!(expected[mode] & bit))
+      continue;
     uint8_t session_enc[32];
     uint8_t session_mac[32];
     uint8_t session_rmac[32];
-    uint8_t cryptogram[16];
     TC_SCP03_session_keys keys;
     TC_bytes host_challenge = cases[index].mode == TC_SCP03_S8
                                   ? (TC_bytes){samsung_host_s8, sizeof samsung_host_s8}
@@ -213,37 +260,25 @@ TC_TEST(scp03_samsung_width_and_mode_matrix)
                          host_challenge,
                          (TC_bytes){cases[index].card_challenge, (size_t)cases[index].mode}, &keys),
                      ==, TC_SCP_OK);
-    munit_assert_int(
-        TC_SCP03_card_cryptogram((TC_bytes){session_mac, cases[index].key_length},
-                                 cases[index].mode, host_challenge,
-                                 (TC_bytes){cases[index].card_challenge, (size_t)cases[index].mode},
-                                 (TC_buffer){cryptogram, sizeof cryptogram}),
-        ==, TC_SCP_OK);
-    munit_assert_memory_equal((size_t)cases[index].mode, cases[index].card_cryptogram, cryptogram);
-    munit_assert_int(
-        TC_SCP03_host_cryptogram((TC_bytes){session_mac, cases[index].key_length},
-                                 cases[index].mode, host_challenge,
-                                 (TC_bytes){cases[index].card_challenge, (size_t)cases[index].mode},
-                                 (TC_buffer){cryptogram, sizeof cryptogram}),
-        ==, TC_SCP_OK);
-    munit_assert_memory_equal((size_t)cases[index].mode, cases[index].host_cryptogram, cryptogram);
+    const size_t width = (size_t)cases[index].mode;
+    check_cryptograms((TC_bytes){session_mac, length}, cases[index].mode, host_challenge,
+                      (TC_bytes){cases[index].card_challenge, width}, cases[index].card_cryptogram,
+                      cases[index].host_cryptogram);
     TC_SCP03_session_keys_clear(&keys);
 
-    uint64_t host_words[32], card_words[32];
-    const size_t width = (size_t)cases[index].mode;
-    const size_t size = TC_SCP03_session_size(cases[index].key_length);
+    const size_t size = TC_SCP03_session_size(length);
     munit_assert_size(size, >, 0);
-    munit_assert_size(size, <=, sizeof host_words);
-    const TC_buffer host_session = {(uint8_t*)host_words, size};
-    const TC_buffer card_session = {(uint8_t*)card_words, size};
     const uint8_t implementation = cases[index].mode == TC_SCP03_S16 ? 0x61 : 0x60;
     const TC_SCP03_configuration configuration = {implementation,
                                                   {samsung_enc, cases[index].key_length},
                                                   {samsung_mac, cases[index].key_length}};
     const TC_SCP03_challenges challenges = {host_challenge, {cases[index].card_challenge, width}};
+#if TC_SCP03_ENABLE_CARD
+    uint64_t card_words[32];
+    uint8_t cryptogram[16];
     TC_bytes card_tag = {NULL, 0};
-    uint8_t auth_data[32];
-    TC_SCP_command authentication;
+    munit_assert_size(size, <=, sizeof card_words);
+    const TC_buffer card_session = {(uint8_t*)card_words, size};
     munit_assert_int(TC_SCP03_card_begin(card_session, &configuration, challenges,
                                          (TC_buffer){cryptogram, width - 1}, &card_tag),
                      ==, TC_SCP_LIMIT);
@@ -254,6 +289,15 @@ TC_TEST(scp03_samsung_width_and_mode_matrix)
                      ==, TC_SCP_OK);
     munit_assert_size(card_tag.length, ==, width);
     munit_assert_memory_equal(width, cases[index].card_cryptogram, card_tag.data);
+#else
+    const TC_bytes card_tag = {cases[index].card_cryptogram, width};
+#endif
+#if TC_SCP03_ENABLE_HOST
+    uint64_t host_words[32];
+    uint8_t auth_data[32];
+    TC_SCP_command authentication;
+    munit_assert_size(size, <=, sizeof host_words);
+    const TC_buffer host_session = {(uint8_t*)host_words, size};
     munit_assert_int(TC_SCP03_host_begin(host_session, &configuration, challenges, card_tag), ==,
                      TC_SCP_OK);
     munit_assert_int(TC_SCP03_host_external_command(host_session, 0x84, 0x33,
@@ -262,18 +306,30 @@ TC_TEST(scp03_samsung_width_and_mode_matrix)
                      ==, TC_SCP_OK);
     munit_assert_size(authentication.data.length, ==, 2 * width);
     munit_assert_memory_equal(width, cases[index].host_cryptogram, authentication.data.data);
+#if TC_SCP03_ENABLE_CARD
     munit_assert_int(TC_SCP03_card_external_accept(card_session, authentication), ==, TC_SCP_OK);
+#endif
     munit_assert_int(TC_SCP03_host_external_finish(host_session, 0x9000), ==, TC_SCP_OK);
     TC_SCP03_session_clear(host_session);
+#endif
+#if TC_SCP03_ENABLE_CARD
     TC_SCP03_session_clear(card_session);
+#endif
+    munit_assert_uint(checked[mode] & bit, ==, 0);
+    checked[mode] |= bit;
   }
+  munit_assert_uint(checked[0], ==, expected[0]);
+  munit_assert_uint(checked[1], ==, expected[1]);
   return MUNIT_OK;
 }
 
+static const uint8_t clear_command_data[2] = {0x4f, 0x00};
+static const uint8_t expected_protected_data[24] = {0xd9, 0xed, 0xcb, 0xcb, 0x7f, 0x69, 0xcb, 0x1e,
+                                                    0xf0, 0x50, 0x8e, 0x6e, 0xde, 0x93, 0x3a, 0x6d,
+                                                    0x80, 0x09, 0x1e, 0x7d, 0x99, 0xcb, 0x3e, 0x51};
+
 TC_TEST(scp03_samsung_external_authenticate_mac)
 {
-  static const uint8_t expected_host_cryptogram[8] = {0x63, 0xb6, 0xce, 0xfa,
-                                                      0xc0, 0xec, 0x09, 0x83};
   static const uint8_t expected_command_mac[8] = {0x33, 0x86, 0x07, 0x88, 0xc6, 0x52, 0x20, 0xba};
   uint8_t session_enc[24];
   uint8_t session_mac[24];
@@ -283,7 +339,7 @@ TC_TEST(scp03_samsung_external_authenticate_mac)
   uint8_t next_chaining[16];
   TC_SCP03_session_keys keys;
   TC_SCP_command command = {
-      0x84, 0x82, 0x33, 0x00, {expected_host_cryptogram, sizeof expected_host_cryptogram}};
+      0x84, 0x82, 0x33, 0x00, {samsung_host_192_s8, sizeof samsung_host_192_s8}};
 
   munit_assert_int(TC_SCP03_session_keys_init(&keys, (TC_buffer){session_enc, sizeof session_enc},
                                               (TC_buffer){session_mac, sizeof session_mac},
@@ -302,9 +358,6 @@ TC_TEST(scp03_samsung_external_authenticate_mac)
                    ==, TC_SCP_OK);
   munit_assert_memory_equal(sizeof expected_command_mac, expected_command_mac, command_mac);
 
-  uint64_t host_storage[32], card_storage[32];
-  const TC_buffer host_session = {(uint8_t*)host_storage, sizeof host_storage};
-  const TC_buffer card_session = {(uint8_t*)card_storage, sizeof card_storage};
   const TC_SCP03_configuration configuration = {
       0x60, {samsung_enc, sizeof session_enc}, {samsung_mac, sizeof session_mac}};
   uint8_t host_challenge[sizeof samsung_host_s8], card_challenge[sizeof samsung_card_s8];
@@ -312,28 +365,76 @@ TC_TEST(scp03_samsung_external_authenticate_mac)
   memcpy(card_challenge, samsung_card_s8, sizeof card_challenge);
   const TC_SCP03_challenges challenges = {{host_challenge, sizeof host_challenge},
                                           {card_challenge, sizeof card_challenge}};
-  uint8_t auth_data[16], card_tag[16];
-  TC_bytes card_cryptogram;
+  uint8_t auth_data[16];
   TC_SCP_command authentication;
+#if TC_SCP03_ENABLE_CARD
+  uint64_t card_storage[32];
+  const TC_buffer card_session = {(uint8_t*)card_storage, sizeof card_storage};
+  uint8_t card_tag[16];
+  TC_bytes card_cryptogram;
   munit_assert_int(TC_SCP03_card_begin(card_session, &configuration, challenges,
                                        (TC_buffer){card_tag, sizeof card_tag}, &card_cryptogram),
                    ==, TC_SCP_OK);
   munit_assert_ptr_equal(card_cryptogram.data, card_tag);
   munit_assert_size(card_cryptogram.length, ==, 8);
   munit_assert_memory_equal(8, samsung_card_192_s8, card_cryptogram.data);
+#else
+  const TC_bytes card_cryptogram = {samsung_card_192_s8, sizeof samsung_card_192_s8};
+#endif
+#if TC_SCP03_ENABLE_HOST
+  uint64_t host_storage[32];
+  const TC_buffer host_session = {(uint8_t*)host_storage, sizeof host_storage};
   munit_assert_int(TC_SCP03_host_begin(host_session, &configuration, challenges, card_cryptogram),
                    ==, TC_SCP_OK);
+#endif
   /* Both roles must use the verified handshake transcript after begin. */
   memset(host_challenge, 0, sizeof host_challenge);
   memset(card_challenge, 0, sizeof card_challenge);
+#if TC_SCP03_ENABLE_HOST
   munit_assert_int(TC_SCP03_host_external_command(host_session, 0x84, 0x33,
                                                   (TC_buffer){auth_data, sizeof auth_data},
                                                   &authentication),
                    ==, TC_SCP_OK);
-  munit_assert_memory_equal(8, expected_host_cryptogram, auth_data);
+  munit_assert_memory_equal(8, samsung_host_192_s8, auth_data);
   munit_assert_memory_equal(8, expected_command_mac, auth_data + 8);
+#else
+  /* Replay the published host command directly in card-only builds. */
+  memcpy(auth_data, samsung_host_192_s8, sizeof samsung_host_192_s8);
+  memcpy(auth_data + sizeof samsung_host_192_s8, expected_command_mac, sizeof expected_command_mac);
+  authentication = command;
+  authentication.data = (TC_bytes){auth_data, sizeof auth_data};
+#endif
+#if TC_SCP03_ENABLE_CARD
   munit_assert_int(TC_SCP03_card_external_accept(card_session, authentication), ==, TC_SCP_OK);
+#endif
+#if TC_SCP03_ENABLE_HOST
   munit_assert_int(TC_SCP03_host_external_finish(host_session, 0x9000), ==, TC_SCP_OK);
+  const TC_SCP_command clear = {
+      0x80, 0xf2, 0x20, 0x00, {clear_command_data, sizeof clear_command_data}};
+  TC_SCP_command protected_command;
+  uint8_t wire[sizeof expected_protected_data];
+  size_t written = 0;
+  munit_assert_int(TC_SCP03_session_command_protect(host_session, clear,
+                                                    (TC_buffer){wire, sizeof wire},
+                                                    &protected_command, &written),
+                   ==, TC_SCP_OK);
+  munit_assert_uint8(protected_command.cla, ==, 0x84);
+  munit_assert_size(written, ==, sizeof expected_protected_data);
+  munit_assert_memory_equal(written, expected_protected_data, wire);
+  TC_SCP03_session_clear(host_session);
+#endif
+#if TC_SCP03_ENABLE_CARD
+  /* Supply fixed command bytes so a host change cannot mask a card regression. */
+  const TC_SCP_command captured = {
+      0x84, 0xf2, 0x20, 0x00, {expected_protected_data, sizeof expected_protected_data}};
+  TC_SCP_command decoded;
+  uint8_t plaintext[sizeof expected_protected_data];
+  munit_assert_int(TC_SCP03_session_command_unprotect(
+                       card_session, captured, (TC_buffer){plaintext, sizeof plaintext}, &decoded),
+                   ==, TC_SCP_OK);
+  munit_assert_uint8(decoded.cla, ==, 0x80);
+  munit_assert_size(decoded.data.length, ==, sizeof clear_command_data);
+  munit_assert_memory_equal(sizeof clear_command_data, clear_command_data, decoded.data.data);
   memcpy(host_challenge, samsung_host_s8, sizeof host_challenge);
   memcpy(card_challenge, samsung_card_s8, sizeof card_challenge);
   munit_assert_int(TC_SCP03_card_begin(card_session, &configuration, challenges,
@@ -343,8 +444,8 @@ TC_TEST(scp03_samsung_external_authenticate_mac)
   munit_assert_int(TC_SCP03_card_external_accept(card_session, authentication), ==, TC_SCP_INVALID);
   auth_data[15] ^= 1;
   munit_assert_int(TC_SCP03_card_external_accept(card_session, authentication), ==, TC_SCP_INVALID);
-  TC_SCP03_session_clear(host_session);
   TC_SCP03_session_clear(card_session);
+#endif
 
   munit_assert_memory_equal(sizeof expected_command_mac, expected_command_mac, next_chaining);
   TC_SCP03_session_keys_clear(&keys);
@@ -353,7 +454,6 @@ TC_TEST(scp03_samsung_external_authenticate_mac)
 
 TC_TEST(scp03_samsung_first_protected_command)
 {
-  static const uint8_t host_cryptogram[8] = {0x63, 0xb6, 0xce, 0xfa, 0xc0, 0xec, 0x09, 0x83};
   static const uint8_t expected_ciphertext[16] = {0xd9, 0xed, 0xcb, 0xcb, 0x7f, 0x69, 0xcb, 0x1e,
                                                   0xf0, 0x50, 0x8e, 0x6e, 0xde, 0x93, 0x3a, 0x6d};
   static const uint8_t expected_mac[8] = {0x80, 0x09, 0x1e, 0x7d, 0x99, 0xcb, 0x3e, 0x51};
@@ -362,7 +462,8 @@ TC_TEST(scp03_samsung_first_protected_command)
   uint8_t ciphertext[16], mac[8], chaining[16] = {0}, next_chaining[16];
   size_t written = 0;
   TC_SCP03_session_keys keys;
-  TC_SCP_command external = {0x84, 0x82, 0x33, 0x00, {host_cryptogram, sizeof host_cryptogram}};
+  TC_SCP_command external = {
+      0x84, 0x82, 0x33, 0x00, {samsung_host_192_s8, sizeof samsung_host_192_s8}};
   TC_SCP_command command = {0x84, 0xf2, 0x20, 0x00, {ciphertext, sizeof ciphertext}};
 
   munit_assert_int(TC_SCP03_session_keys_init(&keys, (TC_buffer){session_enc, sizeof session_enc},
@@ -380,6 +481,11 @@ TC_TEST(scp03_samsung_first_protected_command)
                                         (TC_buffer){mac, sizeof mac},
                                         (TC_buffer){next_chaining, sizeof next_chaining}),
                    ==, TC_SCP_OK);
+  written = sizeof ciphertext;
+  munit_assert_int(TC_SCP03_command_encrypt((TC_bytes){session_enc, sizeof session_enc}, 1,
+                                            (TC_bytes){NULL, 0}, (TC_buffer){NULL, 0}, &written),
+                   ==, TC_SCP_OK);
+  munit_assert_size(written, ==, 0);
   munit_assert_int(TC_SCP03_command_encrypt((TC_bytes){session_enc, sizeof session_enc}, 1,
                                             (TC_bytes){clear_data, sizeof clear_data},
                                             (TC_buffer){ciphertext, sizeof ciphertext}, &written),
@@ -405,7 +511,6 @@ TC_TEST(scp03_samsung_first_protected_command)
 
 TC_TEST(scp03_samsung_first_protected_response)
 {
-  static const uint8_t host_cryptogram[8] = {0x63, 0xb6, 0xce, 0xfa, 0xc0, 0xec, 0x09, 0x83};
   static const uint8_t clear_command[2] = {0x4f, 0x00};
   static const uint8_t expected_plaintext[] = {
       0x08, 0xa0, 0x00, 0x00, 0x01, 0x51, 0x41, 0x43, 0x4c, 0x01, 0x00, 0x10, 0xa0, 0x00, 0x00,
@@ -413,17 +518,19 @@ TC_TEST(scp03_samsung_first_protected_response)
       0x10, 0xa0, 0x00, 0x00, 0x02, 0x20, 0x20, 0x03, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00,
       0x00, 0x11, 0x01, 0x00, 0x05, 0xa0, 0x00, 0x00, 0x02, 0x48, 0x01, 0x00};
   static const uint8_t expected_rmac[8] = {0xba, 0x5f, 0xb9, 0xd7, 0xda, 0x3b, 0xb3, 0x68};
-  uint8_t ciphertext[64] = {0x99, 0x07, 0x7b, 0x16, 0x7d, 0x43, 0xa4, 0xf3, 0x13, 0xb5, 0x9b,
-                            0x63, 0xcc, 0x23, 0xef, 0xd3, 0xb5, 0x15, 0x8b, 0xde, 0xf8, 0xf2,
-                            0x4d, 0x85, 0xe2, 0x50, 0x57, 0x0a, 0x4a, 0xab, 0x81, 0x86, 0x9a,
-                            0x92, 0x30, 0x73, 0x50, 0x26, 0x7f, 0x0f, 0xbc, 0x22, 0x78, 0xfa,
-                            0x3d, 0x34, 0xd2, 0xfd, 0x5d, 0x2b, 0x4e, 0x8c, 0x03, 0x62, 0xc0,
-                            0x1d, 0x08, 0x2c, 0x76, 0xa1, 0x7b, 0x80, 0xae, 0xa4};
+  static const uint8_t expected_ciphertext[] = {
+      0x99, 0x07, 0x7b, 0x16, 0x7d, 0x43, 0xa4, 0xf3, 0x13, 0xb5, 0x9b, 0x63, 0xcc,
+      0x23, 0xef, 0xd3, 0xb5, 0x15, 0x8b, 0xde, 0xf8, 0xf2, 0x4d, 0x85, 0xe2, 0x50,
+      0x57, 0x0a, 0x4a, 0xab, 0x81, 0x86, 0x9a, 0x92, 0x30, 0x73, 0x50, 0x26, 0x7f,
+      0x0f, 0xbc, 0x22, 0x78, 0xfa, 0x3d, 0x34, 0xd2, 0xfd, 0x5d, 0x2b, 0x4e, 0x8c,
+      0x03, 0x62, 0xc0, 0x1d, 0x08, 0x2c, 0x76, 0xa1, 0x7b, 0x80, 0xae, 0xa4};
+  uint8_t ciphertext[sizeof expected_ciphertext];
   uint8_t session_enc[24], session_mac[24], session_rmac[24];
   uint8_t encrypted_command[16], mac[8], chaining[16] = {0}, external_chain[16];
   size_t written = 0;
   TC_SCP03_session_keys keys;
-  TC_SCP_command external = {0x84, 0x82, 0x33, 0x00, {host_cryptogram, sizeof host_cryptogram}};
+  TC_SCP_command external = {
+      0x84, 0x82, 0x33, 0x00, {samsung_host_192_s8, sizeof samsung_host_192_s8}};
   TC_SCP_command command = {0x84, 0xf2, 0x20, 0x00, {encrypted_command, sizeof encrypted_command}};
 
   munit_assert_int(TC_SCP03_session_keys_init(&keys, (TC_buffer){session_enc, sizeof session_enc},
@@ -451,12 +558,27 @@ TC_TEST(scp03_samsung_first_protected_response)
                                         (TC_buffer){mac, sizeof mac},
                                         (TC_buffer){chaining, sizeof chaining}),
                    ==, TC_SCP_OK);
-  munit_assert_int(TC_SCP03_response_mac((TC_bytes){session_rmac, sizeof session_rmac}, TC_SCP03_S8,
-                                         (TC_bytes){chaining, sizeof chaining},
-                                         (TC_bytes){ciphertext, sizeof ciphertext}, 0x9000,
-                                         (TC_buffer){mac, sizeof mac}),
-                   ==, TC_SCP_OK);
+  munit_assert_int(
+      TC_SCP03_response_mac((TC_bytes){session_rmac, sizeof session_rmac}, TC_SCP03_S8,
+                            (TC_bytes){chaining, sizeof chaining},
+                            (TC_bytes){expected_ciphertext, sizeof expected_ciphertext}, 0x9000,
+                            (TC_buffer){mac, sizeof mac}),
+      ==, TC_SCP_OK);
   munit_assert_memory_equal(sizeof expected_rmac, expected_rmac, mac);
+  static const struct {
+    uint16_t word;
+    TC_SCP_result result;
+  } responses[] = {{0x61ff, TC_SCP_UNSUPPORTED}, {0x6200, TC_SCP_OK}, {0x62ff, TC_SCP_OK},
+                   {0x6300, TC_SCP_OK},          {0x63ff, TC_SCP_OK}, {0x6400, TC_SCP_UNSUPPORTED},
+                   {0x9001, TC_SCP_UNSUPPORTED}};
+  for (size_t i = 0; i < sizeof responses / sizeof responses[0]; ++i) {
+    munit_assert_int(TC_SCP03_response_mac((TC_bytes){session_rmac, sizeof session_rmac},
+                                           TC_SCP03_S8, (TC_bytes){chaining, sizeof chaining},
+                                           (TC_bytes){NULL, 0}, responses[i].word,
+                                           (TC_buffer){mac, sizeof mac}),
+                     ==, responses[i].result);
+  }
+  memcpy(ciphertext, expected_ciphertext, sizeof ciphertext);
   munit_assert_int(TC_SCP03_response_decrypt((TC_bytes){session_enc, sizeof session_enc}, 1,
                                              (TC_buffer){ciphertext, sizeof ciphertext}, &written),
                    ==, TC_SCP_OK);
@@ -468,7 +590,8 @@ TC_TEST(scp03_samsung_first_protected_response)
                        enc_key, 1, (TC_bytes){expected_plaintext, sizeof expected_plaintext},
                        response_ciphertext, &written),
                    ==, TC_SCP_OK);
-  munit_assert_size(written, ==, sizeof ciphertext);
+  munit_assert_size(written, ==, sizeof expected_ciphertext);
+  munit_assert_memory_equal(sizeof expected_ciphertext, expected_ciphertext, ciphertext);
   munit_assert_int(
       TC_SCP03_command_decrypt(enc_key, 1, (TC_buffer){encrypted_command, sizeof encrypted_command},
                                &written),
@@ -479,6 +602,7 @@ TC_TEST(scp03_samsung_first_protected_response)
   return MUNIT_OK;
 }
 
+#if TC_SCP03_ENABLE_HOST && TC_SCP03_ENABLE_CARD
 TC_TEST(scp03_role_session_lifecycle)
 {
   uint64_t host_words[32], card_words[32];
@@ -528,25 +652,35 @@ TC_TEST(scp03_role_session_lifecycle)
   return MUNIT_OK;
 }
 
-TC_TEST(scp03_unsecured_command_length)
+static void scp03_plain_exchange(uint8_t auth_cla, uint8_t cla, uint8_t invalid_cla)
 {
-  uint64_t words[32];
+  uint64_t words[32], card_words[32];
+  const TC_buffer card = {(uint8_t*)card_words, sizeof card_words};
   const TC_buffer session = {(uint8_t*)words, sizeof words};
   const TC_SCP03_configuration configuration = {0x70, {samsung_enc, 24}, {samsung_mac, 24}};
   const TC_SCP03_challenges challenges = {{samsung_host_s8, sizeof samsung_host_s8},
                                           {samsung_card_s8, sizeof samsung_card_s8}};
-  const TC_bytes card_cryptogram = {samsung_card_192_s8, sizeof samsung_card_192_s8};
-  uint8_t wire[256], data[256] = {0xa5};
-  TC_SCP_command encoded;
+  TC_bytes card_cryptogram;
+  uint8_t tag[8], wire[256], clear[255], data[256] = {0xa5};
+  TC_SCP_command encoded, decoded;
   size_t length;
+  munit_assert_int(TC_SCP03_card_begin(card, &configuration, challenges,
+                                       (TC_buffer){tag, sizeof tag}, &card_cryptogram),
+                   ==, TC_SCP_OK);
+  munit_assert_memory_equal(sizeof tag, samsung_card_192_s8, tag);
   munit_assert_int(TC_SCP03_host_begin(session, &configuration, challenges, card_cryptogram), ==,
                    TC_SCP_OK);
-  munit_assert_int(TC_SCP03_host_external_command(session, 0x84, TC_SCP_SECURITY_NONE,
+  munit_assert_int(TC_SCP03_host_external_command(session, auth_cla, TC_SCP_SECURITY_R_MAC,
+                                                  (TC_buffer){wire, sizeof wire}, &encoded),
+                   ==, TC_SCP_INVALID);
+  munit_assert_int(TC_SCP03_host_external_command(session, auth_cla, TC_SCP_SECURITY_NONE,
                                                   (TC_buffer){wire, sizeof wire}, &encoded),
                    ==, TC_SCP_OK);
+  munit_assert_uint8(encoded.p1, ==, 0x00);
+  munit_assert_int(TC_SCP03_card_external_accept(card, encoded), ==, TC_SCP_OK);
   munit_assert_int(TC_SCP03_host_external_finish(session, 0x9000), ==, TC_SCP_OK);
 
-  TC_SCP_command command = {0x80, 0xf2, 0x20, 0, {data, sizeof data}};
+  TC_SCP_command command = {cla, 0xf2, 0x20, 0, {data, sizeof data}};
   munit_assert_int(TC_SCP03_session_command_protect(
                        session, command, (TC_buffer){wire, sizeof wire}, &encoded, &length),
                    ==, TC_SCP_ARGUMENT);
@@ -557,7 +691,47 @@ TC_TEST(scp03_unsecured_command_length)
   munit_assert_size(length, ==, 255);
   munit_assert_uint8(encoded.cla, ==, command.cla);
   munit_assert_memory_equal(length, data, wire);
+  munit_assert_int(
+      TC_SCP03_session_command_unprotect(card, encoded, (TC_buffer){clear, sizeof clear}, &decoded),
+      ==, TC_SCP_OK);
+  munit_assert_uint8(decoded.cla, ==, cla);
+  munit_assert_size(decoded.data.length, ==, command.data.length);
+  munit_assert_memory_equal(decoded.data.length, data, decoded.data.data);
+  munit_assert_int(TC_SCP03_session_response_protect(card, (TC_bytes){data, 1}, 0x9000,
+                                                     (TC_buffer){wire, sizeof wire}, &length),
+                   ==, TC_SCP_OK);
+  munit_assert_size(length, ==, 1);
+  munit_assert_int(TC_SCP03_session_response_unprotect(session, (TC_bytes){wire, length}, 0x9000,
+                                                       (TC_buffer){clear, sizeof clear}, &length),
+                   ==, TC_SCP_OK);
+  munit_assert_size(length, ==, 1);
+  munit_assert_uint8(clear[0], ==, data[0]);
+
+  command.data = (TC_bytes){NULL, 0};
+  munit_assert_int(TC_SCP03_session_command_protect(
+                       session, command, (TC_buffer){wire, sizeof wire}, &encoded, &length),
+                   ==, TC_SCP_OK);
+  munit_assert_size(length, ==, 0);
+  encoded.cla = invalid_cla;
+  munit_assert_int(
+      TC_SCP03_session_command_unprotect(card, encoded, (TC_buffer){clear, sizeof clear}, &decoded),
+      ==, TC_SCP_INVALID);
+  encoded.cla = cla;
+  munit_assert_int(
+      TC_SCP03_session_command_unprotect(card, encoded, (TC_buffer){clear, sizeof clear}, &decoded),
+      ==, TC_SCP_INVALID);
   TC_SCP03_session_clear(session);
+  TC_SCP03_session_clear(card);
+}
+
+TC_TEST(scp03_unsecured_command_length)
+{
+  /* First coding rejects indicated GP or ISO messaging and reserved b6.
+   * Further coding uses b6 for messaging and preserves all four channel bits. */
+  scp03_plain_exchange(0x84, 0x80, 0x84);
+  scp03_plain_exchange(0x84, 0x80, 0x88);
+  scp03_plain_exchange(0x84, 0x80, 0xa0);
+  scp03_plain_exchange(0xef, 0xcf, 0xef);
   return MUNIT_OK;
 }
 
@@ -609,10 +783,6 @@ TC_TEST(scp03_session_reuse_clears_storage)
 
 TC_TEST(scp03_host_card_secure_messaging)
 {
-  static const uint8_t clear_command_data[2] = {0x4f, 0x00};
-  static const uint8_t expected_protected_data[24] = {
-      0xd9, 0xed, 0xcb, 0xcb, 0x7f, 0x69, 0xcb, 0x1e, 0xf0, 0x50, 0x8e, 0x6e,
-      0xde, 0x93, 0x3a, 0x6d, 0x80, 0x09, 0x1e, 0x7d, 0x99, 0xcb, 0x3e, 0x51};
   static const uint8_t clear_response[3] = {0x01, 0x02, 0x03};
   uint64_t host_words[32], card_words[32];
   uint8_t saved[sizeof host_words];
@@ -633,10 +803,20 @@ TC_TEST(scp03_host_card_secure_messaging)
       0xc7, 0xf2, 0x20, 0x00, {clear_command_data, sizeof clear_command_data}};
   TC_SCP_command protected_command, unprotected_command;
 
+  const size_t alignment = TC_SCP03_session_alignment();
+  munit_assert_size(alignment, >, 0);
+  munit_assert_size((uintptr_t)host.data % alignment, ==, 0);
+  munit_assert_size((uintptr_t)card.data % alignment, ==, 0);
   munit_assert_size(session_size, >, 24);
   munit_assert_size(session_size, <=, sizeof host_words);
   memset(host.data, 0xa5, session_size);
   memcpy(saved, host.data, session_size);
+  if (alignment > 1 && session_size < sizeof host_words) {
+    const TC_buffer misaligned = {host.data + 1, session_size};
+    munit_assert_int(TC_SCP03_host_begin(misaligned, &configuration, challenges, card_cryptogram),
+                     ==, TC_SCP_ARGUMENT);
+    munit_assert_memory_equal(session_size, saved, host.data);
+  }
   TC_SCP03_configuration aliased_configuration = configuration;
   aliased_configuration.static_encryption = (TC_bytes){host.data, 24};
   munit_assert_int(TC_SCP03_host_begin(host, &aliased_configuration, challenges, card_cryptogram),
@@ -757,6 +937,59 @@ TC_TEST(scp03_host_card_secure_messaging)
   return MUNIT_OK;
 }
 
+static void scp03_reject_first_coding_cla_mutation(uint8_t mutation)
+{
+  uint64_t host_words[32], card_words[32];
+  uint8_t wire[64], clear[32], card_tag[16];
+  const size_t session_size = TC_SCP03_session_size(24);
+  const TC_buffer host = {(uint8_t*)host_words, session_size};
+  const TC_buffer card = {(uint8_t*)card_words, session_size};
+  const TC_SCP03_configuration configuration = {0x70, {samsung_enc, 24}, {samsung_mac, 24}};
+  const TC_SCP03_challenges challenges = {{samsung_host_s8, sizeof samsung_host_s8},
+                                          {samsung_card_s8, sizeof samsung_card_s8}};
+  TC_bytes card_cryptogram = {samsung_card_192_s8, sizeof samsung_card_192_s8};
+  const uint8_t data[] = {0x4f, 0x00};
+  const TC_SCP_command command = {0x83, 0xf2, 0x20, 0x00, {data, sizeof data}};
+  TC_SCP_command authentication, protected_command, decoded;
+  size_t written = 0;
+
+  munit_assert_int(TC_SCP03_card_begin(card, &configuration, challenges,
+                                       (TC_buffer){card_tag, sizeof card_tag}, &card_cryptogram),
+                   ==, TC_SCP_OK);
+  munit_assert_int(TC_SCP03_host_begin(host, &configuration, challenges, card_cryptogram), ==,
+                   TC_SCP_OK);
+  munit_assert_int(TC_SCP03_host_external_command(host, 0x84, 0x33, (TC_buffer){wire, sizeof wire},
+                                                  &authentication),
+                   ==, TC_SCP_OK);
+  munit_assert_int(TC_SCP03_card_external_accept(card, authentication), ==, TC_SCP_OK);
+  munit_assert_int(TC_SCP03_host_external_finish(host, 0x9000), ==, TC_SCP_OK);
+  munit_assert_int(TC_SCP03_session_command_protect(host, command, (TC_buffer){wire, sizeof wire},
+                                                    &protected_command, &written),
+                   ==, TC_SCP_OK);
+  munit_assert_uint8(protected_command.cla, ==, 0x87);
+
+  protected_command.cla ^= mutation;
+  munit_assert_int(TC_SCP03_session_command_unprotect(card, protected_command,
+                                                      (TC_buffer){clear, sizeof clear}, &decoded),
+                   ==, TC_SCP_INVALID);
+  munit_assert_int(TC_SCP03_session_command_unprotect(card, protected_command,
+                                                      (TC_buffer){clear, sizeof clear}, &decoded),
+                   ==, TC_SCP_INVALID);
+  TC_SCP03_session_clear(host);
+  TC_SCP03_session_clear(card);
+}
+
+TC_TEST(scp03_rejects_first_coding_cla_malleability)
+{
+  /* In first CLA coding, b6 is reserved and b4 selects ISO secure messaging.
+   * Neither bit may change under a GlobalPlatform C-MAC. */
+  scp03_reject_first_coding_cla_mutation(0x20);
+  scp03_reject_first_coding_cla_mutation(0x08);
+  return MUNIT_OK;
+}
+
+#endif
+
 TC_TEST(scp03_wipes_storage_with_damaged_header)
 {
   uint64_t words[32];
@@ -785,32 +1018,35 @@ TC_TEST(scp03_implementation_and_pseudo_challenge)
   munit_assert_int(TC_SCP03_implementation_check(0x71), ==, TC_SCP_OK);
   munit_assert_int(TC_SCP03_implementation_check(0x40), ==, TC_SCP_INVALID);
   munit_assert_int(TC_SCP03_implementation_check(0x02), ==, TC_SCP_INVALID);
-  munit_assert_int(TC_SCP03_pseudorandom_card_challenge(
-                       (TC_bytes){samsung_enc, 24}, TC_SCP03_S8,
-                       (TC_bytes){sequence_counter, sizeof sequence_counter},
-                       (TC_bytes){issuer_security_domain_aid, sizeof issuer_security_domain_aid},
-                       (TC_buffer){challenge, sizeof challenge}),
-                   ==, TC_SCP_OK);
+  const TC_bytes key = {samsung_enc, 24};
+  const TC_bytes counter = {sequence_counter, sizeof sequence_counter};
+  const TC_bytes aid = {issuer_security_domain_aid, sizeof issuer_security_domain_aid};
+  const TC_bytes empty = {NULL, 0};
+  const TC_buffer destination = {challenge, sizeof challenge};
+  munit_assert_int(
+      TC_SCP03_pseudorandom_card_challenge(key, TC_SCP03_S8, counter, aid, destination), ==,
+      TC_SCP_OK);
   munit_assert_memory_equal(sizeof expected, expected, challenge);
-  const TC_buffer outputs[] = {{NULL, 1}, {NULL, 0}, {challenge, sizeof challenge - 1}};
-  const TC_SCP_result results[] = {TC_SCP_ARGUMENT, TC_SCP_LIMIT, TC_SCP_LIMIT};
-  for (size_t i = 0; i < sizeof outputs / sizeof outputs[0]; ++i) {
-    munit_assert_int(TC_SCP03_pseudorandom_card_challenge(
-                         (TC_bytes){samsung_enc, 24}, TC_SCP03_S8,
-                         (TC_bytes){sequence_counter, sizeof sequence_counter},
-                         (TC_bytes){issuer_security_domain_aid, sizeof issuer_security_domain_aid},
-                         outputs[i]),
-                     ==, results[i]);
+
+  const uint8_t reset_counter[3] = {0};
+  const struct {
+    TC_bytes sequence, application;
+    TC_buffer output;
+    TC_SCP_result result;
+  } cases[] = {
+      {empty, aid, destination, TC_SCP_ARGUMENT},
+      {counter, empty, destination, TC_SCP_ARGUMENT},
+      {counter, aid, {NULL, 1}, TC_SCP_ARGUMENT},
+      {counter, aid, {NULL, 0}, TC_SCP_LIMIT},
+      {counter, aid, {challenge, sizeof challenge - 1}, TC_SCP_LIMIT},
+      {{reset_counter, sizeof reset_counter}, aid, destination, TC_SCP_INVALID},
+  };
+  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+    munit_assert_int(TC_SCP03_pseudorandom_card_challenge(key, TC_SCP03_S8, cases[i].sequence,
+                                                          cases[i].application, cases[i].output),
+                     ==, cases[i].result);
     munit_assert_memory_equal(sizeof expected, expected, challenge);
   }
-  const uint8_t reset_counter[3] = {0};
-  munit_assert_int(TC_SCP03_pseudorandom_card_challenge(
-                       (TC_bytes){samsung_enc, 24}, TC_SCP03_S8,
-                       (TC_bytes){reset_counter, sizeof reset_counter},
-                       (TC_bytes){issuer_security_domain_aid, sizeof issuer_security_domain_aid},
-                       (TC_buffer){challenge, sizeof challenge}),
-                   ==, TC_SCP_INVALID);
-  munit_assert_memory_equal(sizeof expected, expected, challenge);
   return MUNIT_OK;
 }
 #endif
@@ -818,9 +1054,11 @@ TC_TEST(scp03_implementation_and_pseudo_challenge)
 int main(int argc, char* argv[])
 {
   static MunitTest tests[] = {
+#if TC_SCP_ENABLE_02
       {"/scp02_known_answer", scp02_known_answer, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/scp02_rejects_bad_cryptogram", scp02_rejects_bad_cryptogram, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
+#endif
 #if TC_SCP_ENABLE_03
       {"/scp03_s8_aes128_known_answer", scp03_s8_aes128_known_answer, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
@@ -832,6 +1070,7 @@ int main(int argc, char* argv[])
        MUNIT_TEST_OPTION_NONE, NULL},
       {"/scp03_samsung_first_protected_response", scp03_samsung_first_protected_response, NULL,
        NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#if TC_SCP03_ENABLE_HOST && TC_SCP03_ENABLE_CARD
       {"/scp03_role_session_lifecycle", scp03_role_session_lifecycle, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
       {"/scp03_unsecured_command_length", scp03_unsecured_command_length, NULL, NULL,
@@ -840,6 +1079,9 @@ int main(int argc, char* argv[])
        MUNIT_TEST_OPTION_NONE, NULL},
       {"/scp03_host_card_secure_messaging", scp03_host_card_secure_messaging, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
+      {"/scp03_rejects_first_coding_cla_malleability", scp03_rejects_first_coding_cla_malleability,
+       NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
       {"/scp03_wipes_storage_with_damaged_header", scp03_wipes_storage_with_damaged_header, NULL,
        NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/scp03_implementation_and_pseudo_challenge", scp03_implementation_and_pseudo_challenge,

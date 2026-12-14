@@ -65,10 +65,8 @@ TC_SCP_result TC_SCP01_session_init(TC_SCP01_session* session,
 
 static void activate(TC_SCP01_session* session)
 {
-  session->first_command = 0;
-  session->state = TC_SCP_SESSION_ACTIVE;
-  TC_secure_zero(session->card_cryptogram, sizeof session->card_cryptogram);
-  TC_secure_zero(session->host_cryptogram, sizeof session->host_cryptogram);
+  tc_scp_tdea_activate(&session->first_command, &session->state, session->card_cryptogram,
+                       session->host_cryptogram);
 }
 
 #if TC_SCP01_ENABLE_HOST
@@ -79,13 +77,10 @@ TC_SCP_result TC_SCP01_session_authenticate_peer(TC_SCP01_session* session,
     return TC_SCP_ARGUMENT;
   if (session->role != TC_SCP_ROLE_HOST || session->state != TC_SCP_SESSION_INITIALIZED)
     return TC_SCP_INVALID;
-  if (!tc_scp_tdea_storage_disjoint(session, sizeof *session, session->workspace, &card_cryptogram,
-                                    1))
-    return TC_SCP_ARGUMENT;
-  const TC_SCP_result result = tc_scp_compare(session->card_cryptogram, card_cryptogram);
-  if (result == TC_SCP_OK)
-    session->state = TC_SCP_SESSION_PEER_AUTHENTICATED;
-  else
+  const TC_SCP_result result =
+      tc_scp_tdea_verify_peer(session, sizeof *session, session->workspace,
+                              session->card_cryptogram, card_cryptogram, &session->state);
+  if (result == TC_SCP_INVALID)
     TC_SCP01_session_abort(session);
   return result;
 }
@@ -123,9 +118,11 @@ TC_SCP_result TC_SCP01_host_external_finish(TC_SCP01_session* session, uint16_t 
 {
   if (session == NULL)
     return TC_SCP_ARGUMENT;
-  if (session->role != TC_SCP_ROLE_HOST || session->state != TC_SCP_SESSION_RESPONSE_PENDING)
+  const tc_scp_external_action action = tc_scp_external_result(
+      session->role, session->state == TC_SCP_SESSION_RESPONSE_PENDING, status_word);
+  if (action == TC_SCP_EXTERNAL_UNEXPECTED)
     return TC_SCP_INVALID;
-  if (status_word != 0x9000u) {
+  if (action == TC_SCP_EXTERNAL_ABORT) {
     TC_SCP01_session_abort(session);
     return TC_SCP_INVALID;
   }

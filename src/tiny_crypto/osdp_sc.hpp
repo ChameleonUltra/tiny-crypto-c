@@ -13,6 +13,13 @@
 
 #if TC_ENABLE_OSDP_SC
 namespace tiny_crypto {
+/* Return the padded ciphertext length in bytes, including the empty case. */
+TC_CPP_NODISCARD inline ::TC_OSDP_SC_result osdp_ciphertext_size(size_t plaintext,
+                                                                 size_t& ciphertext) noexcept
+{
+  return ::TC_OSDP_SC_ciphertext_size(plaintext, &ciphertext);
+}
+
 namespace detail {
 
 class OSDPSession {
