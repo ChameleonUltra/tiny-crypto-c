@@ -9,9 +9,9 @@ Enable `TINY_CRYPTO_ENABLE_CRC` (direct-source builds: `TC_ENABLE_CRC=1`) and in
 enable it. The module builds independently of every cipher, and GZIP decoding shares its CRC-32
 without exposing the public functions.
 
-`TC_CRC32_update` and `TC_CRC16_update` fold a span into a caller-owned register. The caller
-picks the initial value and applies any final transform, so one function serves each polynomial
-family:
+A cyclic redundancy check (CRC) keeps a running checksum in an integer called a register. Set
+it to the initial value for your protocol. Pass the same register to `TC_CRC32_update` or
+`TC_CRC16_update` for every chunk. Apply the final transform once, after the last byte.
 
 | Checksum                | Initial value             | Final step | Check value of `123456789` |
 | ----------------------- | ------------------------- | ---------- | -------------------------- |
@@ -33,7 +33,7 @@ loops to minimize flash.
 int append_crc_a(uint8_t* frame, size_t length, size_t capacity)
 {
   uint16_t crc = TC_CRC16_ISO14443A_INIT;
-  if (capacity - length < 2)
+  if (!frame || length > capacity || capacity - length < 2)
     return 0;
   if (TC_CRC16_update(&crc, (TC_bytes){frame, length}) != TC_OK)
     return 0;
@@ -45,9 +45,40 @@ int append_crc_a(uint8_t* frame, size_t length, size_t capacity)
 int main(void)
 {
   uint8_t frame[8] = {0x12, 0x34};
+  if (append_crc_a(frame, 9, sizeof frame) || append_crc_a(frame, 7, sizeof frame))
+    return 1;
   if (!append_crc_a(frame, 2, sizeof frame))
     return 1;
   printf("%02x %02x\n", frame[2], frame[3]);
+  return 0;
+}
+```
+
+## Check four profiles across two chunks
+
+IEEE and DESFire share the same register until the final step. Keep the register disjoint from
+the input. An invalid span returns `TC_ERROR` and preserves the register. A CRC detects transmission
+errors. Use a MAC to authenticate messages.
+
+```c
+#include <tiny_crypto/crc.h>
+
+int main(void)
+{
+  const uint8_t frame[] = "123456789";
+  const TC_bytes chunks[] = {{frame, 4}, {frame + 4, 5}};
+  uint32_t crc = TC_CRC32_INIT;
+  uint16_t a = TC_CRC16_ISO14443A_INIT;
+  uint16_t b = TC_CRC16_ISO14443B_INIT;
+  for (size_t i = 0; i < 2; ++i) {
+    if (TC_CRC32_update(&crc, chunks[i]) != TC_OK ||
+        TC_CRC16_update(&a, chunks[i]) != TC_OK ||
+        TC_CRC16_update(&b, chunks[i]) != TC_OK)
+      return 1;
+  }
+  if (crc != 0x340bc6d9u || (uint32_t)~crc != 0xcbf43926u ||
+      a != 0xbf05u || (uint16_t)~b != 0x906eu)
+    return 1;
   return 0;
 }
 ```

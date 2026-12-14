@@ -4,9 +4,12 @@
 
 # AES key wrap
 
-Use AES key wrap to protect the confidentiality and integrity of key data under a key-encryption
-key (KEK). The one-shot API implements NIST SP 800-38F KW-AE and KW-AD (RFC 3394) and KWP-AE and
-KWP-AD (RFC 5649).
+To store a key, wrap it under a separate key-encryption key (KEK). Save the wrapped bytes and
+keep the KEK separate. On retrieval, unwrap with the same KEK and use the recovered key only
+after the integrity check succeeds.
+
+The one-shot API implements NIST SP 800-38F KW-AE and KW-AD (RFC 3394) and KWP-AE and KWP-AD
+(RFC 5649).
 
 Enable `TINY_CRYPTO_ENABLE_AES` and `TINY_CRYPTO_AES_ENABLE_KW`, then include
 `<tiny_crypto/aes_kw.h>` for C or `<tiny_crypto/aes_kw.hpp>` for C++.

@@ -4,6 +4,10 @@
 
 # Elliptic-curve operations
 
+Elliptic Curve Diffie-Hellman (ECDH) derives a shared secret from your private key and a
+peer's public key. The Elliptic Curve Digital Signature Algorithm (ECDSA) verifies a signature
+with the signer's public key.
+
 `<tiny_crypto/ec.h>` provides key generation, public-key derivation and validation, ECDH, and
 ECDSA verification for enabled operations on P-192, P-256, P-384, P-521, and Brainpool P256r1,
 P384r1, and P512r1. C and C++ also support ECDSA signing on those curves. P-192 is off
@@ -20,6 +24,38 @@ fixed-width big-endian values. NIST widths are 24, 32, 48, and 66 bytes. Brainpo
 `TC_EC_coordinate_bytes(curve)` returns that width, or 0 for an unknown or disabled curve. A public
 key is `1 + 2 * width` bytes, a signature `2 * width` bytes and an ECDH secret `width` bytes.
 `TC_EC_MAX_BYTES` is the largest width in the build.
+
+## Verify a signed image in C
+
+[examples/signed_image.c](../examples/signed_image.c) hashes a complete, nonempty image with
+SHA-256 and checks its detached P-256 signature. The example uses the six bytes of `sample`
+from RFC 6979 §A.2.5 as the image. It exits successfully when verification accepts the original
+and rejects a changed image, a changed signature, a short signature and an empty image.
+
+Build and run the example from the repository root with a C99 compiler. These settings select
+P-256 verification and omit key generation, signing and ECDH.
+
+```sh
+cc -std=c99 -Os -Wall -Wextra -Werror -I src \
+  -DTC_ENABLE_EC=1 -DTC_ENABLE_SHA256=1 -DTC_EC_ENABLE_KEYGEN=0 \
+  -DTC_EC_ENABLE_P384=0 -DTC_EC_ENABLE_P521=0 -DTC_EC_PUBLIC_CURVES=0 \
+  -DTC_EC_VALIDATE_CURVES=0 -DTC_EC_ECDH_CURVES=0 \
+  -DTC_EC_SIGN_RANDOM_CURVES=0 -DTC_EC_SIGN_RFC6979_CURVES=0 \
+  examples/signed_image.c src/common.c src/hash_core.c src/hash.c src/ec.c -o signed-image
+./signed-image
+```
+
+The host test `test_signed_image_example` also runs this program against the multi-curve build.
+
+For firmware, provision the 65-byte SEC 1 public key separately in protected storage. The
+example key has a published private scalar. Pass the exact image bytes and the 64-byte
+signature as `r || s`, with each integer encoded in 32 big-endian bytes. Keep the verified
+storage stable until installation. Include the target device and version in the signed bytes
+and apply the device's version policy before installing.
+
+Give each active verification its own `TC_ECDSA_workspace`. The example uses static storage
+for one verification at a time and sets the work budget with `TC_EC_operation_work`. Proceed
+only when `verify_image` returns `TC_EC_OK`.
 
 ## Calling conventions
 
@@ -59,6 +95,24 @@ curve (SEC 1 section 3.2.2.1).
 `TC_ECDH` validates the peer key and writes the shared point's X coordinate, including leading
 zero bytes. Pass it through the protocol's key derivation function before using it as a key.
 
+## Full-point arithmetic
+
+Enable `TINY_CRYPTO_ENABLE_EC` and `TINY_CRYPTO_EC_ENABLE_POINT_OPS`. Select curves with
+`TINY_CRYPTO_EC_POINT_CURVES`, which defaults to all enabled curves. For a points-only build,
+disable `TINY_CRYPTO_EC_ENABLE_KEYGEN` and `TINY_CRYPTO_EC_ENABLE_USE`.
+
+`TC_EC_point_add` adds two points. The same input twice gives a doubling.
+`TC_EC_point_multiply` takes a fixed-width scalar in [1, n − 1] followed by the base point.
+Both validate their input points and return a full uncompressed point. A sum at infinity
+returns `TC_EC_INVALID`. Treat points derived from shared secrets as sensitive and clear them
+after use.
+
+The inputs may overlap. Keep the output, workspace and budget separate from each other and
+from both inputs. An invalid encoding prefix fails before charging work. Once arithmetic starts,
+each call consumes its full budget and clears the workspace, including on failure.
+Addition costs the curve bit length plus two units. Multiplication costs twice the bit length
+plus one. The C++ wrappers are `ec_point_add` and `ec_point_multiply`.
+
 ## ECDSA
 
 `TC_ECDSA_verify_digest` takes the public key, a precomputed digest and a fixed-width `r || s`
@@ -77,8 +131,8 @@ attempt draws an independent secret nonce from its execution object. Randomized 
 key generation discard unused high bits before checking the candidate range. Repeating a nonce
 across different digests exposes the private key.
 
-With the compile definition `TC_ECDSA_SIGN_VERIFY` set (the default, with no CMake option), both
-signing functions verify the new signature against the public key before writing it. A fault
+With `TINY_CRYPTO_ECDSA_SIGN_VERIFY=ON` (the default, `TC_ECDSA_SIGN_VERIFY=1`), both signing
+functions verify the new signature against the public key before writing it. A fault
 during signing, or a public key from another key pair, then returns `TC_EC_ERROR` with the output
 unchanged. Set `TC_ECDSA_SIGN_VERIFY=0` only where the verification cost is unacceptable and faults
 are handled another way.

@@ -4,8 +4,47 @@
 
 # Configuration
 
-All build options are CMake cache variables. Secret wiping and public argument checks are always
-on.
+CMake exposes feature options as cache variables. Secret wiping and public argument checks
+are always on.
+
+Jump to [direct-source builds](#direct-source-configuration), [profiles](#resource-profiles),
+[application targets](#application-targets) or [switch rules](#how-feature-switches-work).
+
+| Option family     | Tables                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Algorithms        | [Feature switches](#algorithms), [digest forms](#digest-forms), [cipher modes](#block-cipher-modes), [directions](#aes-and-destdea-cipher-directions)               |
+| Formats and cards | [Formats and trust](#formats-compression-and-trust), [PIV and TWIC](#piv-twic-and-credentials), [SCP](#globalplatform-secure-channel), [OSDP](#osdp-secure-channel) |
+| Sizing and tuning | [Limits](#entropy-capacity-and-security-policies), [implementation choices](#algorithm-and-implementation-choices), [build and test](#build-and-test-options)       |
+
+## Select operations
+
+For a default CMake build, add the switches for your operation to the
+[quick start](README-C.md#quick-start). With direct sources, select the corresponding
+C macros in a shared header. [resource_profile.h](../src/tiny_crypto/resource_profile.h)
+defines the profile choices.
+
+| Operation                                      | CMake switches to add                                            |
+| ---------------------------------------------- | ---------------------------------------------------------------- |
+| [AES-128-GCM](api.md#authenticated-encryption) | `-DTINY_CRYPTO_AES_ENABLE_GCM=ON`                                |
+| [HMAC-SHA-256](api.md#message-authentication)  | `-DTINY_CRYPTO_ENABLE_HMAC=ON`                                   |
+| [Elliptic curves](ec.md)                       | `-DTINY_CRYPTO_ENABLE_EC=ON`                                     |
+| [RSA](rsa.md)                                  | `-DTINY_CRYPTO_ENABLE_RSA=ON`                                    |
+| [Hash_DRBG with SHA-256](drbg.md)              | `-DTINY_CRYPTO_ENABLE_DRBG=ON -DTINY_CRYPTO_DRBG_ENABLE_HASH=ON` |
+
+See the algorithm guides for operation, key size and workspace choices. The
+[desktop profile](#resource-profiles) includes these families.
+
+## Direct-source configuration
+
+Define `TC_USER_CONFIG` as a quoted header name on the application, every library translation
+unit and each plugin. Add the directory containing that header to all their include paths.
+The header runs before resource defaults and can select the profile and individual features.
+
+Generated configurations can define `TC_USER_CONFIG_CHECK` as a second quoted header name
+to check resolved values after defaults. Pass the same `TC_EXPECTED_CONFIG_FINGERPRINT` to
+each build. A missing or different `TC_CONFIG_FINGERPRINT` then stops compilation. Compare
+fingerprints before exchanging contexts between independently built components. The identifier
+detects configuration drift. Use the same compiler ABI and library revision throughout.
 
 ## Resource profiles
 
@@ -76,6 +115,7 @@ dependency that `config.h` requires.
 | `TINY_CRYPTO_ENABLE_EC`                | OFF       | OFF       | OFF       | ON        | ECDH, ECDSA and key generation on the enabled curves               |
 | `TINY_CRYPTO_EC_ENABLE_KEYGEN`         | EC        | EC        | EC        | EC        | Randomized EC key pair generation                                  |
 | `TINY_CRYPTO_EC_ENABLE_USE`            | EC        | EC        | EC        | EC        | Public-key derivation, validation, ECDH and ECDSA                  |
+| `TINY_CRYPTO_EC_ENABLE_POINT_OPS`      | OFF       | OFF       | OFF       | OFF       | Full-point addition and multiplication                             |
 | `TINY_CRYPTO_EC_ENABLE_P192`           | OFF       | OFF       | OFF       | OFF       | P-192                                                              |
 | `TINY_CRYPTO_EC_ENABLE_P256`           | ON        | ON        | ON        | ON        | P-256                                                              |
 | `TINY_CRYPTO_EC_ENABLE_P384`           | ON        | ON        | ON        | ON        | P-384                                                              |
@@ -138,6 +178,10 @@ dependency that `config.h` requires.
 | `TINY_CRYPTO_AN10922_ENABLE_AES128`    | AES-CMAC  | AES-CMAC  | AES-CMAC  | AES-CMAC  | AES-128 card key diversification                                   |
 | `TINY_CRYPTO_AN10922_ENABLE_TDEA2`     | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | Two-key TDEA card key diversification                              |
 | `TINY_CRYPTO_AN10922_ENABLE_TDEA3`     | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | Three-key TDEA card key diversification                            |
+| `TINY_CRYPTO_ENABLE_PBKDF2`            | OFF       | OFF       | OFF       | OFF       | PBKDF2 over enabled HMAC-SHA algorithms                            |
+| `TINY_CRYPTO_ENABLE_CHACHA20`          | OFF       | OFF       | OFF       | OFF       | ChaCha20 with a 96-bit nonce (RFC 8439)                            |
+| `TINY_CRYPTO_ENABLE_SALSA20`           | OFF       | OFF       | OFF       | OFF       | Salsa20/20 with a 64-bit nonce                                     |
+| `TINY_CRYPTO_ENABLE_BLAKE2`            | OFF       | OFF       | OFF       | OFF       | BLAKE2b and BLAKE2s, including keyed mode                          |
 | `TINY_CRYPTO_ENABLE_HKDF`              | OFF       | OFF       | OFF       | ON        | RFC 5869 HKDF over the enabled HMAC-SHA algorithms                 |
 | `TINY_CRYPTO_HKDF_SHA1_EXTRACT`        | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Extract a pseudorandom key                                         |
 | `TINY_CRYPTO_HKDF_SHA1_EXPAND`         | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Expand a pseudorandom key                                          |
@@ -352,6 +396,15 @@ or a `+`-joined selection of `distinguished-read`, `general-read`,
 to `ON` with DER and TLV enabled. The broad `TINY_CRYPTO_ENABLE_X509` switch
 includes every name operation.
 
+`TINY_CRYPTO_X509_NAME_UNICODE=ON` enables Unicode preparation by default.
+Set it to `OFF` (`TC_X509_NAME_UNICODE=0` for direct builds) to omit the
+normalization tables on devices whose directory strings use ASCII. This
+selection applies to standalone comparisons and internal callers such as
+issuer matching and name constraints. ASCII case and space folding still
+apply across supported string encodings. Preparing a non-ASCII directory
+string returns `TC_TLV_UNSUPPORTED` even for identical encodings. Name
+parsing remains independent of this comparison policy.
+
 `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_DER` and
 `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_BER` build a standalone CMS envelope
 reader. Both require DER and TLV. Enable `TINY_CRYPTO_TLV_ENABLE_BER` for the
@@ -359,9 +412,15 @@ BER reader. Use `TINY_CRYPTO_ENABLE_CMS_SIGNERS_DER` or
 `TINY_CRYPTO_ENABLE_CMS_SIGNERS_BER` to read one signer or enumerate a
 SignerInfos SET without hashing or verification. Use
 `TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_DER` or `TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_BER`
-to check signed attributes with the same framing dependencies. The broad
-`TINY_CRYPTO_ENABLE_CMS` switch includes both framing choices for all three
-readers and adds CMS verification.
+to check signed attributes and compare an external digest with the same
+framing dependencies. Selecting both the envelope and signer readers enables
+digest algorithm membership checks. Neither check requires a hash provider.
+The broad `TINY_CRYPTO_ENABLE_CMS` switch includes both framing choices for
+all three readers and adds CMS verification.
+
+`TINY_CRYPTO_ENABLE_CMS_SIGNER_VERIFY_CONTENT` includes standalone content
+hashing with the hashes selected by `TINY_CRYPTO_CMS_VERIFY_CONTENT_HASH_ALGORITHMS`.
+Enable BER for constructed OCTET STRING content.
 
 `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_PATH` hashes the content, authenticates the
 selected signer, and builds its certificate path. It requires DER and TLV.
@@ -376,108 +435,155 @@ TWIC content and attribute identifiers. Enable BER independently when needed.
 
 ## PIV, TWIC and credentials
 
-| Option                                              | Default | micro   | mini    | desktop | Purpose                                                          |
-| --------------------------------------------------- | ------- | ------- | ------- | ------- | ---------------------------------------------------------------- |
-| `TINY_CRYPTO_ENABLE_APDU`                           | OFF     | OFF     | OFF     | ON      | ISO/IEC 7816-4 APDU encoding and exchange                        |
-| `TINY_CRYPTO_APDU_ENABLE_COMMAND`                   | APDU    | APDU    | APDU    | APDU    | Encode APDU commands                                             |
-| `TINY_CRYPTO_APDU_ENABLE_RESPONSE`                  | APDU    | APDU    | APDU    | APDU    | Parse APDU responses                                             |
-| `TINY_CRYPTO_APDU_ENABLE_STATUS`                    | APDU    | APDU    | APDU    | APDU    | Classify APDU status words                                       |
-| `TINY_CRYPTO_APDU_ENABLE_CHANNEL`                   | APDU    | APDU    | APDU    | APDU    | Exchange APDUs over a transport                                  |
-| `TINY_CRYPTO_ENABLE_PIV_COMMAND`                    | OFF     | OFF     | OFF     | ON      | PIV card commands, requires APDU and TLV                         |
-| `TINY_CRYPTO_ENABLE_PIV_OIDS`                       | OFF     | OFF     | OFF     | ON      | PIV identifier classification                                    |
-| `TINY_CRYPTO_ENABLE_CMS`                            | OFF     | OFF     | OFF     | ON      | CMS parsing and signer verification, requires BER                |
-| `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_DER`            | CMS     | CMS     | CMS     | CMS     | The standalone DER CMS SignedData reader                         |
-| `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_BER`            | CMS     | CMS     | CMS     | CMS     | The standalone BER CMS SignedData reader                         |
-| `TINY_CRYPTO_ENABLE_CMS_SIGNERS_DER`                | CMS     | CMS     | CMS     | CMS     | Standalone DER CMS signer readers                                |
-| `TINY_CRYPTO_ENABLE_CMS_SIGNERS_BER`                | CMS     | CMS     | CMS     | CMS     | Standalone BER CMS signer readers                                |
-| `TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_DER`             | OFF     | OFF     | OFF     | OFF     | Standalone DER signed-attribute reader                           |
-| `TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_BER`             | OFF     | OFF     | OFF     | OFF     | Standalone definite-length BER signed-attribute reader           |
-| `TINY_CRYPTO_ENABLE_CMS_SIGNER_VERIFY_DIGEST`       | OFF     | OFF     | OFF     | OFF     | Authenticate a signer using a precomputed content digest         |
-| `TINY_CRYPTO_ENABLE_CMS_SIGNER_VERIFY_CONTENT`      | OFF     | OFF     | OFF     | OFF     | Hash the content and authenticate a signer                       |
-| `TINY_CRYPTO_ENABLE_CMS_VALIDATION`                 | OFF     | OFF     | OFF     | ON      | CMS signer paths and revocation                                  |
-| `TINY_CRYPTO_ENABLE_CMS_SIGNER_PATH`                | OFF     | OFF     | OFF     | OFF     | Find and validate a prehashed CMS signer path                    |
-| `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_PATH`           | OFF     | OFF     | OFF     | OFF     | Authenticate SignedData content and build its signer path        |
-| `TINY_CRYPTO_ENABLE_LDS`                            | OFF     | OFF     | OFF     | ON      | ICAO Doc 9303 LDS Security Object reader                         |
-| `TINY_CRYPTO_ENABLE_PIV_OBJECTS`                    | OFF     | OFF     | OFF     | ON      | PIV object readers                                               |
-| `TINY_CRYPTO_ENABLE_PIV_CERTIFICATE_IDENTITY`       | OFF     | OFF     | OFF     | OFF     | Check certificate identifiers and key use for PIV, PIV-I or CIV  |
-| `TINY_CRYPTO_ENABLE_TWIC_CERTIFICATE_IDENTITY`      | OFF     | OFF     | OFF     | OFF     | Add TWIC reader rules to PIV certificate identity checks         |
-| `TINY_CRYPTO_PIV_ENABLE_BIT_GROUP`                  | objects | objects | objects | objects | The public PIV BIT group reader                                  |
-| `TINY_CRYPTO_PIV_ENABLE_CBEFF_FORMAT`               | objects | objects | objects | objects | Identify a PIV CBEFF record format                               |
-| `TINY_CRYPTO_PIV_ENABLE_CBEFF_METADATA`             | objects | objects | objects | objects | Read PIV CBEFF metadata                                          |
-| `TINY_CRYPTO_PIV_ENABLE_CBEFF_READ`                 | objects | objects | objects | objects | Read a PIV CBEFF envelope                                        |
-| `TINY_CRYPTO_PIV_ENABLE_CCC`                        | objects | objects | objects | objects | The PIV Card Capability Container reader                         |
-| `TINY_CRYPTO_PIV_ENABLE_CMS_CHUID`                  | OFF     | OFF     | OFF     | OFF     | Check the signed CHUID CMS profile                               |
-| `TINY_CRYPTO_ENABLE_PIV_SECURITY_AUTHENTICATION`    | OFF     | OFF     | OFF     | OFF     | Decode attached LDS for Rust Security Object authentication      |
-| `TINY_CRYPTO_ENABLE_PIV_CHUID_AUTHENTICATION`       | OFF     | OFF     | OFF     | OFF     | Apply native signer and card policy to Rust CHUID authentication |
-| `TINY_CRYPTO_PIV_ENABLE_CMS_BIOMETRIC`              | OFF     | OFF     | OFF     | OFF     | Check a detached biometric CMS profile                           |
-| `TINY_CRYPTO_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER`  | OFF     | OFF     | OFF     | OFF     | Require a distinct key for an embedded biometric signer          |
-| `TINY_CRYPTO_PIV_ENABLE_CMS_SECURITY`               | OFF     | OFF     | OFF     | OFF     | Check the Security Object CMS profile                            |
-| `TINY_CRYPTO_PIV_CMS_TWIC_OIDS`                     | OFF     | OFF     | OFF     | OFF     | Allow paired TWIC CMS identifiers                                |
-| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_DECODE`         | objects | objects | objects | objects | Expose the PIV and TWIC certificate container decoder            |
-| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_GZIP`           | OFF     | OFF     | OFF     | OFF     | The private certificate GZIP decoder                             |
-| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_READ`           | objects | objects | objects | objects | Expose the PIV and TWIC certificate container reader             |
-| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_SLOT`           | objects | objects | objects | objects | Accept PIV key-slot certificate containers                       |
-| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_SM_SIGNER`      | objects | objects | objects | objects | Accept PIV Secure Messaging signer certificate containers        |
-| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_TWIC`           | TWIC    | TWIC    | TWIC    | TWIC    | Accept TWIC application certificate containers                   |
-| `TINY_CRYPTO_PIV_ENABLE_DISCOVERY`                  | objects | objects | objects | objects | Read the PIV Discovery Object                                    |
-| `TINY_CRYPTO_PIV_ENABLE_DISCOVERY_PIN_REFERENCE`    | objects | objects | objects | objects | Classify the PIV Discovery Object PIN reference                  |
-| `TINY_CRYPTO_PIV_ENABLE_FACE`                       | objects | objects | objects | objects | Read PIV facial image records                                    |
-| `TINY_CRYPTO_PIV_ENABLE_FINGERPRINT`                | objects | objects | objects | objects | Read PIV fingerprint minutiae records                            |
-| `TINY_CRYPTO_PIV_ENABLE_KEY_HISTORY`                | objects | objects | objects | objects | The PIV Key History reader                                       |
-| `TINY_CRYPTO_PIV_ENABLE_PAIRING_CODE`               | objects | objects | objects | objects | The PIV Pairing Code reader                                      |
-| `TINY_CRYPTO_PIV_ENABLE_PRINTED`                    | objects | objects | objects | objects | Read PIV Printed Information                                     |
-| `TINY_CRYPTO_PIV_ENABLE_SECURITY`                   | objects | objects | objects | objects | Read a PIV Security Object                                       |
-| `TINY_CRYPTO_PIV_ENABLE_TWIC_DISCOVERY`             | OFF     | OFF     | OFF     | OFF     | Read the TWIC Discovery Object                                   |
-| `TINY_CRYPTO_PIV_ENABLE_TWIC_FACE`                  | OFF     | OFF     | OFF     | OFF     | Read TWIC facial image records                                   |
-| `TINY_CRYPTO_PIV_ENABLE_TWIC_PRINTED`               | OFF     | OFF     | OFF     | OFF     | Read decrypted TWIC Printed Information                          |
-| `TINY_CRYPTO_ENABLE_CREDENTIAL`                     | OFF     | OFF     | OFF     | ON      | Composed PIV credential validation                               |
-| `TINY_CRYPTO_ENABLE_PIV_CHUID`                      | OFF     | OFF     | OFF     | ON      | PIV CHUID reader                                                 |
-| `TINY_CRYPTO_PIV_CHUID_ENABLE_PIV`                  | CHUID   | CHUID   | CHUID   | CHUID   | Accept the SP 800-73-5 PIV CHUID profile                         |
-| `TINY_CRYPTO_PIV_CHUID_ENABLE_PIV_LEGACY`           | CHUID   | CHUID   | CHUID   | CHUID   | Accept the SP 800-73-4 PIV CHUID profile                         |
-| `TINY_CRYPTO_PIV_CHUID_ENABLE_TWIC_SIGNED`          | TWIC    | TWIC    | TWIC    | TWIC    | Accept the signed TWIC CHUID profile                             |
-| `TINY_CRYPTO_PIV_CHUID_ENABLE_TWIC_UNSIGNED`        | TWIC    | TWIC    | TWIC    | TWIC    | Accept the unsigned TWIC CHUID profile                           |
-| `TINY_CRYPTO_ENABLE_PIV_CVC`                        | OFF     | OFF     | OFF     | ON      | PIV secure-messaging CVC reader                                  |
-| `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P256`            | OFF     | OFF     | OFF     | OFF     | Verify a P-256 CVC chain under a supplied content signer         |
-| `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P384`            | OFF     | OFF     | OFF     | OFF     | Verify a P-384 CVC chain under a supplied content signer         |
-| `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE`    | OFF     | OFF     | OFF     | OFF     | Include the intermediate link check, requires SHA-1              |
-| `TINY_CRYPTO_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION`  | OFF     | OFF     | OFF     | OFF     | Apply 5FC122 content-signer policy before X.509 trust validation |
-| `TINY_CRYPTO_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION` | OFF     | OFF     | OFF     | OFF     | Allow TWIC content-signing OID pairs for CVC signers             |
-| `TINY_CRYPTO_ENABLE_EAC_CVC`                        | OFF     | OFF     | OFF     | ON      | All BSI TR-03110 EAC CVC operations                              |
-| `TINY_CRYPTO_ENABLE_EAC_CVC_READ`                   | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Read EAC certificates, requires DER                              |
-| `TINY_CRYPTO_ENABLE_EAC_CVC_PUBLIC_KEY`             | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Read standalone EAC public keys, requires DER                    |
-| `TINY_CRYPTO_ENABLE_EAC_CVC_EXTENSIONS`             | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Iterate EAC certificate extensions, requires DER                 |
-| `TINY_CRYPTO_ENABLE_EAC_CVC_CHECK_ENCODING`         | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Check widths against the issuer key and inherited domain         |
-| `TINY_CRYPTO_ENABLE_PIV_SM`                         | OFF     | OFF     | OFF     | ON      | Client-side PIV secure messaging                                 |
-| `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS2`                 | OFF     | OFF     | OFF     | OFF     | Standalone secure messaging with P-256 and AES-128               |
-| `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS7`                 | OFF     | OFF     | OFF     | OFF     | Standalone secure messaging with P-384 and AES-256               |
-| `TINY_CRYPTO_ENABLE_PIV_SM_APDU`                    | OFF     | OFF     | OFF     | ON      | PIV SM framing, requires PIV command, SM and CVC                 |
-| `TINY_CRYPTO_ENABLE_PIV_VCI`                        | OFF     | OFF     | OFF     | ON      | PIV virtual contact interface, requires SM framing and TLV       |
-| `TINY_CRYPTO_ENABLE_PIV_CATALOG`                    | OFF     | OFF     | OFF     | ON      | PIV catalogs and card inventory                                  |
-| `TINY_CRYPTO_ENABLE_PIV_INVENTORY`                  | OFF     | OFF     | OFF     | OFF     | Read inventories with separately selected catalog tables         |
-| `TINY_CRYPTO_PIV_INVENTORY_ENABLE_PIV`              | OFF     | OFF     | OFF     | OFF     | Read the PIV inventory                                           |
-| `TINY_CRYPTO_PIV_INVENTORY_ENABLE_TWIC_LEGACY`      | OFF     | OFF     | OFF     | OFF     | Read the TWIC Legacy inventory                                   |
-| `TINY_CRYPTO_PIV_INVENTORY_ENABLE_TWIC_NEXGEN`      | OFF     | OFF     | OFF     | OFF     | Read the TWIC NEXGEN inventory                                   |
-| `TINY_CRYPTO_PIV_ENABLE_CATALOG_TABLE`              | OFF     | OFF     | OFF     | OFF     | Look up PIV, PIV-I and CIV object tags                           |
-| `TINY_CRYPTO_PIV_ENABLE_CATALOG_ACCESS`             | OFF     | OFF     | OFF     | OFF     | Apply link access rules before a targeted catalog read           |
-| `TINY_CRYPTO_PIV_ENABLE_TWIC_LEGACY_CATALOG`        | OFF     | OFF     | OFF     | OFF     | Look up TWIC Legacy application object tags                      |
-| `TINY_CRYPTO_PIV_ENABLE_TWIC_NEXGEN_CATALOG`        | OFF     | OFF     | OFF     | OFF     | Look up TWIC NEXGEN application object tags                      |
-| `TINY_CRYPTO_ENABLE_PIV_KEY_PROOF`                  | OFF     | OFF     | OFF     | ON      | PIV card key proofs                                              |
-| `TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF`          | OFF     | OFF     | OFF     | OFF     | TWIC NEXGEN Card Authentication with a 127-byte challenge        |
-| `TINY_CRYPTO_ENABLE_PIV_CARD_CHECK`                 | OFF     | OFF     | OFF     | ON      | Composed PIV card check report                                   |
-| `TINY_CRYPTO_PIV_SM_ENABLE_CS2`                     | ON      | ON      | ON      | ON      | Cipher suite 2 (P-256, AES-128)                                  |
-| `TINY_CRYPTO_PIV_SM_ENABLE_CS7`                     | ON      | ON      | ON      | ON      | Cipher suite 7 (P-384, AES-256)                                  |
-| `TINY_CRYPTO_ENABLE_FASCN`                          | OFF     | OFF     | OFF     | ON      | FASC-N readers and writers                                       |
-| `TINY_CRYPTO_ENABLE_TWIC`                           | OFF     | OFF     | OFF     | ON      | TWIC Legacy and NEXGEN cards in the PIV modules                  |
-| `TINY_CRYPTO_ENABLE_TWIC_UUID`                      | OFF     | OFF     | OFF     | ON      | TWIC NEXGEN UUID helpers                                         |
-| `TINY_CRYPTO_ENABLE_TWIC_CCL`                       | OFF     | OFF     | OFF     | ON      | TWIC canceled card list reader                                   |
-| `TINY_CRYPTO_ENABLE_TWIC_TPK`                       | OFF     | OFF     | OFF     | ON      | TWIC privacy-key container reader                                |
-| `TINY_CRYPTO_ENABLE_TWIC_OBJECT_CRYPTO`             | OFF     | OFF     | OFF     | ON      | TWIC private-object encryption                                   |
-| `TINY_CRYPTO_TWIC_OBJECT_ENCRYPT`                   | crypto  | crypto  | crypto  | crypto  | Encrypt TWIC private objects                                     |
-| `TINY_CRYPTO_TWIC_OBJECT_DECRYPT`                   | crypto  | crypto  | crypto  | crypto  | Decrypt TWIC private objects                                     |
-| `TINY_CRYPTO_ENABLE_AAMVA`                          | OFF     | OFF     | OFF     | ON      | ANSI AAMVA payload readers                                       |
-| `TINY_CRYPTO_AVR_PROGMEM`                           | ON      | ON      | ON      | ON      | Keep constant tables in AVR flash                                |
+A production build uses Federal PIV and PIV-I certificate policies. For a separate
+[CITE test build](https://www.idmanagement.gov/implement/fpkicite/), set
+`TINY_CRYPTO_PIV_CITE_TEST_OIDS=ON` in CMake or `TC_PIV_CITE_TEST_OIDS=1` in direct-source
+builds. Test identifiers replace their production counterparts at compile time. Each build
+accepts one set. Full builds and Rust `--all-features` default to production identifiers.
+
+The following pairs come from Appendix A. Each suffix follows `2.16.840.1.101.3.2.1`.
+
+| Policy family                                                       | Production          | CITE                   |
+| ------------------------------------------------------------------- | ------------------- | ---------------------- |
+| Common policy and devices                                           | .3.6, .3.8          | .48.8, .48.10          |
+| PIV authentication, card authentication, content signing            | .3.13, .3.17, .3.39 | .48.11, .48.13, .48.86 |
+| PIV-I Federal Bridge hardware, card authentication, content signing | .3.18, .3.19, .3.20 | .48.78, .48.79, .48.80 |
+| PIV-I Common authentication, card authentication, content signing   | .3.45, .3.46, .3.47 | .48.83, .48.84, .48.85 |
+
+Use a separate test trust store and supply policy constraints in the selected namespace.
+The switch selects identifiers for PIV classification and content signer policy checks.
+Generic X.509 validation uses the caller's explicit policy OIDs. Signed bytes, extended
+key usages, CMS content types, TWIC and CIV identifiers retain their original encodings.
+The APL lab policies .48.248 through .48.252 require separate path mapping checks.
+
+| Option                                               | Default | micro   | mini    | desktop | Purpose                                                          |
+| ---------------------------------------------------- | ------- | ------- | ------- | ------- | ---------------------------------------------------------------- |
+| `TINY_CRYPTO_ENABLE_APDU`                            | OFF     | OFF     | OFF     | ON      | ISO/IEC 7816-4 APDU encoding and exchange                        |
+| `TINY_CRYPTO_APDU_ENABLE_COMMAND`                    | APDU    | APDU    | APDU    | APDU    | Encode APDU commands                                             |
+| `TINY_CRYPTO_APDU_ENABLE_RESPONSE`                   | APDU    | APDU    | APDU    | APDU    | Parse APDU responses                                             |
+| `TINY_CRYPTO_APDU_ENABLE_STATUS`                     | APDU    | APDU    | APDU    | APDU    | Classify APDU status words                                       |
+| `TINY_CRYPTO_APDU_ENABLE_CHANNEL`                    | APDU    | APDU    | APDU    | APDU    | Exchange APDUs over a transport                                  |
+| `TINY_CRYPTO_ENABLE_PIV_COMMAND`                     | OFF     | OFF     | OFF     | ON      | PIV card commands, requires APDU and TLV                         |
+| `TINY_CRYPTO_ENABLE_PIV_OIDS`                        | OFF     | OFF     | OFF     | ON      | PIV identifier classification                                    |
+| `TINY_CRYPTO_ENABLE_CMS`                             | OFF     | OFF     | OFF     | ON      | CMS parsing and signer verification, requires BER                |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_DER`             | CMS     | CMS     | CMS     | CMS     | The standalone DER CMS SignedData reader                         |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_BER`             | CMS     | CMS     | CMS     | CMS     | The standalone BER CMS SignedData reader                         |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNERS_DER`                 | CMS     | CMS     | CMS     | CMS     | Standalone DER CMS signer readers                                |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNERS_BER`                 | CMS     | CMS     | CMS     | CMS     | Standalone BER CMS signer readers                                |
+| `TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_DER`              | OFF     | OFF     | OFF     | OFF     | Standalone DER signed-attribute reader                           |
+| `TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_BER`              | OFF     | OFF     | OFF     | OFF     | Standalone definite-length BER signed-attribute reader           |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNER_VERIFY_DIGEST`        | OFF     | OFF     | OFF     | OFF     | Authenticate a signer using a precomputed content digest         |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNER_VERIFY_CONTENT`       | OFF     | OFF     | OFF     | OFF     | Hash the content and authenticate a signer                       |
+| `TINY_CRYPTO_ENABLE_CMS_VALIDATION`                  | OFF     | OFF     | OFF     | ON      | CMS signer paths and revocation                                  |
+| `TINY_CRYPTO_ENABLE_VALIDATION_WORKSPACE`            | OFF     | OFF     | OFF     | OFF     | [Validation workspace](validation.md) sizing and initialization  |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNER_PATH`                 | OFF     | OFF     | OFF     | OFF     | Find and validate a prehashed CMS signer path                    |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_PATH`            | OFF     | OFF     | OFF     | OFF     | Authenticate SignedData content and build its signer path        |
+| `TINY_CRYPTO_ENABLE_LDS`                             | OFF     | OFF     | OFF     | ON      | ICAO Doc 9303 LDS Security Object reader                         |
+| `TINY_CRYPTO_ENABLE_PIV_OBJECTS`                     | OFF     | OFF     | OFF     | ON      | PIV object readers                                               |
+| `TINY_CRYPTO_ENABLE_PIV_CERTIFICATE_IDENTITY`        | OFF     | OFF     | OFF     | OFF     | Check certificate identifiers and key use for PIV, PIV-I or CIV  |
+| `TINY_CRYPTO_ENABLE_TWIC_CERTIFICATE_IDENTITY`       | OFF     | OFF     | OFF     | OFF     | Add TWIC reader rules to PIV certificate identity checks         |
+| `TINY_CRYPTO_PIV_ENABLE_BIT_GROUP`                   | objects | objects | objects | objects | The public PIV BIT group reader                                  |
+| `TINY_CRYPTO_PIV_ENABLE_CBEFF_FORMAT`                | objects | objects | objects | objects | Identify a PIV CBEFF record format                               |
+| `TINY_CRYPTO_PIV_ENABLE_CBEFF_METADATA`              | objects | objects | objects | objects | Read PIV CBEFF metadata                                          |
+| `TINY_CRYPTO_PIV_ENABLE_CBEFF_READ`                  | objects | objects | objects | objects | Read a PIV CBEFF envelope                                        |
+| `TINY_CRYPTO_PIV_ENABLE_CCC`                         | objects | objects | objects | objects | The PIV Card Capability Container reader                         |
+| `TINY_CRYPTO_PIV_ENABLE_CMS_CHUID`                   | OFF     | OFF     | OFF     | OFF     | Check the signed CHUID CMS profile                               |
+| `TINY_CRYPTO_ENABLE_PIV_SECURITY_AUTHENTICATION`     | OFF     | OFF     | OFF     | OFF     | Decode attached LDS for PIV Security Object checks               |
+| `TINY_CRYPTO_ENABLE_PIV_CHUID_AUTHENTICATION`        | OFF     | OFF     | OFF     | OFF     | Apply native signer and card policy to CHUID authentication      |
+| `TINY_CRYPTO_PIV_ENABLE_CMS_BIOMETRIC`               | OFF     | OFF     | OFF     | OFF     | Check a detached biometric CMS profile                           |
+| `TINY_CRYPTO_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER`   | OFF     | OFF     | OFF     | OFF     | Require a distinct key for an embedded biometric signer          |
+| `TINY_CRYPTO_PIV_ENABLE_CMS_SECURITY`                | OFF     | OFF     | OFF     | OFF     | Check the Security Object CMS profile                            |
+| `TINY_CRYPTO_PIV_CMS_TWIC_OIDS`                      | OFF     | OFF     | OFF     | OFF     | Allow paired TWIC CMS identifiers                                |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_DECODE`          | objects | objects | objects | objects | Expose the PIV and TWIC certificate container decoder            |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_GZIP`            | OFF     | OFF     | OFF     | OFF     | The private certificate GZIP decoder                             |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_READ`            | objects | objects | objects | objects | Expose the PIV and TWIC certificate container reader             |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_SLOT`            | objects | objects | objects | objects | Accept PIV key-slot certificate containers                       |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_SM_SIGNER`       | objects | objects | objects | objects | Accept PIV Secure Messaging signer certificate containers        |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_TWIC`            | TWIC    | TWIC    | TWIC    | TWIC    | Accept TWIC application certificate containers                   |
+| `TINY_CRYPTO_PIV_ENABLE_DISCOVERY`                   | objects | objects | objects | objects | Read the PIV Discovery Object                                    |
+| `TINY_CRYPTO_PIV_ENABLE_DISCOVERY_PIN_REFERENCE`     | objects | objects | objects | objects | Classify the PIV Discovery Object PIN reference                  |
+| `TINY_CRYPTO_PIV_ENABLE_FACE`                        | objects | objects | objects | objects | Read PIV facial image records                                    |
+| `TINY_CRYPTO_PIV_ENABLE_FINGERPRINT`                 | objects | objects | objects | objects | Read PIV fingerprint minutiae records                            |
+| `TINY_CRYPTO_PIV_ENABLE_KEY_HISTORY`                 | objects | objects | objects | objects | The PIV Key History reader                                       |
+| `TINY_CRYPTO_PIV_ENABLE_PAIRING_CODE`                | objects | objects | objects | objects | The PIV Pairing Code reader                                      |
+| `TINY_CRYPTO_PIV_ENABLE_PRINTED`                     | objects | objects | objects | objects | Read PIV Printed Information                                     |
+| `TINY_CRYPTO_PIV_ENABLE_SECURITY`                    | objects | objects | objects | objects | Read a PIV Security Object                                       |
+| `TINY_CRYPTO_PIV_ENABLE_TWIC_DISCOVERY`              | OFF     | OFF     | OFF     | OFF     | Read the TWIC Discovery Object                                   |
+| `TINY_CRYPTO_PIV_ENABLE_TWIC_FACE`                   | OFF     | OFF     | OFF     | OFF     | Read TWIC facial image records                                   |
+| `TINY_CRYPTO_PIV_ENABLE_TWIC_PRINTED`                | OFF     | OFF     | OFF     | OFF     | Read decrypted TWIC Printed Information                          |
+| `TINY_CRYPTO_ENABLE_CREDENTIAL`                      | OFF     | OFF     | OFF     | ON      | Composed PIV credential validation                               |
+| `TINY_CRYPTO_ENABLE_PIV_CHUID`                       | OFF     | OFF     | OFF     | ON      | PIV CHUID reader                                                 |
+| `TINY_CRYPTO_PIV_CHUID_ENABLE_PIV`                   | CHUID   | CHUID   | CHUID   | CHUID   | Accept the SP 800-73-5 PIV CHUID profile                         |
+| `TINY_CRYPTO_PIV_CHUID_ENABLE_PIV_LEGACY`            | CHUID   | CHUID   | CHUID   | CHUID   | Accept the SP 800-73-4 PIV CHUID profile                         |
+| `TINY_CRYPTO_PIV_CHUID_ENABLE_TWIC_SIGNED`           | TWIC    | TWIC    | TWIC    | TWIC    | Accept the signed TWIC CHUID profile                             |
+| `TINY_CRYPTO_PIV_CHUID_ENABLE_TWIC_UNSIGNED`         | TWIC    | TWIC    | TWIC    | TWIC    | Accept the unsigned TWIC CHUID profile                           |
+| `TINY_CRYPTO_ENABLE_PIV_CVC`                         | OFF     | OFF     | OFF     | ON      | PIV secure-messaging CVC reader                                  |
+| `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P256`             | OFF     | OFF     | OFF     | OFF     | Verify a P-256 CVC chain under a supplied content signer         |
+| `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P384`             | OFF     | OFF     | OFF     | OFF     | Verify a P-384 CVC chain under a supplied content signer         |
+| `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE`     | OFF     | OFF     | OFF     | OFF     | Include the intermediate link check, requires SHA-1              |
+| `TINY_CRYPTO_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION`   | OFF     | OFF     | OFF     | OFF     | Apply 5FC122 content-signer policy before X.509 trust validation |
+| `TINY_CRYPTO_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION`  | OFF     | OFF     | OFF     | OFF     | Allow TWIC content-signing OID pairs for CVC signers             |
+| `TINY_CRYPTO_ENABLE_EAC_CVC`                         | OFF     | OFF     | OFF     | ON      | All BSI TR-03110 EAC CVC operations                              |
+| `TINY_CRYPTO_ENABLE_EAC_CVC_READ`                    | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Read EAC certificates, requires DER                              |
+| `TINY_CRYPTO_ENABLE_EAC_CVC_PUBLIC_KEY`              | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Read standalone EAC public keys, requires DER                    |
+| `TINY_CRYPTO_ENABLE_EAC_CVC_EXTENSIONS`              | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Iterate EAC certificate extensions, requires DER                 |
+| `TINY_CRYPTO_ENABLE_EAC_CVC_CHECK_ENCODING`          | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Check widths against the issuer key and inherited domain         |
+| `TINY_CRYPTO_ENABLE_PIV_SM`                          | OFF     | OFF     | OFF     | ON      | Client-side PIV secure messaging                                 |
+| `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS2`                  | OFF     | OFF     | OFF     | OFF     | Standalone secure messaging with P-256 and AES-128               |
+| `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS7`                  | OFF     | OFF     | OFF     | OFF     | Standalone secure messaging with P-384 and AES-256               |
+| `TINY_CRYPTO_ENABLE_PIV_SM_APDU`                     | OFF     | OFF     | OFF     | ON      | PIV SM framing, requires PIV command, SM and CVC                 |
+| `TINY_CRYPTO_ENABLE_PIV_VCI`                         | OFF     | OFF     | OFF     | ON      | PIV virtual contact interface, requires SM framing and TLV       |
+| `TINY_CRYPTO_ENABLE_PIV_CATALOG`                     | OFF     | OFF     | OFF     | ON      | PIV catalogs and card inventory                                  |
+| `TINY_CRYPTO_ENABLE_PIV_INVENTORY`                   | OFF     | OFF     | OFF     | OFF     | Read inventories with separately selected catalog tables         |
+| `TINY_CRYPTO_PIV_INVENTORY_ENABLE_PIV`               | OFF     | OFF     | OFF     | OFF     | Read the PIV inventory                                           |
+| `TINY_CRYPTO_PIV_INVENTORY_ENABLE_TWIC_LEGACY`       | OFF     | OFF     | OFF     | OFF     | Read the TWIC Legacy inventory                                   |
+| `TINY_CRYPTO_PIV_INVENTORY_ENABLE_TWIC_NEXGEN`       | OFF     | OFF     | OFF     | OFF     | Read the TWIC NEXGEN inventory                                   |
+| `TINY_CRYPTO_PIV_ENABLE_CATALOG_TABLE`               | OFF     | OFF     | OFF     | OFF     | Look up PIV, PIV-I and CIV object tags                           |
+| `TINY_CRYPTO_PIV_ENABLE_CATALOG_ACCESS`              | OFF     | OFF     | OFF     | OFF     | Apply link access rules before a targeted catalog read           |
+| `TINY_CRYPTO_PIV_ENABLE_TWIC_LEGACY_CATALOG`         | OFF     | OFF     | OFF     | OFF     | Look up TWIC Legacy application object tags                      |
+| `TINY_CRYPTO_PIV_ENABLE_TWIC_NEXGEN_CATALOG`         | OFF     | OFF     | OFF     | OFF     | Look up TWIC NEXGEN application object tags                      |
+| `TINY_CRYPTO_ENABLE_PIV_KEY_PROOF`                   | OFF     | OFF     | OFF     | ON      | PIV card key proofs                                              |
+| `TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF`           | OFF     | OFF     | OFF     | OFF     | TWIC NEXGEN Card Authentication with a 127-byte challenge        |
+| `TINY_CRYPTO_TWIC_NEXGEN_KEY_PROOF_ECDSA_P384`       | OFF     | OFF     | OFF     | ON      | TWIC NEXGEN P-384 proof support                                  |
+| `TINY_CRYPTO_ENABLE_PIV_CARD_CERTIFICATE_VALIDATION` | OFF     | OFF     | OFF     | OFF     | Validate a retained 9E or 9A certificate and its identifiers     |
+| `TINY_CRYPTO_ENABLE_PIV_CARD_CHECK`                  | OFF     | OFF     | OFF     | ON      | Composed PIV card check report                                   |
+| `TINY_CRYPTO_ENABLE_PIV_CARD_CRL_TARGETS`            | OFF     | OFF     | OFF     | OFF     | Inventory [CRL lookup targets](piv-card-check.md#large-crls)     |
+| `TINY_CRYPTO_ENABLE_PIV_CARD_REPORT`                 | OFF     | OFF     | OFF     | OFF     | Retained [card report](piv-card-check.md) lookup and acceptance  |
+| `TINY_CRYPTO_PIV_SM_ENABLE_CS2`                      | ON      | ON      | ON      | ON      | Cipher suite 2 (P-256, AES-128)                                  |
+| `TINY_CRYPTO_PIV_SM_ENABLE_CS7`                      | ON      | ON      | ON      | ON      | Cipher suite 7 (P-384, AES-256)                                  |
+| `TINY_CRYPTO_ENABLE_FASCN`                           | OFF     | OFF     | OFF     | ON      | FASC-N readers and writers                                       |
+| `TINY_CRYPTO_ENABLE_TWIC`                            | OFF     | OFF     | OFF     | ON      | TWIC Legacy and NEXGEN cards in the PIV modules                  |
+| `TINY_CRYPTO_ENABLE_TWIC_UUID`                       | OFF     | OFF     | OFF     | ON      | TWIC NEXGEN UUID helpers                                         |
+| `TINY_CRYPTO_ENABLE_TWIC_CCL`                        | OFF     | OFF     | OFF     | ON      | TWIC canceled card list reader                                   |
+| `TINY_CRYPTO_ENABLE_TWIC_TPK`                        | OFF     | OFF     | OFF     | ON      | TWIC privacy-key container reader                                |
+| `TINY_CRYPTO_ENABLE_TWIC_OBJECT_CRYPTO`              | OFF     | OFF     | OFF     | ON      | TWIC private-object encryption                                   |
+| `TINY_CRYPTO_TWIC_OBJECT_ENCRYPT`                    | crypto  | crypto  | crypto  | crypto  | Encrypt TWIC private objects                                     |
+| `TINY_CRYPTO_TWIC_OBJECT_DECRYPT`                    | crypto  | crypto  | crypto  | crypto  | Decrypt TWIC private objects                                     |
+| `TINY_CRYPTO_ENABLE_AAMVA`                           | OFF     | OFF     | OFF     | ON      | ANSI AAMVA payload readers                                       |
+| `TINY_CRYPTO_AVR_PROGMEM`                            | ON      | ON      | ON      | ON      | Keep constant tables in AVR flash                                |
 
 ## Value options
+
+### Entropy capacity and security policies
+
+Byte counts accept decimal digits without leading zeros. Use `default` to restore the header
+value. The entropy capacity changes the [DRBG context layout](drbg.md). The [tag policies](api.md)
+apply to the regular tag APIs. [ECDSA verification](ec.md) checks signatures before release and
+stays enabled even when a source preset switches off unused algorithms.
+
+| Option                               | Values                                                             | Default   |
+| ------------------------------------ | ------------------------------------------------------------------ | --------- |
+| `TINY_CRYPTO_DRBG_MAX_ENTROPY_BYTES` | `default` (64) or at least 48 when DRBG is enabled                 | `default` |
+| `TINY_CRYPTO_MIN_TAG_LEN`            | `default` (8) or 8 to 16, limited to 8 with DES-CMAC               | `default` |
+| `TINY_CRYPTO_HMAC_MIN_TAG_LEN`       | `default` (16) or 10 through the shortest enabled public HMAC size | `default` |
+| `TINY_CRYPTO_ECDSA_SIGN_VERIFY`      | `OFF`, `ON`                                                        | `ON`      |
+| `TINY_CRYPTO_X509_NAME_UNICODE`      | `OFF`, `ON`                                                        | `ON`      |
+| `TINY_CRYPTO_PIV_CITE_TEST_OIDS`     | `OFF`, `ON`                                                        | `OFF`     |
+
+Installed headers and generated source presets check these settings. The AES CAVP helpers
+are reserved for test builds.
+
+### Algorithm and implementation choices
 
 | Option                                                 | Values                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Default         |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
@@ -638,6 +744,7 @@ TWIC content and attribute identifiers. Enable BER independently when needed.
 | `TINY_CRYPTO_MP_MONTGOMERY_MODE`                       | `separated`, `integrated`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `separated`     |
 | `TINY_CRYPTO_RSA_POWER_MODE`                           | `binary`, `window`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `binary`        |
 | `TINY_CRYPTO_EC_PUBLIC_CURVES`                         | `none`, `p192`, `p256`, `p384`, `p521`, `brainpool-p256`, `brainpool-p384`, `brainpool-p512`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_POINT_CURVES`                          | `none`, `p192`, `p256`, `p384`, `p521`, `brainpool-p256`, `brainpool-p384`, `brainpool-p512`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `all-enabled`   |
 | `TINY_CRYPTO_EC_VALIDATE_CURVES`                       | `none`, `p192`, `p256`, `p384`, `p521`, `brainpool-p256`, `brainpool-p384`, `brainpool-p512`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `all-enabled`   |
 | `TINY_CRYPTO_EC_ECDH_CURVES`                           | `none`, `p192`, `p256`, `p384`, `p521`, `brainpool-p256`, `brainpool-p384`, `brainpool-p512`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `all-enabled`   |
 | `TINY_CRYPTO_EC_VERIFY_CURVES`                         | `none`, `p192`, `p256`, `p384`, `p521`, `brainpool-p256`, `brainpool-p384`, `brainpool-p512`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `all-enabled`   |
@@ -681,6 +788,10 @@ bytes at once in one 32-bit word, which suits cores with wide registers and cost
 `runtime-words` builds the same RAM table as `runtime` and scans it one word at a time. DES follows
 the same convention: its `constant-time` mode computes all eight S-boxes algebraically and reduces
 flash use, while `fast` uses the eight combined S-box/permutation tables.
+
+Build the library and every consumer with the same `TC_DES_SBOX_MODE`. Each round key
+uses two 32-bit words in fast mode and six bytes in constant-time mode. A mismatch
+changes the context layout. See [Cortex-M4 instruction counts](benchmarks.md#speed-by-s-box-mode).
 
 `TINY_CRYPTO_KMAC_KECCAK_MODE=table` keeps the Keccak round constants and lane offsets in read-only
 tables, which costs flash and shortens every permutation. `compact` derives them in each round.
@@ -789,16 +900,17 @@ public operation width set to `none`.
 
 ## Build and test options
 
-| Option                         | Default                              | Purpose                                      |
-| ------------------------------ | ------------------------------------ | -------------------------------------------- |
-| `TINY_CRYPTO_BUILD_TESTS`      | ON at top level, OFF as a subproject | Host tests                                   |
-| `TINY_CRYPTO_BUILD_BENCHMARKS` | ON at top level, OFF as a subproject | Host benchmarks for the selected profile     |
-| `TINY_CRYPTO_BUILD_FUZZERS`    | OFF                                  | libFuzzer targets, Clang only                |
-| `TINY_CRYPTO_SANITIZE`         | empty                                | Test sanitizers, such as `address,undefined` |
-| `TINY_CRYPTO_TEST_FULL`        | OFF                                  | Run the checked-in CAVP corpora              |
-| `TINY_CRYPTO_TEST_NULL_GUARD`  | OFF                                  | Repeat C test calls with NULL arguments      |
-| `TINY_CRYPTO_TEST_OPENSSL`     | OFF                                  | OpenSSL 3 cross-checks                       |
-| `TINY_CRYPTO_TEST_PIV_CARD`    | OFF                                  | PIV card hardware tests over PC/SC           |
+| Option                             | Default                                   | Purpose                                                          |
+| ---------------------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
+| `TINY_CRYPTO_BUILD_TESTS`          | ON in a top-level checkout, OFF otherwise | Host tests                                                       |
+| `TINY_CRYPTO_BUILD_BENCHMARKS`     | ON in a top-level checkout, OFF otherwise | Host benchmarks for the selected profile                         |
+| `TINY_CRYPTO_BUILD_FUZZERS`        | OFF                                       | libFuzzer targets, Clang only                                    |
+| `TINY_CRYPTO_BUILD_SPLIT_SECTIONS` | OFF                                       | [Separate linker sections](building.md#firmware-section-removal) |
+| `TINY_CRYPTO_SANITIZE`             | empty                                     | Test sanitizers, such as `address,undefined`                     |
+| `TINY_CRYPTO_TEST_FULL`            | OFF                                       | Run the checked-in CAVP corpora                                  |
+| `TINY_CRYPTO_TEST_NULL_GUARD`      | OFF                                       | Repeat C test calls with NULL arguments                          |
+| `TINY_CRYPTO_TEST_OPENSSL`         | OFF                                       | OpenSSL 3 cross-checks                                           |
+| `TINY_CRYPTO_TEST_PIV_CARD`        | OFF                                       | PIV card hardware tests over PC/SC                               |
 
 [Running the tests](testing.md#test-options) lists the corpus and fixture options.
 

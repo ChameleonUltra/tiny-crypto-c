@@ -4,10 +4,10 @@
 
 # MD5 download checksums
 
-Use MD5 to check published download checksums such as the TSA CCL. MD5's collision resistance is
-broken. Use authenticated transport or trusted provisioning for downloads that affect credential
-acceptance. Enable `TINY_CRYPTO_ENABLE_MD5=ON` (the desktop profile default) and include
-`<tiny_crypto/md5.h>`.
+Use MD5 for legacy download checksums such as the one published for the TSA Canceled Card List
+(CCL). An attacker can construct different inputs with the same MD5 digest. Authenticate the
+download separately through a trusted transport or provisioning process. Enable
+`TINY_CRYPTO_ENABLE_MD5=ON` (the desktop profile default) and include `<tiny_crypto/md5.h>`.
 
 `TC_MD5_init`, `TC_MD5_update` and `TC_MD5_final` hash chunked input, and `TC_MD5_digest` hashes
 one buffer. The digest is `TC_MD5_DIGESTLEN` (16) bytes. Hash the exact downloaded bytes,

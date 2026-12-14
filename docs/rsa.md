@@ -4,6 +4,10 @@
 
 # RSA
 
+For a signed file, hash the exact bytes the signer covered. Supply that digest, the signature
+and the trusted public key to the verifier. Choose the same signature scheme and digest
+algorithm the signer used.
+
 Enable `TINY_CRYPTO_ENABLE_RSA=ON` and include `<tiny_crypto/rsa.h>` for PKCS #1 v1.5 and PSS
 signatures over precomputed digests, OAEP, raw RSA operations, key generation and private-key
 validation. Callers choose the key sizes and hashes their protocol accepts and apply trust policy

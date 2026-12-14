@@ -4,18 +4,21 @@
 
 # Application targets
 
-`TINY_CRYPTO_TARGET` selects the algorithms and formats for one application. If an explicit option
-conflicts with that set, configuration stops with `conflicts with <target>`. You can still disable
-EC or RSA key generation in a preset that uses those algorithms. Pair any target with `micro`,
-`mini`, or `desktop` to tune settings such as byte-limb arithmetic and the AES S-box through
-`TINY_CRYPTO_RESOURCE_PROFILE`.
+Use `TINY_CRYPTO_TARGET` to select algorithms and formats for your application.
+Pair it with a `TINY_CRYPTO_RESOURCE_PROFILE` of `micro`, `mini` or `desktop` to
+tune byte-limb arithmetic, GHASH and other implementation choices.
 
 ```sh
 cmake -S . -B build -DTINY_CRYPTO_TARGET=piv -DTINY_CRYPTO_RESOURCE_PROFILE=mini
 ```
 
-An empty target leaves each switch to you. A platform port can add required features, such as the
-ESP-IDF image hashes, to any target.
+Leave the target empty to [select operations individually](configuration.md#select-operations).
+If an explicit setting conflicts with a target, CMake stops with `conflicts with <target>`.
+You can disable EC or RSA key generation even when a target uses those algorithms.
+A platform port can add required features, such as the ESP-IDF image hashes, to any target.
+
+All profiles default to `constant-time` for `TINY_CRYPTO_AES_SBOX_MODE` and
+`TINY_CRYPTO_DES_SBOX_MODE`. Select each [implementation](configuration.md) independently.
 
 ## full
 
@@ -24,7 +27,7 @@ TDEA-CMAC KBKDF PRF, OCSP, the EAC CVC reader and the DRBGs.
 
 ## piv
 
-Exactly the algorithms SP 800-78-5 allows for SP 800-73-5, plus the readers the PIV modules use.
+The PIV target selects the following SP 800-78-5 algorithms for SP 800-73-5 cards.
 
 | Use                                 | Algorithms                                           | Source                        |
 | ----------------------------------- | ---------------------------------------------------- | ----------------------------- |
@@ -34,10 +37,13 @@ Exactly the algorithms SP 800-78-5 allows for SP 800-73-5, plus the readers the 
 | Secure messaging CS2 and CS7        | ECDH, one-step KDF, AES-CBC, AES-CMAC                | SP 800-73-5 Part 2 section 4  |
 | Compressed certificates             | GZIP                                                 | SP 800-73-5 Part 1 appendix A |
 
-It also enables TLV with BER, DER, the APDU channel, PIV commands, OIDs, CHUID and object readers,
-FASC-N, X.509 parsing, path validation, CRL revocation, CMS and CMS validation, key challenges, PIV
-CVCs, secure messaging, VCI, the catalog, key proofs, credential validation and the card check.
-TWIC support stays off.
+The target also enables the [APDU channel](apdu.md), [PIV commands](piv-card.md),
+secure messaging and VCI. Readers handle TLV with BER, DER, OIDs, CHUID, FASC-N,
+PIV CVCs and other catalog objects. For validation, the target includes
+key challenges and proofs, X.509 parsing and path validation, CRL revocation,
+CMS validation, [credential validation](credential-validation.md) and the
+[card check](piv-card-check.md). You can prepare CRLs incrementally from byte
+sources. For TWIC cards, select [twic](#twic).
 
 SP 800-78-5 still lists two items this target omits:
 
@@ -50,21 +56,24 @@ OCSP is outside the target because RFC 6960 section 4.2.1 byKey responder IDs ne
 
 ## twic
 
-`piv` plus the TWIC Legacy and NEXGEN additions from TWIC Part 2 v5. `TINY_CRYPTO_ENABLE_TWIC` adds
+`piv` plus the TWIC Legacy and NEXGEN additions from TWIC Part 2 v5 and v11.
+`TINY_CRYPTO_ENABLE_TWIC` adds
 the TWIC application, card profiles and their rules to the PIV modules, with the NEXGEN UUID
 helpers. The target also enables:
 
 - SHA-1 and RSA-1024 for Legacy TWIC signatures and key proofs (section 3.3.4)
+- SHA-384 and P-384 for current NEXGEN signatures and key proofs
 - the TWIC Privacy Key and its AAMVA barcode fields (section 4.9)
 - private-object encryption with AES-128 ECB
 - the canceled card list reader (TWIC Part 4)
 
 ## desfire
 
-The primitives that MIFARE DESFire applications built on dfc-core call: AES-128 ECB, CBC and
-CMAC, DES ECB, CBC and CMAC with 8-byte single DES, 16-byte two-key TDEA and 24-byte three-key
-TDEA keys, CBC with the block primitive swapped, chained CMAC, AN10922 key diversification and the
-ISO/IEC 14443-3 checksums. No hash, KDF, TLV or public-key code is built.
+This target covers the primitives dfc-core uses for MIFARE DESFire. It enables ECB, CBC
+and CMAC with AES-128, 8-byte single DES, 16-byte two-key TDEA and 24-byte three-key TDEA.
+It also includes CBC with the block primitive swapped, chained CMAC,
+[AN10922 key diversification](an10922.md) and [ISO/IEC 14443-3 checksums](crc.md).
+Hash, KDF, TLV and public-key code stay out of the build.
 
 ## mrtd
 
