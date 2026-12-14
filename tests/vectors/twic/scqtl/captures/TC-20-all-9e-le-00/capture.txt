@@ -1,0 +1,13 @@
+schema=1
+label=TC-20
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796758071
+physical_label=Prints Single View
+identification=operator-confirmed
+biometric_check=fingerprint BDB: 302 bytes, view count 1
+biometric_check=fingerprint: decrypted, CBEFF parsed, inner record rejected, embedded FASC-N matches CHUID
+biometric_check=face: decrypted, CBEFF parsed, inner record rejected, embedded FASC-N matches CHUID
