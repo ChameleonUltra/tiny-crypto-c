@@ -109,7 +109,7 @@ impl<'a> CardHandshake<'a> {
             sys::TC_SCP11_card_reply(
                 &configuration,
                 &request,
-                &mut keys.native,
+                &mut keys.native(),
                 workspace.ec.native_ptr(),
                 &mut workspace.budget.0,
                 buffer(workspace.scratch),

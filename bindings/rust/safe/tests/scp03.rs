@@ -13,6 +13,18 @@ use tiny_crypto_rust::{
 };
 
 #[test]
+fn session_storage_matches_native_layout() {
+    use tiny_crypto_rust::scp03::{storage_layout, storage_words, KeyWidth};
+
+    let layout = storage_layout(KeyWidth::Aes128).unwrap();
+    assert!(core::mem::align_of::<u64>() % layout.align() == 0);
+    assert_eq!(
+        storage_words(KeyWidth::Aes128),
+        Some(layout.size().div_ceil(core::mem::size_of::<u64>()))
+    );
+}
+
+#[test]
 fn authenticates_gp4net_transcript_and_wipes_storage() {
     // Same pinned Gp4Net transcript as the C SCP03 test.
     let encryption = *b"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f";

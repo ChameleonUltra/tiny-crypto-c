@@ -33,6 +33,45 @@ fn points() -> (Vec<u8>, Vec<u8>) {
 }
 
 #[test]
+fn derive_scp11b_card_keys_with_only_the_host_ephemeral_point() {
+    let (host, _) = points();
+    let mut card_static = [0u8; 32];
+    let mut card_ephemeral = [0u8; 32];
+    card_static[31] = 1;
+    card_ephemeral[31] = 2;
+    let agreement = KeyAgreement {
+        role: AgreementRole::Card,
+        variant: Variant::B,
+        curve: Curve::P256,
+        local_static_private: Some(&card_static),
+        local_ephemeral_private: Some(&card_ephemeral),
+        peer_static_public: None,
+        peer_ephemeral_public: Some(&host),
+        shared_info: &[0x3c, 0x88, 0x10],
+    };
+    let mut storage = [0xa5; 80];
+    let mut workspace = HandshakeWorkspace {
+        ec: &mut KeyWorkspace::new(),
+        budget: &mut WorkBudget::new(u32::MAX),
+        scratch: &mut [0; 63],
+    };
+    assert!(matches!(
+        agreement.derive(KeyWidth::Aes128, &mut storage, &mut workspace),
+        Err(tiny_crypto_rust::Error::Limit)
+    ));
+    let mut scratch = [0; 64];
+    workspace.scratch = &mut scratch;
+    let keys = agreement
+        .derive(KeyWidth::Aes128, &mut storage, &mut workspace)
+        .unwrap();
+    // First 16 bytes of SHA-256(x(2G) || x(G) || 00000001 || 3c8810), via Python hashlib.
+    assert_eq!(
+        keys.receipt_key(),
+        decode("e699dfa6c3e00b41b8d2ad1f9c1086d5")
+    );
+}
+
+#[test]
 fn card_generates_reply_and_clears_provisional_session() {
     let (generator, doubled_generator) = points();
     let mut command = vec![

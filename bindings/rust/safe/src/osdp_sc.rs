@@ -64,11 +64,11 @@ impl core::error::Error for Error {}
 
 fn status(result: sys::TC_OSDP_SC_result) -> Result<(), Error> {
     match result {
-        sys::TC_OSDP_SC_result_TC_OSDP_SC_OK => Ok(()),
-        sys::TC_OSDP_SC_result_TC_OSDP_SC_ARGUMENT => Err(Error::Argument),
-        sys::TC_OSDP_SC_result_TC_OSDP_SC_BUFFER => Err(Error::BufferTooSmall),
-        sys::TC_OSDP_SC_result_TC_OSDP_SC_STATE => Err(Error::State),
-        sys::TC_OSDP_SC_result_TC_OSDP_SC_AUTH => Err(Error::Authentication),
+        sys::TC_result_TC_RESULT_OK => Ok(()),
+        sys::TC_result_TC_RESULT_ARGUMENT => Err(Error::Argument),
+        sys::TC_result_TC_RESULT_LIMIT => Err(Error::BufferTooSmall),
+        sys::TC_result_TC_RESULT_STATE => Err(Error::State),
+        sys::TC_result_TC_RESULT_AUTH => Err(Error::Authentication),
         _ => Err(Error::NativeFailure),
     }
 }
@@ -77,6 +77,7 @@ fn status(result: sys::TC_OSDP_SC_result) -> Result<(), Error> {
 /// Empty data needs zero bytes.
 pub fn ciphertext_size(plaintext: usize) -> Result<usize, Error> {
     let mut length = 0;
+    // SAFETY: C writes the size to a local output and retains no pointer.
     status(unsafe { sys::TC_OSDP_SC_ciphertext_size(plaintext, &mut length) })?;
     Ok(length)
 }
@@ -91,11 +92,13 @@ impl SessionStorage {
     /// Create zeroed session storage.
     pub const fn new() -> Self {
         Self {
+            // SAFETY: The native session is a byte array with a zero initial state.
             raw: unsafe { core::mem::zeroed() },
         }
     }
 
     fn clear(&mut self) {
+        // SAFETY: The exclusive borrow covers the full native session, including keys.
         unsafe { sys::TC_OSDP_SC_clear(&mut self.raw) }
     }
 }
@@ -125,6 +128,7 @@ impl<'session> State<'session> {
     }
 
     fn uses_installation_key(&self) -> bool {
+        // SAFETY: The key selection flag is read from the borrowed live session.
         unsafe { sys::TC_OSDP_SC_uses_installation_key(&self.0.raw) != 0 }
     }
 }
@@ -146,6 +150,7 @@ impl<'session> AcuChallenge<'session> {
         acu_random: &[u8; 8],
     ) -> Result<Self, Error> {
         let mut state = State::new(storage);
+        // SAFETY: Start reads the key and challenge synchronously into exclusive storage.
         status(unsafe {
             sys::TC_OSDP_SC_acu_start(state.native(), &key.native(), span(acu_random))
         })?;
@@ -159,6 +164,7 @@ impl<'session> AcuChallenge<'session> {
         pd_proof: &[u8; 16],
     ) -> Result<(AcuConfirmation<'session>, [u8; 16]), Error> {
         let mut acu_proof = [0; 16];
+        // SAFETY: The two proof buffers are disjoint and both exactly 16 bytes.
         status(unsafe {
             sys::TC_OSDP_SC_acu_verify(
                 self.0.native(),
@@ -177,6 +183,7 @@ pub struct AcuConfirmation<'session>(State<'session>);
 impl<'session> AcuConfirmation<'session> {
     /// Verify the initial response MAC and establish the ACU channel.
     pub fn complete(mut self, initial_rmac: &[u8; 16]) -> Result<Channel<'session>, Error> {
+        // SAFETY: This stage owns the pending session and borrows a complete initial MAC.
         status(unsafe { sys::TC_OSDP_SC_acu_complete(self.0.native(), span(initial_rmac)) })?;
         Ok(Channel(self.0))
     }
@@ -196,6 +203,7 @@ impl<'session> PdChallenge<'session> {
     ) -> Result<(Self, [u8; 16]), Error> {
         let mut state = State::new(storage);
         let mut pd_proof = [0; 16];
+        // SAFETY: The local proof and session are disjoint from the borrowed key and randoms.
         status(unsafe {
             sys::TC_OSDP_SC_pd_start(
                 state.native(),
@@ -214,6 +222,7 @@ impl<'session> PdChallenge<'session> {
         acu_proof: &[u8; 16],
     ) -> Result<(Channel<'session>, [u8; 16]), Error> {
         let mut initial_rmac = [0; 16];
+        // SAFETY: The consumed PD stage writes a full MAC to a separate 16-byte array.
         status(unsafe {
             sys::TC_OSDP_SC_pd_complete(self.0.native(), span(acu_proof), buffer(&mut initial_rmac))
         })?;
@@ -242,6 +251,7 @@ impl Channel<'_> {
         let length = ciphertext_size(plaintext.len())?;
         let output = ciphertext.get_mut(..length).ok_or(Error::BufferTooSmall)?;
         let mut tag = [0; 4];
+        // SAFETY: The sized ciphertext prefix and tag have separate exclusive storage.
         status(unsafe {
             sys::TC_OSDP_SC_seal(
                 self.0.native(),
@@ -264,6 +274,7 @@ impl Channel<'_> {
         plaintext: &'out mut [u8],
     ) -> Result<&'out [u8], Error> {
         let mut length = 0;
+        // SAFETY: C receives disjoint plaintext storage with its actual capacity.
         status(unsafe {
             sys::TC_OSDP_SC_open(
                 self.0.native(),

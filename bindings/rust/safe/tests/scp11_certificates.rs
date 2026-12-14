@@ -1,17 +1,20 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-#![cfg(all(
-    tc_capability = "scp11-host-core",
+#![cfg(any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core"))]
+
+#[cfg(all(
     tc_capability = "scp11-gp-certificates-core",
     tc_capability = "scp11-p256-core"
 ))]
-
 use tiny_crypto_rust::{
     ec::{VerificationWorkspace, WorkBudget},
     scp11::{
-        certificates::{CertificateStore, GpAnchor},
+        certificates::{CertificateStore, DigestAlgorithm, GpAnchor},
         Curve,
     },
+};
+use tiny_crypto_rust::{
+    scp11::certificates::{GpCertificate, GpUsage},
     Error,
 };
 
@@ -27,6 +30,67 @@ fn decode(value: &str) -> Vec<u8> {
         .collect()
 }
 
+#[test]
+fn read_one_gp_certificate_and_preserve_signed_bytes() {
+    let fixture = decode(FIXTURE);
+    let cert = GpCertificate::parse(&fixture).unwrap();
+    assert_eq!(cert.usage(), GpUsage::KeyAgreement);
+    assert_eq!(cert.serial(), &[1]);
+    assert_eq!(cert.issuer(), &[2]);
+    assert_eq!(cert.subject(), &[3]);
+    assert_eq!(cert.effective_date(), None);
+    assert_eq!(cert.expiration_date(), &[0x20, 0x31, 0x12, 0x31]);
+    assert_eq!(cert.authorizations(), None);
+    assert_eq!(cert.public_key(), decode(ISSUER_PUBLIC));
+    assert_eq!(cert.key_parameter_reference(), &[0]);
+    let signature = fixture.len() - 64;
+    assert_eq!(cert.signature(), &fixture[signature..]);
+    assert_eq!(cert.signed_data(), &fixture[4..signature - 3]);
+    assert_eq!(cert.signed_data().as_ptr(), fixture[4..].as_ptr());
+    assert!(matches!(
+        GpCertificate::parse(&fixture[..signature]),
+        Err(Error::Invalid)
+    ));
+}
+
+#[cfg(all(
+    tc_capability = "scp11-gp-certificates-core",
+    tc_capability = "scp11-p256-core"
+))]
+#[test]
+fn check_one_gp_signature_with_an_explicit_issuer_and_work_limit() {
+    let mut fixture = decode(FIXTURE);
+    let issuer = decode(ISSUER_PUBLIC);
+    let mut workspace = VerificationWorkspace::new();
+    let mut verify = |input: &[u8], hash, limit| {
+        GpCertificate::parse(input).unwrap().verify_signature(
+            Curve::P256,
+            hash,
+            &issuer,
+            &mut workspace,
+            &mut WorkBudget::new(limit),
+        )
+    };
+    assert_eq!(
+        verify(&fixture, DigestAlgorithm::Sha256, 0),
+        Err(Error::Limit)
+    );
+    assert_eq!(
+        verify(&fixture, DigestAlgorithm::Sha1, u32::MAX),
+        Err(Error::Unsupported)
+    );
+    assert_eq!(verify(&fixture, DigestAlgorithm::Sha256, u32::MAX), Ok(()));
+    fixture[6] ^= 1;
+    assert_eq!(
+        verify(&fixture, DigestAlgorithm::Sha256, u32::MAX),
+        Err(Error::Invalid)
+    );
+}
+
+#[cfg(all(
+    tc_capability = "scp11-gp-certificates-core",
+    tc_capability = "scp11-p256-core"
+))]
 #[test]
 fn authorize_gp_leaf_and_borrow_its_public_key() {
     let fixture = decode(FIXTURE);

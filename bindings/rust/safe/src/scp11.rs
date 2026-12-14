@@ -14,13 +14,16 @@ use crate::{
     execution::WorkBudget,
     span, status, Error,
 };
-use core::{
-    marker::PhantomData,
-    mem::{size_of, size_of_val, MaybeUninit},
-};
+use core::mem::size_of_val;
+#[cfg(tc_capability = "scp11-host-core")]
+use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 pub use crate::scp::KeyWidth;
+mod agreement;
+pub use agreement::{AgreementRole, KeyAgreement, SessionKeys};
+mod authentication;
+pub use authentication::{x963_sha256, AuthenticationResponse, Implementation, ReceiptInput};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(
@@ -112,6 +115,29 @@ pub struct Parameters<'a> {
 
 #[cfg(tc_capability = "scp11-host-core")]
 impl Parameters<'_> {
+    fn native(&self) -> sys::TC_SCP11_auth_parameters {
+        self.settings.native(
+            self.host_id.unwrap_or_default(),
+            self.ca_klcc_id.unwrap_or_default(),
+        )
+    }
+
+    /// Encode the SharedInfo bound to this command's variant and identifiers.
+    pub fn shared_info<'out>(
+        &self,
+        ids: Identifiers<'_>,
+        out: &'out mut [u8],
+    ) -> Result<&'out [u8], Error> {
+        let p = self.native();
+        let (sin, sdin) = ids.parts(p.variant)?;
+        let mut written = 0;
+        // SAFETY: all identifiers remain live and the output is exclusive.
+        status(unsafe {
+            sys::TC_SCP11_shared_info_encode(&p, span(sin), span(sdin), buffer(out), &mut written)
+        })?;
+        out.get(..written).ok_or(Error::NativeFailure)
+    }
+
     pub const fn new(variant: Variant, width: KeyWidth, usage: KeyUsage, version: u8) -> Self {
         Self {
             settings: HostSettings {
@@ -198,43 +224,6 @@ fn handshake_scratch_bytes(
     Ok(required)
 }
 
-struct SessionKeys<'a> {
-    native: sys::TC_SCP11_session_keys,
-    borrowed: PhantomData<&'a mut [u8]>,
-}
-
-impl<'a> SessionKeys<'a> {
-    fn new(width: KeyWidth, storage: &'a mut [u8]) -> Result<Self, Error> {
-        let storage = storage
-            .get_mut(..width.handshake_bytes())
-            .ok_or(Error::Limit)?;
-        let mut chunks = storage.chunks_exact_mut(width as usize);
-        let mut native = MaybeUninit::uninit();
-        // SAFETY: Exactly five disjoint key spans are borrowed until SessionKeys is dropped.
-        unsafe {
-            status(sys::TC_SCP11_session_keys_init(
-                native.as_mut_ptr(),
-                buffer(chunks.next().unwrap()),
-                buffer(chunks.next().unwrap()),
-                buffer(chunks.next().unwrap()),
-                buffer(chunks.next().unwrap()),
-                buffer(chunks.next().unwrap()),
-            ))?;
-            Ok(Self {
-                native: native.assume_init(),
-                borrowed: PhantomData,
-            })
-        }
-    }
-}
-
-impl Drop for SessionKeys<'_> {
-    fn drop(&mut self) {
-        // SAFETY: The descriptor still owns the original five disjoint borrows.
-        unsafe { sys::TC_SCP11_session_keys_clear(&mut self.native) };
-    }
-}
-
 /// A prepared host authentication command. Its original bytes stay borrowed
 /// until the response receipt has been verified.
 #[cfg(tc_capability = "scp11-host-core")]
@@ -259,10 +248,7 @@ impl<'a> HostHandshake<'a> {
         status(unsafe {
             sys::TC_SCP11_auth_command_data(
                 curve as sys::TC_EC_curve,
-                &parameters.settings.native(
-                    parameters.host_id.unwrap_or_default(),
-                    parameters.ca_klcc_id.unwrap_or_default(),
-                ),
+                &parameters.native(),
                 span(ephemeral_point),
                 buffer(output),
                 &mut written,
@@ -330,14 +316,14 @@ impl<'a> HostHandshake<'a> {
             sys::TC_SCP11_host_confirm(
                 &configuration,
                 &request,
-                &mut keys.native,
+                &mut keys.native(),
                 workspace.ec.native_ptr(),
                 &mut workspace.budget.0,
                 buffer(workspace.scratch),
                 receipt.as_mut_ptr(),
             )
         })?;
-        // Native confirmation publishes a borrowed receipt only after verification.
+        // SAFETY: Native confirmation publishes a borrowed receipt only after verification.
         let receipt = borrowed_span(response, unsafe { receipt.assume_init() })?;
         Ok(ConfirmedHost {
             settings: self.settings,
@@ -374,11 +360,20 @@ impl ConfirmedHost<'_, '_> {
     }
 }
 
-/// Active session storage in u64 words for the selected AES width.
+/// Native session size and alignment in bytes, or None for an unavailable width.
+pub fn storage_layout(width: KeyWidth) -> Option<core::alloc::Layout> {
+    // SAFETY: Both queries take only scalar arguments.
+    unsafe {
+        crate::scp::session_layout(
+            sys::TC_SCP11_session_size(width.bytes()),
+            sys::TC_SCP11_session_alignment(),
+        )
+    }
+}
+
+/// Required u64 words, or None if the width or slice alignment is unsupported.
 pub fn storage_words(width: KeyWidth) -> Option<usize> {
-    // SAFETY: This query has no pointer arguments.
-    let bytes = unsafe { sys::TC_SCP11_session_size(width.bytes()) };
-    (bytes != 0).then(|| bytes.div_ceil(size_of::<u64>()))
+    crate::scp::session_words(storage_layout(width)?)
 }
 
 struct MessagingStorage<'a> {
@@ -416,7 +411,7 @@ impl NativePolicy {
 
 impl SessionKeys<'_> {
     fn activate<'storage>(
-        &self,
+        mut self,
         words: &'storage mut [u64],
         mode: Mode,
         role: sys::TC_SCP_role,
@@ -424,14 +419,9 @@ impl SessionKeys<'_> {
         receipt: &[u8],
         policy: NativePolicy,
     ) -> Result<MessagingStorage<'storage>, Error> {
-        // SAFETY: The sizing query has no pointer arguments.
-        let bytes = unsafe { sys::TC_SCP11_session_size(self.native.key_length) };
-        if bytes == 0 {
-            return Err(Error::Unsupported);
-        }
-        let words = words
-            .get_mut(..bytes.div_ceil(size_of::<u64>()))
-            .ok_or(Error::Limit)?;
+        let width = KeyWidth::from_bytes(self.encryption_key().len()).ok_or(Error::Unsupported)?;
+        let required = storage_words(width).ok_or(Error::Unsupported)?;
+        let words = words.get_mut(..required).ok_or(Error::Limit)?;
         let storage = sys::TC_buffer {
             data: words.as_mut_ptr().cast(),
             capacity: size_of_val(words),
@@ -444,7 +434,7 @@ impl SessionKeys<'_> {
                 role,
                 mode as sys::TC_SCP03_mode,
                 parameters,
-                &self.native,
+                &self.native(),
                 span(receipt),
                 policy.callback,
                 policy.context,

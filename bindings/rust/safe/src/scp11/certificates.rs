@@ -1,18 +1,148 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-//! Borrowed SCP11 certificate stores and chain authorization.
+//! Borrowed SCP11 certificates, signature checks and chain authorization.
 
-use crate::{borrowed_span, span, status, Error};
+use crate::{borrowed_span, optional_borrowed_span, span, status, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_capability = "scp11-gp-certificates-core")]
+pub use crate::digest_algorithm::DigestAlgorithm;
+#[cfg(tc_capability = "scp11-gp-certificates-core")]
 use crate::{
     ec::{VerificationWorkspace, WorkBudget},
-    optional_borrowed_span,
     scp11::Curve,
 };
+
+/// Intended use declared in a GlobalPlatform certificate.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GpUsage {
+    KeyAgreement,
+    SignatureVerification,
+}
+
+/// Fields of one 7F21 GlobalPlatform certificate. Parsing checks the encoding only.
+/// Apply issuer trust, identity, usage, date and revocation policy before using its key.
+pub struct GpCertificate<'a> {
+    encoded: &'a [u8],
+    usage: GpUsage,
+    serial: &'a [u8],
+    issuer: &'a [u8],
+    subject: &'a [u8],
+    effective_date: Option<&'a [u8]>,
+    expiration_date: &'a [u8],
+    authorizations: Option<&'a [u8]>,
+    public_key: &'a [u8],
+    key_parameter_reference: &'a [u8],
+    signature: &'a [u8],
+    signed_data: &'a [u8],
+}
+
+impl<'a> GpCertificate<'a> {
+    /// Parse a complete certificate. Every field borrows the original encoding.
+    pub fn parse(encoded: &'a [u8]) -> Result<Self, Error> {
+        let mut parsed = MaybeUninit::uninit();
+        // SAFETY: The output is disjoint from encoded and initialized on success.
+        let parsed = unsafe {
+            status(sys::TC_SCP11_gp_certificate_parse(
+                span(encoded),
+                parsed.as_mut_ptr(),
+            ))?;
+            parsed.assume_init()
+        };
+        let usage = match parsed.usage {
+            sys::TC_SCP11_gp_usage_TC_SCP11_GP_KEY_AGREEMENT => GpUsage::KeyAgreement,
+            sys::TC_SCP11_gp_usage_TC_SCP11_GP_SIGNATURE_VERIFICATION => {
+                GpUsage::SignatureVerification
+            }
+            _ => return Err(Error::NativeFailure),
+        };
+        Ok(Self {
+            encoded,
+            usage,
+            serial: borrowed_span(encoded, parsed.serial)?,
+            issuer: borrowed_span(encoded, parsed.issuer)?,
+            subject: borrowed_span(encoded, parsed.subject)?,
+            effective_date: optional_borrowed_span(encoded, parsed.effective_date)?,
+            expiration_date: borrowed_span(encoded, parsed.expiration_date)?,
+            authorizations: optional_borrowed_span(encoded, parsed.authorizations)?,
+            public_key: borrowed_span(encoded, parsed.point)?,
+            key_parameter_reference: borrowed_span(encoded, parsed.key_parameter_reference)?,
+            signature: borrowed_span(encoded, parsed.signature)?,
+            signed_data: borrowed_span(encoded, parsed.signed_data)?,
+        })
+    }
+
+    /// Check only the fixed-width r || s signature with a trusted issuer's SEC 1 point.
+    /// Supply the issuer's SHA-256, SHA-384 or SHA-512 algorithm. The native verifier
+    /// reads the original certificate again. Use [CertificateStore::authorize_gp] for a chain.
+    #[cfg(tc_capability = "scp11-gp-certificates-core")]
+    pub fn verify_signature(
+        &self,
+        issuer_curve: Curve,
+        digest: DigestAlgorithm,
+        issuer_public: &[u8],
+        workspace: &mut VerificationWorkspace,
+        budget: &mut WorkBudget,
+    ) -> Result<(), Error> {
+        // SAFETY: The workspace and budget are exclusive. Both inputs remain readable.
+        status(unsafe {
+            sys::TC_SCP11_gp_certificate_verify_signature(
+                span(self.encoded),
+                issuer_curve as sys::TC_EC_curve,
+                digest.native(),
+                span(issuer_public),
+                workspace.native_ptr(),
+                &mut budget.0,
+            )
+        })
+    }
+
+    /// Complete original 7F21 object.
+    pub const fn encoded(&self) -> &'a [u8] {
+        self.encoded
+    }
+    pub const fn usage(&self) -> GpUsage {
+        self.usage
+    }
+    pub const fn serial(&self) -> &'a [u8] {
+        self.serial
+    }
+    pub const fn issuer(&self) -> &'a [u8] {
+        self.issuer
+    }
+    pub const fn subject(&self) -> &'a [u8] {
+        self.subject
+    }
+    /// Optional packed BCD date in YYYYMMDD order.
+    pub const fn effective_date(&self) -> Option<&'a [u8]> {
+        self.effective_date
+    }
+    /// Packed BCD date in YYYYMMDD order.
+    pub const fn expiration_date(&self) -> &'a [u8] {
+        self.expiration_date
+    }
+    /// Optional BF20 contents. Authenticate the chain before applying any grants.
+    pub const fn authorizations(&self) -> Option<&'a [u8]> {
+        self.authorizations
+    }
+    /// Uncompressed SEC 1 point. Check the key parameters and point before use.
+    pub const fn public_key(&self) -> &'a [u8] {
+        self.public_key
+    }
+    pub const fn key_parameter_reference(&self) -> &'a [u8] {
+        self.key_parameter_reference
+    }
+    /// Raw contents of tag 5F37.
+    pub const fn signature(&self) -> &'a [u8] {
+        self.signature
+    }
+    /// Exact TLVs covered by the signature, excluding the 7F21 header and 5F37 field.
+    pub const fn signed_data(&self) -> &'a [u8] {
+        self.signed_data
+    }
+}
 
 /// The encoding used by all certificates in one BF21 store.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
