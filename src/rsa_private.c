@@ -21,7 +21,7 @@
 
 #if TC_RSA_PRIVATE_EXP_MASK
 /* Secret exponentiation in the mode the build selects. table is the window
- * table region of the workspace; the binary ladder leaves it unused. */
+ * table region of the workspace. The binary ladder leaves it unused. */
 static void tc_rsa_power(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent, size_t width,
                          const tc_mp_word* one, const tc_mp_modulus* m, tc_mp_word* table,
                          tc_mp_word* temporary)
@@ -300,8 +300,13 @@ TC_RSA_result tc_rsa_crt_consistent(const tc_rsa_private_view* key, tc_mp_scratc
   tc_mp_from_be_padded(p, p_bytes.data, p_bytes.length, length);
   tc_mp_from_be_padded(q, q_bytes.data, q_bytes.length, length);
   tc_mp_from_be_padded(d, d_bytes.data, d_bytes.length, length);
+  /* RFC 8017 3.2 requires odd prime factors. The low-limb decrement needs oddness. */
+  if (!(p[0] & q[0] & 1u)) {
+    TC_secure_zero(scratch, required * sizeof *scratch);
+    return TC_RSA_INVALID;
+  }
   --p[0];
-  --q[0]; /* Validated factors are odd; subtraction needs no borrow. */
+  --q[0];
   const tc_mp_word* factors[] = {p, q};
   const TC_bytes exponents[] = {dp_bytes, dq_bytes};
   unsigned matches = 1;
@@ -376,6 +381,93 @@ TC_RSA_result tc_rsa_crt_derive(const tc_rsa_private_view* key, tc_mp_scratch ar
 #endif
 
 #if TC_RSA_CRT_PRIVATE_MASK
+/* Each pair of half-width operands occupies one modulus-width region.
+ * Both prime operations reuse the same arithmetic scratch. */
+typedef struct {
+  size_t h;
+  tc_mp_word* factors;
+  tc_mp_word* residues;
+  tc_mp_word* results;
+  tc_mp_word* value;
+  tc_mp_word* temporary;
+} tc_rsa_crt_workspace;
+
+static tc_mp_modulus tc_rsa_crt_field(const tc_rsa_crt_workspace* ws, size_t offset)
+{
+  const tc_mp_word* prime = ws->factors + offset;
+  tc_mp_word* product = ws->temporary + ws->h;
+  return (tc_mp_modulus){prime, ws->h, tc_mp_montgomery_factor(prime[0]), product,
+                         product + 2 * ws->h + 2};
+}
+
+static void tc_rsa_crt_powers(const tc_rsa_crt_workspace* ws, const TC_bytes powers[2],
+                              tc_mp_word* table)
+{
+  const size_t h = ws->h;
+  const size_t length = h * sizeof(tc_mp_word);
+  /* Reduce the blinded input into both prime fields before reusing value
+   * for R^2 and one. The input is below n < p * R and n < q * R. */
+  for (size_t i = 0; i < 2; ++i) {
+    const tc_mp_modulus half = tc_rsa_crt_field(ws, i * h);
+    memcpy(half.product, ws->value, 2 * length);
+    tc_mp_montgomery_reduce(ws->residues + i * h, &half);
+  }
+
+  /* Process q first so R^2 mod p remains available for recombination. */
+  tc_mp_word* r2 = ws->value;
+  tc_mp_word* one = ws->value + h;
+  for (size_t pass = 0; pass < 2; ++pass) {
+    const size_t i = 1 - pass;
+    const tc_mp_modulus half = tc_rsa_crt_field(ws, i * h);
+    tc_mp_word* base = ws->residues + i * h;
+    tc_mp_word* result = ws->results + i * h;
+    tc_mp_montgomery_r2(r2, half.p, h, half.reduced);
+    memset(one, 0, length);
+    one[0] = 1;
+    tc_mp_montgomery(one, one, r2, &half);
+    /* Two multiplications by R^2 take the reduced input from x/R to xR. */
+    tc_mp_montgomery(base, base, r2, &half);
+    tc_mp_montgomery(base, base, r2, &half);
+    tc_rsa_power(result, base, powers[i], length, one, &half, table, ws->temporary);
+    memset(ws->temporary, 0, length);
+    ws->temporary[0] = 1;
+    tc_mp_montgomery(result, result, ws->temporary, &half);
+  }
+}
+
+/* Garner recombination: m2 + q * ((m1-m2) * qInv mod p). m2 and the
+ * product with qInv are below p * R, so the same reduction serves. */
+static void tc_rsa_crt_recombine(const tc_rsa_crt_workspace* ws, TC_bytes inverse)
+{
+  const size_t h = ws->h;
+  const size_t length = h * sizeof(tc_mp_word);
+  const tc_mp_modulus prime = tc_rsa_crt_field(ws, 0);
+  const tc_mp_word* m1 = ws->results;
+  const tc_mp_word* m2 = ws->results + h;
+  tc_mp_word* m2_mod_p = ws->residues;
+  tc_mp_word* delta = ws->residues + h;
+  const tc_mp_word* r2 = ws->value;
+  tc_mp_word* q_inverse = ws->value + h;
+  memcpy(prime.product, m2, length);
+  memset(prime.product + h, 0, length);
+  tc_mp_montgomery_reduce(m2_mod_p, &prime);
+  tc_mp_montgomery(m2_mod_p, m2_mod_p, r2, &prime);
+  tc_mp_sub_mod(delta, m1, m2_mod_p, prime.p, h);
+  tc_mp_from_be_padded(q_inverse, inverse.data, inverse.length, length);
+  tc_mp_multiply(prime.product, delta, q_inverse, h);
+  tc_mp_montgomery_reduce(delta, &prime);
+  tc_mp_montgomery(delta, delta, r2, &prime);
+
+  /* R^2 and qInv are dead, so their storage now holds the full result. */
+  tc_mp_multiply(ws->value, ws->factors + h, delta, h);
+  tc_mp_wide carry = 0;
+  for (size_t i = 0; i < 2 * h; ++i) {
+    carry += (tc_mp_wide)ws->value[i] + (i < h ? m2[i] : 0);
+    ws->value[i] = (tc_mp_word)carry;
+    carry >>= TC_MP_WORD_BITS;
+  }
+}
+
 TC_RSA_result tc_rsa_crt_private_operation(const tc_rsa_private_view* key, const uint8_t* input,
                                            uint8_t* output, const tc_rsa_random* rng,
                                            tc_mp_scratch area, uint32_t* work)
@@ -392,7 +484,8 @@ TC_RSA_result tc_rsa_crt_private_operation(const tc_rsa_private_view* key, const
   const size_t prime_length = length / 2;
   const size_t required = TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(length * 8);
   const uint32_t operations = tc_rsa_private_base_cost(length, exponent_length, 1);
-  const TC_bytes fields[] = {key->p, key->q, key->dp, key->dq, key->q_inverse};
+  const TC_bytes p = key->p, q = key->q, q_inverse = key->q_inverse;
+  const TC_bytes powers[] = {key->dp, key->dq};
   if (!max_attempts || scratch_words < required || *work < operations)
     return TC_RSA_LIMIT;
   *work -= operations;
@@ -438,71 +531,11 @@ TC_RSA_result tc_rsa_crt_private_operation(const tc_rsa_private_view* key, const
   temporary[0] = 1;
   tc_mp_montgomery(value, value, temporary, &field);
 
-  tc_mp_word* p = factors;
-  tc_mp_word* q = factors + h;
-  tc_mp_from_be_padded(p, fields[0].data, fields[0].length, prime_length);
-  tc_mp_from_be_padded(q, fields[1].data, fields[1].length, prime_length);
-  /* Each exponentiation uses the same bounded half-width arithmetic arena.
-   * The value is below n < p * R, so one Montgomery reduction followed by two
-   * multiplications by R^2 brings it into each prime field in Montgomery
-   * form. The pass over q runs first so that R^2 mod p remains for the
-   * recombination. */
-  const TC_bytes powers[] = {fields[2], fields[3]};
-  tc_mp_word* moduli[] = {p, q};
-  tc_mp_word* bases[] = {residues, residues + h};
-  tc_mp_word* outputs[] = {results, results + h};
-  tc_mp_word* half_r2 = value;
-  tc_mp_word* half_one = value + h;
-  tc_mp_word* half_temporary = arena;
-  tc_mp_word* half_product = half_temporary + h;
-  tc_mp_word* half_reduced = half_product + 2 * h + 2;
-  for (size_t i = 0; i < 2; ++i) {
-    const tc_mp_word factor = tc_mp_montgomery_factor(moduli[i][0]);
-    const tc_mp_modulus half = {moduli[i], h, factor, half_product, half_reduced};
-    memcpy(half_product, value, length);
-    tc_mp_montgomery_reduce(bases[i], &half);
-  }
-  for (size_t pass = 0; pass < 2; ++pass) {
-    const size_t i = 1 - pass;
-    const tc_mp_word factor = tc_mp_montgomery_factor(moduli[i][0]);
-    const tc_mp_modulus half = {moduli[i], h, factor, half_product, half_reduced};
-    tc_mp_montgomery_r2(half_r2, moduli[i], h, half_reduced);
-    memset(half_one, 0, prime_length);
-    half_one[0] = 1;
-    tc_mp_montgomery(half_one, half_one, half_r2, &half);
-    tc_mp_montgomery(bases[i], bases[i], half_r2, &half);
-    tc_mp_montgomery(bases[i], bases[i], half_r2, &half);
-    tc_rsa_power(outputs[i], bases[i], powers[i], prime_length, half_one, &half, table,
-                 half_temporary);
-    memset(half_temporary, 0, prime_length);
-    half_temporary[0] = 1;
-    tc_mp_montgomery(outputs[i], outputs[i], half_temporary, &half);
-  }
-
-  /* Garner recombination: m2 + q * ((m1-m2) * qInv mod p). m2 and the
-   * product with qInv are below p * R, so the same reduction serves. */
-  tc_mp_word* m1 = results;
-  tc_mp_word* m2 = results + h;
-  tc_mp_word* m2_mod_p = residues;
-  tc_mp_word* delta = residues + h;
-  tc_mp_word* q_inverse = half_one;
-  const tc_mp_modulus prime = {p, h, tc_mp_montgomery_factor(p[0]), half_product, half_reduced};
-  memcpy(half_product, m2, prime_length);
-  memset(half_product + h, 0, prime_length);
-  tc_mp_montgomery_reduce(m2_mod_p, &prime);
-  tc_mp_montgomery(m2_mod_p, m2_mod_p, half_r2, &prime);
-  tc_mp_sub_mod(delta, m1, m2_mod_p, p, h);
-  tc_mp_from_be_padded(q_inverse, fields[4].data, fields[4].length, prime_length);
-  tc_mp_multiply(half_product, delta, q_inverse, h);
-  tc_mp_montgomery_reduce(delta, &prime);
-  tc_mp_montgomery(delta, delta, half_r2, &prime);
-  tc_mp_multiply(value, q, delta, h);
-  tc_mp_wide carry = 0;
-  for (size_t i = 0; i < n; ++i) {
-    carry += (tc_mp_wide)value[i] + (i < h ? m2[i] : 0);
-    value[i] = (tc_mp_word)carry;
-    carry >>= TC_MP_WORD_BITS;
-  }
+  tc_mp_from_be_padded(factors, p.data, p.length, prime_length);
+  tc_mp_from_be_padded(factors + h, q.data, q.length, prime_length);
+  const tc_rsa_crt_workspace ws = {h, factors, residues, results, value, arena};
+  tc_rsa_crt_powers(&ws, powers, table);
+  tc_rsa_crt_recombine(&ws, q_inverse);
 
   /* Unblind modulo n and verify with the public exponent before publication.
    * c holds R^2 mod n: convert value, inverse and the input back into

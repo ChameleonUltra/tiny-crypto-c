@@ -53,6 +53,12 @@ TC_CPP_NODISCARD inline bool rsa_modulus_supported(size_t bits) noexcept
 }
 
 #if TC_RSA_GENERATE_MASK
+/* TC_RSA_keygen_step_work. */
+TC_CPP_NODISCARD inline uint32_t rsa_keygen_step_work(size_t bits) noexcept
+{
+  return ::TC_RSA_keygen_step_work(bits);
+}
+
 TC_CPP_NODISCARD inline rsa_result rsa_keygen_init(rsa_keygen_state& state, size_t bits,
                                                    const rsa_keygen_output& output,
                                                    rsa_keygen_limits limits,

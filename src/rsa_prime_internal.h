@@ -33,8 +33,8 @@ static inline void tc_rsa_mask_candidate_width(uint8_t* sampled, const uint8_t* 
 
 /* Turn random octets into a Miller-Rabin base for odd p. The octets are
  * masked to the candidate's bit width, and the base is accepted only when
- * 1 < base < p - 1 (FIPS 186-5 B.3.1). last and temporary are n-limb scratch;
- * bytes may alias temporary. */
+ * 1 < base < p - 1 (FIPS 186-5 B.3.1). The two scratch regions, last and
+ * temporary, each use n limbs. The bytes input may alias temporary. */
 static inline int tc_rsa_witness_sample(tc_mp_word* base, uint8_t* bytes, TC_bytes candidate_bytes,
                                         size_t length, const tc_mp_word* p, size_t n,
                                         tc_mp_word* scratch)
@@ -56,7 +56,7 @@ static inline int tc_rsa_witness_sample(tc_mp_word* base, uint8_t* bytes, TC_byt
 
 /* Test an odd candidate using independent uniformly random bases.
  * length selects the working width, a limb multiple at most TC_RSA_MAX_MODULUS_BYTES.
- * The candidate fits that width; leading zero bytes are accepted.
+ * The candidate must fit that width, including any leading zero bytes.
  * Caller selects rounds and bounds total RNG requests with max_attempts.
  * Inputs, scratch (12n+2 limbs), work and RNG state are disjoint.
  * Work counts limb scans, modular operations and RNG requests. The exact prime

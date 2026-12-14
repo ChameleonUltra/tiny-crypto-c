@@ -62,7 +62,7 @@ TC_MP_ARITH int tc_mp_inverse(tc_mp_word* out, const tc_mp_word* a, const tc_mp_
                               tc_mp_word* scratch);
 /* Greatest common divisor of nonzero a and b with a fixed iteration count
  * (binary GCD after Stein). out has n limbs. scratch has 3n limbs and is
- * disjoint from the inputs and out; the caller wipes it. Loop bounds and
+ * disjoint from the inputs and out. The caller wipes it. Loop bounds and
  * memory access depend only on n. */
 TC_MP_ARITH void tc_mp_gcd(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b, size_t n,
                            tc_mp_word* scratch);

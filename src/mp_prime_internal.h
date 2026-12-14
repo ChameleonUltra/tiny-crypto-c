@@ -11,7 +11,7 @@
 TC_MP_ARITH size_t tc_mp_miller_rabin_prepare(const tc_mp_word* p, size_t n, tc_mp_word* scratch);
 
 /* Base satisfies 1 < base < p-1. Reuse the unchanged candidate and prepared
- * scratch; rows four onward are temporary. Return 1 for a passing round. */
+ * scratch. Rows four onward are temporary. Return 1 for a passing round. */
 TC_MP_ARITH int tc_mp_miller_rabin_round(const tc_mp_word* p, const tc_mp_word* base, size_t n,
                                          size_t twos, tc_mp_word* scratch);
 

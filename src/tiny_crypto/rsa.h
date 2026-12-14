@@ -205,24 +205,31 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits);
 int TC_RSA_modulus_supported(size_t bits);
 
 #if TC_RSA_GENERATE_MASK
-/* Generate a two-prime RSA key with e = 65537 and d = e^-1 mod LCM(p-1, q-1)
+/* Work budget that lets any generation phase advance. Zero for a disabled size. */
+uint32_t TC_RSA_keygen_step_work(size_t bits);
+
+/* Begin generating a two-prime RSA key with e = 65537 and d = e^-1 mod LCM(p-1, q-1)
  * under FIPS 186-5 appendices A.1.1 and A.1.3, with probable primes from 65
  * Miller-Rabin rounds each (appendix B.3.1). Output capacities must be at
  * least bits/8 for modulus and d, bits/16 for p and q, and three bytes for
  * e. Scratch needs TC_RSA_KEYGEN_WORKSPACE_WORDS(bits) limbs. Output buffers
  * remain unchanged until a complete key is published. Scratch, state,
  * outputs, their metadata and the workspace descriptor must be mutually
- * disjoint. Zero-initialize state before the first init.
+ * disjoint. Zero-initialize state before the first init. The state copies
+ * the descriptors and borrows the output buffers and scratch until
+ * generation finishes or the caller clears the state.
  *
- * init:
  * TC_RSA_ARGUMENT     NULL pointer or buffer, misaligned scratch, overlap or
  *                     an active state.
  * TC_RSA_UNSUPPORTED  another key size.
  * TC_RSA_LIMIT        a zero limit, or a buffer or scratch shorter than
  *                     required.
- * Failures leave state, outputs and scratch unchanged. Charges no work.
- *
- * step performs at most work->remaining units and returns
+ * Failures leave state, outputs and scratch unchanged. Charges no work. */
+TC_RSA_result TC_RSA_keygen_init(TC_RSA_keygen_state* state, size_t bits,
+                                 const TC_RSA_keygen_output* output, TC_RSA_keygen_limits limits,
+                                 const TC_RSA_workspace* workspace);
+
+/* Advance key generation by at most work->remaining units. Return
  * TC_RSA_IN_PROGRESS when more work is needed, with work reduced by the
  * units completed. TC_RSA_KEYGEN_STEP_WORK(bits) lets every pending unit
  * make progress. limits.candidate_attempts bounds prime candidates and
@@ -239,17 +246,13 @@ int TC_RSA_modulus_supported(size_t bits);
  * TC_RSA_CANCELLED    cancel returned nonzero.
  * TC_RSA_ERROR        an RNG request failed.
  *
- * LIMIT, CANCELLED and ERROR clear state and wipe retained candidates.
- * clear wipes state and its scratch. It accepts NULL. Call it whenever
- * abandoning an in-progress generation. */
-/* Work budget that lets any generation phase advance. Zero for a disabled size. */
-uint32_t TC_RSA_keygen_step_work(size_t bits);
-TC_RSA_result TC_RSA_keygen_init(TC_RSA_keygen_state* state, size_t bits,
-                                 const TC_RSA_keygen_output* output, TC_RSA_keygen_limits limits,
-                                 const TC_RSA_workspace* workspace);
+ * LIMIT, CANCELLED and ERROR clear state and wipe retained candidates. */
 TC_RSA_result TC_RSA_keygen_step(TC_RSA_keygen_state* state, TC_random_source random,
                                  TC_RSA_cancel_fn cancel, void* cancel_context,
                                  TC_work_budget* work);
+
+/* Wipe the state and active scratch when abandoning key generation.
+ * The caller owns the output buffers. NULL is ignored. */
 void TC_RSA_keygen_clear(TC_RSA_keygen_state* state);
 #endif
 
@@ -553,9 +556,9 @@ uint32_t TC_RSA_validation_work(size_t bits, size_t attempts);
  * TC_RSA_VALIDATE_WORKSPACE_WORDS limbs.
  *
  * The FIPS 186-5 appendix A.1.1 criteria are checked in addition to the
- * component equations: sqrt(2) 2^(nlen/2 - 1) <= p, q; |p - q| >
- * 2^(nlen/2 - 100); 2^(nlen/2) < d < LCM(p - 1, q - 1); and e d = 1 mod
- * LCM(p - 1, q - 1). exponent_policy selects the public exponent range:
+ * component equations. Let k = nlen/2. Require sqrt(2) 2^(k - 1) <= p, q
+ * and |p - q| > 2^(k - 100). Also check 2^k < d < LCM(p - 1, q - 1) and
+ * e d = 1 mod LCM(p - 1, q - 1). exponent_policy selects the public exponent range:
  * TC_RSA_EXPONENT_FIPS requires TC_RSA_exponent_in_fips_range, and
  * TC_RSA_EXPONENT_ANY_ODD accepts any odd 3 <= e < n. Every other criterion
  * applies under both policies.

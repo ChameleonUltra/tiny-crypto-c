@@ -35,14 +35,14 @@ TC_TEST(vectors)
   file = fopen(vector_path, "r");
   munit_assert_not_null(file);
   while (fgets(line, sizeof line, file)) {
-    char *fields[6], *token = strtok(line, " \t\r\n");
+    char *fields[7], *token = strtok(line, " \t\r\n");
     size_t columns = 0;
     while (token) {
-      munit_assert_size(columns, <, 6);
+      munit_assert_size(columns, <, 7);
       fields[columns++] = token;
       token = strtok(NULL, " \t\r\n");
     }
-    munit_assert_size(columns, ==, 6);
+    munit_assert_size(columns, ==, 7);
     size_t nl = tc_test_hex(fields[0], n, sizeof n);
     size_t el = tc_test_hex(fields[1], e, sizeof e);
     size_t dl = tc_test_hex(fields[2], d, sizeof d);
@@ -65,9 +65,12 @@ TC_TEST(vectors)
                                               ? TC_RSA_EXPONENT_FIPS
                                               : TC_RSA_EXPONENT_ANY_ODD;
     TC_RSA_result result = TC_RSA_validate_private_key(&key, policy, &workspace, &execution);
-    if (result != TC_RSA_OK)
-      munit_errorf("NIST RSA KeyGen record %s: status %d", fields[5], result);
-    if (count == 0) {
+    const int invalid = strcmp(fields[6], "invalid") == 0;
+    munit_assert_true(invalid || strcmp(fields[6], "valid") == 0);
+    if (result != (invalid ? TC_RSA_INVALID : TC_RSA_OK))
+      munit_errorf("NIST RSA KeyGen record %s: expected %s, status %d", fields[5], fields[6],
+                   result);
+    if (count == 0 && !invalid) {
       p[pl - 1] ^= 1u;
       result = TC_RSA_validate_private_key(&key, policy, &workspace, &execution);
       munit_assert_int(result, !=, TC_RSA_OK);
@@ -77,7 +80,7 @@ TC_TEST(vectors)
   }
   munit_assert_int(ferror(file), ==, 0);
   munit_assert_int(fclose(file), ==, 0);
-  munit_assert_size(count, >, 0);
+  tc_test_report_records(count);
   return MUNIT_OK;
 }
 

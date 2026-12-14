@@ -62,6 +62,8 @@ TEST_CASE("RSA key generation state wrappers")
   tiny_crypto::rsa_keygen_state state = {};
   auto workspace = tiny_crypto::rsa_workspace_for(words);
   CHECK(tiny_crypto::rsa_keygen_init(state, 1024, output, {1, 1}, workspace) == TC_RSA_OK);
+  CHECK(tiny_crypto::rsa_keygen_step_work(1024) == TC_RSA_keygen_step_work(1024));
+  CHECK(tiny_crypto::rsa_keygen_step_work(1536) == 0);
   tiny_crypto::rsa_keygen_clear(state);
   CHECK(state.marker == 0);
 }

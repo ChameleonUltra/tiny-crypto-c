@@ -805,6 +805,23 @@ static MunitResult crt_components(const MunitParameter params[], void* user)
     if (scenario)
       bytes[field][values[field].length - 1] ^= 2;
   }
+  /* These components satisfy the CRT equations despite an even factor. */
+  static const uint8_t small[] = {1, 2, 3, 4, 5, 7, 11};
+  const TC_bytes one = {small, 1}, two = {small + 1, 1}, three = {small + 2, 1},
+                 four = {small + 3, 1}, five = {small + 4, 1}, seven = {small + 5, 1},
+                 eleven = {small + 6, 1};
+  const tc_rsa_private_view even_factors[] = {
+      {&unchecked_public, eleven, four, five, 1, two, three, one},
+      {&unchecked_public, eleven, seven, four, 1, five, two, two}};
+  for (size_t i = 0; i < sizeof even_factors / sizeof *even_factors; ++i) {
+    memset(scratch, 0xa5, sizeof scratch);
+    uint32_t work = cost;
+    munit_assert_int(
+        tc_rsa_crt_consistent(&even_factors[i], (tc_mp_scratch){scratch, required}, &work), ==,
+        TC_RSA_INVALID);
+    munit_assert_size(work, ==, 0);
+    munit_assert_true(tc_test_all_zero(scratch, required * sizeof *scratch));
+  }
   /* Adding the corresponding modulus preserves the congruence but exceeds
    * the CRT component's range. */
   for (size_t field = 3; field < 6; ++field) {
