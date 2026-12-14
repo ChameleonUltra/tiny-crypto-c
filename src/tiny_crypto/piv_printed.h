@@ -13,11 +13,13 @@
 extern "C" {
 #endif
 
+/** Selects a printed-information container or its inner contents. */
 typedef enum { TC_PIV_PRINTED_CONTENTS, TC_PIV_PRINTED_CONTAINER } TC_PIV_printed_encoding;
 
-/* Choose the profile for the application that supplied the object. */
+/** Choose the profile for the application that supplied the object. */
 typedef enum { TC_PIV_PRINTED_PROFILE_PIV, TC_PIV_PRINTED_PROFILE_TWIC } TC_PIV_printed_profile;
 
+/** Borrowed printed-information fields from a card object. */
 typedef struct {
   TC_bytes name;
   TC_bytes employee_affiliation;
@@ -30,7 +32,7 @@ typedef struct {
 } TC_PIV_printed;
 
 #if TC_PIV_EXPOSE_PRINTED
-/* Parse a PIV Printed Information object (SP 800-73-5 Part 1 section 3.3.1
+/** Parse a PIV Printed Information object (SP 800-73-5 Part 1 section 3.3.1
  * and Table 15) or decrypted TWIC DFC109 contents (TWIC Part 2 v5 section
  * 4.7.2). CONTAINER includes the outer 53 object and CONTENTS starts with the
  * first field.
@@ -56,7 +58,7 @@ TC_TLV_result TC_PIV_printed_read(TC_bytes input, TC_PIV_printed_encoding encodi
   (TC_ENABLE_PIV_OBJECTS ||                                                                        \
    (TC_PIV_EXPOSE_PRINTED && TC_ENABLE_PIV_CHUID && TC_X509_TIME_SELECTED(COMPARE)))
 #if TC_PIV_HAS_PRINTED_EXPIRATION
-/* Require the printed expiration date to equal the authenticated CHUID
+/** Require the printed expiration date to equal the authenticated CHUID
  * expiration (8 bytes, YYYYMMDD) and at to fall on or before the last second
  * of that day in UTC. printed, chuid_expiration and at are borrowed for the
  * call. valid must be disjoint from them. Charges no work.

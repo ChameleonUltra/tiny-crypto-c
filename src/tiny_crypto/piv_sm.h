@@ -23,8 +23,9 @@
 
 #define TC_PIV_SM_AUTHENTICATED_SPANS_MAX 8
 
+/** Chooses the cryptographic suite for PIV secure messaging. */
 typedef enum { TC_PIV_SM_CS2 = 0x27, TC_PIV_SM_CS7 = 0x2e } TC_PIV_SM_suite;
-/* IDLE holds no session. ESTABLISHING follows begin and awaits finish. READY
+/** IDLE holds no session. ESTABLISHING follows begin and awaits finish. READY
  * accepts one protect call. PENDING awaits the response to that command. */
 typedef enum {
   TC_PIV_SM_IDLE = 0,
@@ -33,7 +34,7 @@ typedef enum {
   TC_PIV_SM_PENDING
 } TC_PIV_SM_state;
 
-/* Zero-initialize before first use. Treat members as private and read the
+/** Zero-initialize before first use. Treat members as private and read the
  * state with TC_PIV_SM_get_state. Never copy a live session, because the copy
  * would reuse keys and counters. Clear when the card is removed or transport
  * delivery becomes uncertain. */
@@ -52,6 +53,7 @@ typedef struct TC_PIV_SM {
   uint8_t suite, state;
 } TC_PIV_SM;
 
+/** Temporary storage for establishing and processing a PIV secure channel. */
 typedef struct TC_PIV_SM_workspace {
   union {
     TC_EC_workspace ec;
@@ -66,7 +68,7 @@ typedef struct TC_PIV_SM_workspace {
   uint8_t secret[TC_PIV_SM_COORDINATE_BYTES];
 } TC_PIV_SM_workspace;
 
-/* Fields emitted by session setup. Spans borrow session storage and remain
+/** Fields emitted by session setup. Spans borrow session storage and remain
  * valid until the session changes or is cleared. Protocol encoders decide how
  * these fields are carried. */
 typedef struct {
@@ -74,7 +76,7 @@ typedef struct {
   TC_PIV_SM_suite suite;
 } TC_PIV_SM_handshake;
 
-/* Peer fields decoded from the card's key establishment response
+/** Peer fields decoded from the card's key establishment response
  * (SP 800-73-5 Part 2 section 4.1, step C11). certificate is the exact encoded
  * CVC used by the key-derivation transcript. card_control is the received
  * CB_ICC byte. Pass it unchanged so finish can check it and bind it into
@@ -84,7 +86,7 @@ typedef struct {
   uint8_t card_control;
 } TC_PIV_SM_peer;
 
-/* authenticated is an ordered list of already-framed bytes. It may include
+/** authenticated is an ordered list of already-framed bytes. It may include
  * the ciphertext output span so a protocol layer can authenticate its encoded
  * header, ciphertext and trailing fields without copying. */
 typedef struct {
@@ -94,6 +96,7 @@ typedef struct {
   size_t authenticated_count;
 } TC_PIV_SM_protect_request;
 
+/** Protected response and destination buffers for one secure messaging exchange. */
 typedef struct {
   TC_bytes ciphertext, tag;
   const TC_bytes* authenticated;
@@ -117,15 +120,15 @@ extern "C" {
  * under the exact TC_EC_operation_work cost of one operation. */
 
 #if TC_PIV_SM_CORE
-/* Wipe session keys and counters and return to IDLE (SP 800-73-5 Part 2
+/** Wipe session keys and counters and return to IDLE (SP 800-73-5 Part 2
  * section 4.3). Accepts NULL. */
 void TC_PIV_SM_clear(TC_PIV_SM* session);
 
-/* Return the session state. NULL reports TC_PIV_SM_IDLE. Callers use it to
+/** Return the session state. NULL reports TC_PIV_SM_IDLE. Callers use it to
  * tell a retryable unprotect result from one that ended the session. */
 TC_PIV_SM_state TC_PIV_SM_get_state(const TC_PIV_SM* session);
 
-/* Start a new session and return the fields needed by a protocol handshake
+/** Start a new session and return the fields needed by a protocol handshake
  * (SP 800-73-5 Part 2 section 4.1.1). random fills the ephemeral scalar. Any
  * state is accepted. Valid arguments discard any previous session. A suite
  * that is unknown or disabled in this build is an argument error.
@@ -136,7 +139,7 @@ TC_status TC_PIV_SM_begin(TC_PIV_SM* session, TC_PIV_SM_suite suite, const uint8
                           TC_random_source random, TC_PIV_SM_handshake* handshake,
                           TC_PIV_SM_workspace* workspace);
 
-/* Authenticate the peer key through the application's trust workflow, then
+/** Authenticate the peer key through the application's trust workflow, then
  * pass that key and the unchanged decoded peer fields here. finish runs ECDH,
  * the key derivation and the key confirmation of SP 800-73-5 Part 2 sections
  * 4.1.6 and 4.1.7. Requires ESTABLISHING.
@@ -148,17 +151,17 @@ TC_status TC_PIV_SM_begin(TC_PIV_SM* session, TC_PIV_SM_suite suite, const uint8
 TC_status TC_PIV_SM_finish(TC_PIV_SM* session, const TC_PIV_SM_peer* peer,
                            TC_bytes authenticated_key, TC_PIV_SM_workspace* workspace);
 
-/* 1 when READY or PENDING and certificate is the exact CVC bound into the
+/** 1 when READY or PENDING and certificate is the exact CVC bound into the
  * authenticated key-establishment transcript, else 0. */
 int TC_PIV_SM_peer_matches(const TC_PIV_SM* session, TC_bytes certificate);
 
-/* Store the padded ciphertext size for plaintext_length. Padding always adds
+/** Store the padded ciphertext size for plaintext_length. Padding always adds
  * 1 to 16 bytes, so a multiple of 16 grows by a full block. Empty plaintext
  * has an empty ciphertext. Returns TC_ERROR for a NULL output or when the size
  * exceeds SIZE_MAX, leaving *ciphertext_length unchanged. */
 TC_status TC_PIV_SM_ciphertext_size(size_t plaintext_length, size_t* ciphertext_length);
 
-/* Encrypt plaintext and authenticate the supplied ordered spans (SP 800-73-5
+/** Encrypt plaintext and authenticate the supplied ordered spans (SP 800-73-5
  * Part 2 sections 4.2.2 to 4.2.4). The caller owns all protocol framing and
  * places the ciphertext span in authenticated where its protocol requires it.
  * Ciphertext storage may overlap authenticated spans. Keep plaintext
@@ -172,7 +175,7 @@ TC_status TC_PIV_SM_protect(TC_PIV_SM* session, const TC_PIV_SM_protect_request*
                             size_t* ciphertext_length, TC_buffer tag,
                             TC_PIV_SM_workspace* workspace);
 
-/* Authenticate ordered response spans, then decrypt and check padding
+/** Authenticate ordered response spans, then decrypt and check padding
  * (SP 800-73-5 Part 2 sections 4.2.5 and 4.2.6).
  * Plaintext is released only after authentication. Requires PENDING.
  * plaintext is disjoint from every input, or exactly request->ciphertext.data

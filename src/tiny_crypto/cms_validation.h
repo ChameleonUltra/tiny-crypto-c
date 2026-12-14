@@ -18,7 +18,7 @@
 extern "C" {
 #endif
 
-/* Signer path policy. path governs the signer certificate path. verification
+/** Signer path policy. path governs the signer certificate path. verification
  * governs envelope parsing, signed attributes and the SignerInfo signature. The
  * candidate limits bound the embedded and external certificates examined. */
 typedef struct {
@@ -29,6 +29,7 @@ typedef struct {
 
 enum { TC_CMS_SIGNED_DIGEST_BYTES = 64 };
 
+/** Certificate path scratch space for a CMS signer. */
 typedef struct {
   TC_X509_path_workspace validation;
   TC_X509_search_workspace search;
@@ -42,7 +43,7 @@ typedef struct {
   size_t signed_digest_capacity;
 } TC_CMS_path_workspace;
 
-/* One signer whose path is built.
+/** One signer whose path is built.
  * - signer comes from a SignerInfo reader and retains stable input.
  * - content_type and digest are the eContentType OID contents and the content
  *   digest under SignerInfo.digest_algorithm.
@@ -54,7 +55,7 @@ typedef struct {
   TC_bytes content_type, digest, certificates, signer_certificate;
 } TC_CMS_signer_path_request;
 
-/* One SignedData message.
+/** One SignedData message.
  * - encoded is the complete ContentInfo, and signer_index selects a SignerInfo.
  * - expected_type is the required eContentType OID contents.
  * - detached_content holds detached_count spans hashed in array order. Empty
@@ -71,7 +72,7 @@ typedef struct {
 } TC_CMS_validation_request;
 
 #if TC_ENABLE_CMS_VALIDATION || TC_ENABLE_CMS_SIGNER_PATH
-/* Find the signer certificate of one parsed SignerInfo, verify the signature
+/** Find the signer certificate of one parsed SignerInfo, verify the signature
  * with it and build a trusted path (RFC 5652 section 5.3, RFC 5280 section
  * 6). Embedded certificates precede source candidates. The SignerInfo
  * identifier selects candidates: issuer and serial for version 1, subject key
@@ -112,7 +113,7 @@ TC_X509_path_status TC_CMS_signer_path_build(const TC_CMS_signer_path_request* r
 #endif
 
 #if TC_ENABLE_CMS_VALIDATION || TC_ENABLE_CMS_SIGNED_DATA_PATH
-/* Parse SignedData, check its content type and the signer's digest listing,
+/** Parse SignedData, check its content type and the signer's digest listing,
  * hash the attached or detached content, then run TC_CMS_signer_path_build
  * for the selected signer (RFC 5652 sections 5.1 to 5.6).
  * - request->encoded is the complete ContentInfo. Its signer_index selects a
@@ -140,6 +141,7 @@ TC_X509_path_status TC_CMS_signed_data_path_build(const TC_CMS_validation_reques
                                                   size_t* work, TC_X509_search_report* out);
 #endif
 
+/** Specifies when CMS signer validation requires revocation evidence. */
 typedef struct {
   const TC_X509_crl_index* index;
   const TC_X509_path_options* signer_policy;
@@ -148,6 +150,7 @@ typedef struct {
   TC_X509_crl_order_policy order_policy;
 } TC_CMS_revocation_policy;
 
+/** Caller storage for signer identification, certificate validation and signature checks. */
 typedef struct {
   const TC_CMS_path_workspace* path;
   TC_bytes* held_path;
@@ -166,7 +169,7 @@ typedef struct {
 } TC_CMS_credential_workspace;
 
 #if TC_ENABLE_CMS_VALIDATION
-/* Run TC_CMS_signed_data_path_build and check every path member against the
+/** Run TC_CMS_signed_data_path_build and check every path member against the
  * CRL index with TC_X509_path_check_revocation (RFC 5280 sections 6.3 and
  * 5). CRL signer paths use revocation->signer_policy with the selected
  * source and anchor, so every supplied policy field affects the result. CRL

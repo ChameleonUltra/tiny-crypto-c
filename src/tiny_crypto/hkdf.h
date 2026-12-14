@@ -51,48 +51,78 @@ extern "C" {
                                     TC_bytes info, TC_buffer output)
 
 #if TC_HKDF_CAN_EXTRACT(SHA1)
+/** Extract one SHA1 digest of pseudorandom key material from the ordered input spans. An
+ * empty salt selects the RFC 5869 zero salt. */
 TC_HKDF_DECLARE_EXTRACT(1);
 #endif
 #if TC_HKDF_CAN_EXPAND(SHA1)
+/** Expand a pseudorandom key of at least one SHA1 digest with info. Request up to 255 digest
+ * blocks in the output buffer. */
 TC_HKDF_DECLARE_EXPAND(1);
 #endif
 #if TC_HKDF_CAN_DERIVE(SHA1)
+/** Run HKDF with SHA1 over the ordered input spans. The output capacity selects the derived
+ * length. Keep output disjoint from inputs. */
 TC_HKDF_DECLARE_DERIVE(1);
 #endif
 #if TC_HKDF_CAN_EXTRACT(SHA224)
+/** Extract one SHA224 digest of pseudorandom key material from the ordered input spans. An
+ * empty salt selects the RFC 5869 zero salt. */
 TC_HKDF_DECLARE_EXTRACT(224);
 #endif
 #if TC_HKDF_CAN_EXPAND(SHA224)
+/** Expand a pseudorandom key of at least one SHA224 digest with info. Request up to 255
+ * digest blocks in the output buffer. */
 TC_HKDF_DECLARE_EXPAND(224);
 #endif
 #if TC_HKDF_CAN_DERIVE(SHA224)
+/** Run HKDF with SHA224 over the ordered input spans. The output capacity selects the derived
+ * length. Keep output disjoint from inputs. */
 TC_HKDF_DECLARE_DERIVE(224);
 #endif
 #if TC_HKDF_CAN_EXTRACT(SHA256)
+/** Extract one SHA256 digest of pseudorandom key material from the ordered input spans. An
+ * empty salt selects the RFC 5869 zero salt. */
 TC_HKDF_DECLARE_EXTRACT(256);
 #endif
 #if TC_HKDF_CAN_EXPAND(SHA256)
+/** Expand a pseudorandom key of at least one SHA256 digest with info. Request up to 255
+ * digest blocks in the output buffer. */
 TC_HKDF_DECLARE_EXPAND(256);
 #endif
 #if TC_HKDF_CAN_DERIVE(SHA256)
+/** Run HKDF with SHA256 over the ordered input spans. The output capacity selects the derived
+ * length. Keep output disjoint from inputs. */
 TC_HKDF_DECLARE_DERIVE(256);
 #endif
 #if TC_HKDF_CAN_EXTRACT(SHA384)
+/** Extract one SHA384 digest of pseudorandom key material from the ordered input spans. An
+ * empty salt selects the RFC 5869 zero salt. */
 TC_HKDF_DECLARE_EXTRACT(384);
 #endif
 #if TC_HKDF_CAN_EXPAND(SHA384)
+/** Expand a pseudorandom key of at least one SHA384 digest with info. Request up to 255
+ * digest blocks in the output buffer. */
 TC_HKDF_DECLARE_EXPAND(384);
 #endif
 #if TC_HKDF_CAN_DERIVE(SHA384)
+/** Run HKDF with SHA384 over the ordered input spans. The output capacity selects the derived
+ * length. Keep output disjoint from inputs. */
 TC_HKDF_DECLARE_DERIVE(384);
 #endif
 #if TC_HKDF_CAN_EXTRACT(SHA512)
+/** Extract one SHA512 digest of pseudorandom key material from the ordered input spans. An
+ * empty salt selects the RFC 5869 zero salt. */
 TC_HKDF_DECLARE_EXTRACT(512);
 #endif
 #if TC_HKDF_CAN_EXPAND(SHA512)
+/** Expand a pseudorandom key of at least one SHA512 digest with info. Request up to 255
+ * digest blocks in the output buffer. */
 TC_HKDF_DECLARE_EXPAND(512);
 #endif
 #if TC_HKDF_CAN_DERIVE(SHA512)
+/** Run HKDF with SHA512 over the ordered input spans. The output capacity selects the derived
+ * length. Keep output disjoint from inputs. */
 TC_HKDF_DECLARE_DERIVE(512);
 #endif
 

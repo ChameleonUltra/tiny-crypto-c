@@ -47,10 +47,12 @@
 #if TC_DES_SBOX_MODE == TC_DES_SBOX_MODE_FAST
 typedef uint32_t TC_DES_round_key[2];
 #else
+/** One round of the configured DES key schedule. Its representation depends on the S-box
+ * mode. */
 typedef uint8_t TC_DES_round_key[6];
 #endif
 
-/* Three DES schedules in encrypt, decrypt, encrypt order. */
+/** Three DES schedules in encrypt, decrypt, encrypt order. */
 typedef struct TC_DES_key_bundle {
   TC_DES_round_key schedule[48];
 } TC_DES_key_bundle;
@@ -98,7 +100,7 @@ extern "C" {
 #endif
 
 #if TC_DES_PUBLIC
-/* Wipe a DES context (subkeys and IV when present). NULL is a no-op. */
+/** Wipe a DES context (subkeys and IV when present). NULL is a no-op. */
 void TC_DES_ctx_clear(struct TC_DES_ctx* ctx);
 #endif
 
@@ -344,7 +346,7 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #define TC_DES_CMAC_TAG_MAX TC_DES_BLOCKLEN
 
 #if TC_DES_CMAC_GENERATE_ONESHOT_MASK
-/*
+/**
  * DES/3DES-CMAC (NIST SP 800-38B). One-shot.
  * Enabled key lengths are 8 (DES), 16 (two-key TDEA), and 24 (three-key TDEA).
  * The build selects key lengths separately for generation and verification.
@@ -360,20 +362,20 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  */
 TC_status TC_DES_CMAC(TC_bytes key, TC_bytes msg, TC_buffer tag);
 
-/* A short tag uses 1..TC_MIN_TAG_LEN - 1 bytes. The protocol must fix its
+/** A short tag uses 1..TC_MIN_TAG_LEN - 1 bytes. The protocol must fix its
  * length and limit failed verifications per key (SP 800-38B Appendix A.2). */
 TC_status TC_DES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag);
 #endif
 
 #if TC_DES_CMAC_VERIFY_MASK
 
-/* Recompute the CMAC and compare tag_len bytes in constant time
+/** Recompute the CMAC and compare tag_len bytes in constant time
  * (SP 800-38B section 6.3), with the same length range as TC_DES_CMAC.
  * @return TC_OK when the tag matches, TC_MISMATCH when it differs, or
  *         TC_ERROR as for TC_DES_CMAC. */
 TC_status TC_DES_CMAC_verify(TC_bytes key, TC_bytes msg, TC_bytes tag);
 
-/* Compare a short tag of 1..TC_MIN_TAG_LEN - 1 bytes. */
+/** Compare a short tag of 1..TC_MIN_TAG_LEN - 1 bytes. */
 TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag);
 #endif
 
@@ -398,6 +400,7 @@ TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
  * (P, E_K(P)) pair turn set_iv(E_K(P)) into a tag over P || M, so the caller
  * keeps MAC and cipher keys separate. See docs/api.md, Chained CMAC.
  */
+/** Key and partial block for one DES or TDEA CMAC message. */
 struct TC_DES_CMAC_ctx {
 #if (TC_DES_CMAC_STREAM_MASK & 6)
   TC_DES_key_bundle keys;
@@ -415,7 +418,7 @@ struct TC_DES_CMAC_ctx {
 #endif
 
 #if TC_DES_CMAC_GENERATE_STREAM_MASK
-/* init keys ctx and derives the subkeys. keylen must be TC_DES_KEYLEN,
+/** init keys ctx and derives the subkeys. keylen must be TC_DES_KEYLEN,
  * TC_DES_KEYLEN_2KEY (K1, K2, K1) or TC_DES_KEYLEN_3KEY, and key must be
  * disjoint from ctx. It returns TC_OK, or TC_ERROR for a NULL argument,
  * another key length, an overlap or a key refused under
@@ -434,16 +437,21 @@ struct TC_DES_CMAC_ctx {
  * unkeyed ctx. Otherwise final wipes ctx.
  * ctx_clear wipes ctx and ignores NULL. */
 TC_status TC_DES_CMAC_init(struct TC_DES_CMAC_ctx* ctx, TC_bytes key);
+/** Set the chaining value after initialization and before the first nonempty update. Supply
+ * one full cipher block. */
 TC_status TC_DES_CMAC_set_iv(struct TC_DES_CMAC_ctx* ctx, TC_bytes iv);
+/** Append another message fragment to the current CMAC. Keep input disjoint from the context. */
 TC_status TC_DES_CMAC_update(struct TC_DES_CMAC_ctx* ctx, TC_bytes data);
+/** Finish the message and write the CMAC tag to a separate output buffer. */
 TC_status TC_DES_CMAC_final(struct TC_DES_CMAC_ctx* ctx, TC_buffer tag);
+/** Wipe the DES CMAC state before releasing or reusing its storage. */
 void TC_DES_CMAC_ctx_clear(struct TC_DES_CMAC_ctx* ctx);
 #endif
 
 #endif /* DES-CMAC */
 
 #if TC_DES_ISO9797_MASK
-/*
+/**
  * ISO/IEC 9797-1:2011 MAC algorithm 1 (CBC-MAC) or 3 (retail MAC) over DES.
  *
  * Algorithm 1 runs CBC under a 16- or 24-byte TDEA bundle. ISO/IEC
@@ -476,12 +484,14 @@ typedef enum TC_DES_ISO9797_algorithm {
   TC_DES_ISO9797_ALG3_3KEY_EXTENSION = 0x103
 } TC_DES_ISO9797_algorithm;
 
+/** Selects how the last message block is padded before ISO 9797 MAC calculation. */
 typedef enum TC_DES_ISO9797_padding {
   TC_DES_ISO9797_PAD_NONE = 0,
   TC_DES_ISO9797_PAD1 = 1,
   TC_DES_ISO9797_PAD2 = 2
 } TC_DES_ISO9797_padding;
 
+/** Key, chaining state and padding selection for an incremental ISO 9797 MAC. */
 struct TC_DES_ISO9797_ctx {
 #if TC_DES_ISO9797_WIDE_SCHEDULE
   TC_DES_key_bundle keys;
@@ -498,7 +508,7 @@ struct TC_DES_ISO9797_ctx {
 };
 
 #if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_STREAM)
-/* Algorithm 1 takes a 16- or 24-byte TDEA bundle, Algorithm 3 takes exactly
+/** Algorithm 1 takes a 16- or 24-byte TDEA bundle, Algorithm 3 takes exactly
  * 16 bytes, and ALG3_3KEY_EXTENSION takes exactly 24 bytes.
  * Returns TC_OK, or TC_ERROR for a NULL argument, an unknown algorithm or
  * padding, another key length, a key that overlaps ctx or a key refused
@@ -506,37 +516,39 @@ struct TC_DES_ISO9797_ctx {
  * unchanged. Every other failure wipes ctx. */
 TC_status TC_DES_ISO9797_init(struct TC_DES_ISO9797_ctx* ctx, TC_DES_ISO9797_algorithm algorithm,
                               TC_DES_ISO9797_padding padding, TC_bytes key);
-/* Absorb msg, which may be NULL when msg_len is 0. Returns TC_OK, or
+/** Absorb msg, which may be NULL when msg_len is 0. Returns TC_OK, or
  * TC_ERROR with ctx unchanged for a NULL ctx, a NULL msg with a nonzero
  * length, msg that overlaps ctx, or an inactive or corrupted ctx. */
 TC_status TC_DES_ISO9797_update(struct TC_DES_ISO9797_ctx* ctx, TC_bytes msg);
-/* Pad, apply the output transformation and write the full 8-byte MAC.
+/** Pad, apply the output transformation and write the full 8-byte MAC.
  * Callers truncate it to leading bytes (clause 6.8). Returns TC_OK, or
  * TC_ERROR with ctx unchanged for a NULL argument, a tag that overlaps ctx,
  * or an inactive or corrupted ctx. A NONE-padded message that is empty or
  * unaligned returns TC_ERROR and wipes ctx. Every other return wipes ctx. */
 TC_status TC_DES_ISO9797_final(struct TC_DES_ISO9797_ctx* ctx, TC_buffer tag);
-/* Wipe the context. NULL is ignored. */
+/** Wipe the context. NULL is ignored. */
 void TC_DES_ISO9797_ctx_clear(struct TC_DES_ISO9797_ctx* ctx);
 #endif
 
 #if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_ONESHOT)
-/* One-shot MAC. The default form writes eight bytes and the short form
+/** One-shot MAC. The default form writes eight bytes and the short form
  * writes 4..7 bytes. Output is written last and may overlap key or msg.
  * Returns TC_ERROR with output untouched on invalid input. */
 TC_status TC_DES_ISO9797_MAC(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
                              TC_bytes key, TC_bytes msg, TC_buffer tag);
+/** Generate an ISO 9797 MAC under the short-tag policy using the selected padding rule. */
 TC_status TC_DES_ISO9797_MAC_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                        TC_DES_ISO9797_padding padding, TC_bytes key, TC_bytes msg,
                                        TC_buffer tag);
 #endif
 
 #if TC_DES_ISO9797_DIRECTION_MASK(VERIFY)
-/* Compare the full tag or its leading 4..7 bytes in constant time.
+/** Compare the full tag or its leading 4..7 bytes in constant time.
  * Return TC_OK on a match, TC_MISMATCH for a different tag, or TC_ERROR
  * for invalid input. */
 TC_status TC_DES_ISO9797_verify(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
                                 TC_bytes key, TC_bytes msg, TC_bytes tag);
+/** Check a truncated ISO 9797 MAC with the same algorithm and padding used by the sender. */
 TC_status TC_DES_ISO9797_verify_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                           TC_DES_ISO9797_padding padding, TC_bytes key,
                                           TC_bytes msg, TC_bytes tag);

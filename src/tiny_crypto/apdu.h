@@ -20,7 +20,7 @@
 extern "C" {
 #endif
 
-/* Results follow the TC_RSA_result order. INVALID is a malformed card
+/** Results follow the TC_RSA_result order. INVALID is a malformed card
  * answer. LIMIT is a short buffer, scratch, card size limit or exhausted
  * exchange budget. ARGUMENT is a NULL pointer, a bad span, a forbidden overlap
  * or a value outside the function's domain. UNSUPPORTED is a CLA outside the
@@ -34,7 +34,7 @@ typedef TC_result TC_APDU_result;
 #define TC_APDU_UNSUPPORTED TC_RESULT_UNSUPPORTED
 #define TC_APDU_ERROR TC_RESULT_ERROR
 
-/* Length-field format (ISO/IEC 7816-4 5.2). SHORT uses one-byte Lc and Le
+/** Length-field format (ISO/IEC 7816-4 5.2). SHORT uses one-byte Lc and Le
  * and chains longer command data. EXTENDED uses the short form whenever
  * Nc <= 255 and Ne <= 256, and the extended form otherwise. Select EXTENDED
  * only when the card states the capability (5.1, 12.8.1). */
@@ -55,7 +55,7 @@ typedef enum { TC_APDU_SHORT, TC_APDU_EXTENDED } TC_APDU_length_format;
 /* Response buffer bytes for nr data bytes and SW1 SW2. */
 #define TC_APDU_RESPONSE_BYTES(nr) ((size_t)(nr) + TC_APDU_STATUS_BYTES)
 
-/* One command APDU. data is borrowed and Nc = data.length, 0 to 65535. ne is
+/** One command APDU. data is borrowed and Nc = data.length, 0 to 65535. ne is
  * Ne: 0 omits the Le field, 1 to 65536 request that many bytes (256 encodes
  * short 00 and 65536 encodes extended 0000). ne is uint32_t so 65536 fits a
  * 16-bit size_t. CLA b5 (0x10) is reserved for the chaining the channel
@@ -66,14 +66,14 @@ typedef struct {
   uint8_t cla, ins, p1, p2;
 } TC_APDU_command;
 
-/* One response APDU. data borrows the response bytes before SW1 SW2. sw is
+/** One response APDU. data borrows the response bytes before SW1 SW2. sw is
  * SW1 << 8 | SW2. */
 typedef struct {
   TC_bytes data;
   uint16_t sw;
 } TC_APDU_response;
 
-/* Status classes of ISO/IEC 7816-4 5.6 Table 6. Classes are informational.
+/** Status classes of ISO/IEC 7816-4 5.6 Table 6. Classes are informational.
  * Application layers map specific values to their own meanings. */
 typedef enum {
   TC_APDU_SW_SUCCESS,     /* 9000 */
@@ -87,7 +87,7 @@ typedef enum {
 } TC_APDU_status_class;
 
 #if TC_APDU_ENABLE_COMMAND
-/* Encoded size of command in format (ISO/IEC 7816-4 5.2, cases 1 to 4E).
+/** Encoded size of command in format (ISO/IEC 7816-4 5.2, cases 1 to 4E).
  *
  * TC_APDU_ARGUMENT     NULL command or size, a span with NULL data and a
  *                      nonzero length, an unknown format, Nc above 65535, Ne
@@ -102,14 +102,14 @@ typedef enum {
 TC_APDU_result TC_APDU_command_size(const TC_APDU_command* command, TC_APDU_length_format format,
                                     size_t* size);
 
-/* Encode command into out and set *written. out must be disjoint from the
+/** Encode command into out and set *written. out must be disjoint from the
  * command data, *command and *written. Results as TC_APDU_command_size, plus
  * ARGUMENT for NULL written, out with NULL data and a nonzero capacity, or an
  * overlap, and LIMIT when out.capacity is below the size. Every failure
  * leaves out and *written unchanged. */
 TC_APDU_result TC_APDU_command_encode(const TC_APDU_command* command, TC_APDU_length_format format,
                                       TC_buffer out, size_t* written);
-/* Encode a single proprietary command, with CLA bit 8 set. Preserve the
+/** Encode a single proprietary command, with CLA bit 8 set. Preserve the
  * class byte exactly as supplied. Other arguments and results follow
  * TC_APDU_command_encode. */
 TC_APDU_result TC_APDU_proprietary_command_encode(const TC_APDU_command* command,
@@ -118,7 +118,7 @@ TC_APDU_result TC_APDU_proprietary_command_encode(const TC_APDU_command* command
 #endif
 
 #if TC_APDU_ENABLE_RESPONSE
-/* Read one response APDU. out->data borrows encoded, which stays alive and
+/** Read one response APDU. out->data borrows encoded, which stays alive and
  * unchanged while out is used.
  *
  * TC_APDU_ARGUMENT  NULL out, a span with NULL data and a nonzero length, or
@@ -132,18 +132,18 @@ TC_APDU_result TC_APDU_response_read(TC_bytes encoded, TC_APDU_response* out);
 #endif
 
 #if TC_APDU_ENABLE_STATUS
-/* Classify sw by ISO/IEC 7816-4 5.6 Table 6. */
+/** Classify sw by ISO/IEC 7816-4 5.6 Table 6. */
 TC_APDU_status_class TC_APDU_status_classify(uint16_t sw);
 #endif
 
-/* Send one command APDU and receive one complete response APDU (data, SW1,
+/** Send one command APDU and receive one complete response APDU (data, SW1,
  * SW2) into response. Write at most response.capacity bytes and set *length
  * only on TC_OK. Return TC_ERROR when delivery failed or is uncertain. The
  * call is synchronous, and command stays valid only during the call. */
 typedef TC_status (*TC_APDU_transmit)(void* context, TC_bytes command, TC_buffer response,
                                       size_t* length);
 
-/* A transmit callback and its context. The caller owns context and keeps it
+/** A transmit callback and its context. The caller owns context and keeps it
  * alive while a channel uses the transport. */
 typedef struct {
   TC_APDU_transmit transmit;
@@ -155,7 +155,7 @@ typedef struct {
  * Part 2 4.2.6 and A.4.1 use 00. */
 #define TC_APDU_GET_RESPONSE_PLAIN_CLA (1u << 0)
 
-/* Channel configuration.
+/** Channel configuration.
  * format             length-field format of every command.
  * flags              TC_APDU_GET_RESPONSE_* bits.
  * exchanges          C-RP budget for the channel lifetime, at least 1.
@@ -173,7 +173,7 @@ typedef struct {
   size_t max_response_bytes;
 } TC_APDU_channel_options;
 
-/* Exchange state over one transport. Members are private. Do not copy an
+/** Exchange state over one transport. Members are private. Do not copy an
  * initialized channel. The channel borrows the scratch buffer and the
  * transport context until TC_APDU_channel_clear. */
 typedef struct {
@@ -184,14 +184,14 @@ typedef struct {
   uint8_t format, stopped, busy;
 } TC_APDU_channel;
 
-/* Borrowed wire buffers for one transport call. A zero command length
+/** Borrowed wire buffers for one transport call. A zero command length
  * returned by resume means the exchange completed. */
 typedef struct {
   TC_bytes command;
   TC_buffer response;
 } TC_APDU_transmission;
 
-/* Internal state used by the synchronous and resumable drivers. */
+/** Internal state used by the synchronous and resumable drivers. */
 typedef struct {
   TC_buffer response;
   size_t used, high_water;
@@ -199,13 +199,14 @@ typedef struct {
   uint8_t format;
 } TC_APDU_exchange_state;
 
+/** Tracks continuation and retry state across the frames of one logical exchange. */
 typedef struct {
   TC_APDU_command command, step;
   size_t offset;
   uint8_t fragment, secure, correctable, corrected, card_stated;
 } TC_APDU_exchange_sequence;
 
-/* Members are private. Zero-initialize before first use and do not copy
+/** Members are private. Zero-initialize before first use and do not copy
  * while active. */
 typedef struct {
   TC_APDU_channel* channel;
@@ -217,12 +218,12 @@ typedef struct {
 } TC_APDU_exchange;
 
 #if TC_APDU_ENABLE_CHANNEL
-/* Open a channel driven by explicit transport steps. */
+/** Open a channel driven by explicit transport steps. */
 TC_APDU_result TC_APDU_channel_init_manual(TC_APDU_channel* channel,
                                            const TC_APDU_channel_options* options,
                                            TC_buffer scratch);
 
-/* Begin an exchange. Pass 1 to send exactly one proprietary APDU or 0
+/** Begin an exchange. Pass 1 to send exactly one proprietary APDU or 0
  * for interindustry command and response chaining. Keep the command data
  * and response buffer alive and keep the channel exclusively borrowed
  * until completion or abort. The exchange and output descriptors must
@@ -231,17 +232,17 @@ TC_APDU_result TC_APDU_exchange_begin(TC_APDU_channel* channel, TC_APDU_exchange
                                       const TC_APDU_command* command, TC_buffer response,
                                       int proprietary, TC_APDU_transmission* send);
 
-/* Report the bytes received in the last offered response buffer. A
+/** Report the bytes received in the last offered response buffer. A
  * successful result either returns another transmission or publishes out
  * and clears send. Abort if the transport fails or the exchange is dropped. */
 TC_APDU_result TC_APDU_exchange_resume(TC_APDU_exchange* exchange, size_t received,
                                        TC_APDU_transmission* send, TC_APDU_response* out);
 
-/* Stop the channel and erase pending command and response bytes. Safe to
+/** Stop the channel and erase pending command and response bytes. Safe to
  * call repeatedly on a zero-initialized or previously used exchange. */
 void TC_APDU_exchange_abort(TC_APDU_exchange* exchange);
 
-/* Start a channel. scratch holds one encoded command fragment and is wiped
+/** Start a channel. scratch holds one encoded command fragment and is wiped
  * after every transmit. TC_APDU_SHORT_COMMAND_MAX_BYTES covers every SHORT
  * command, and TC_APDU_EXTENDED_COMMAND_BYTES(nc) an EXTENDED command with nc
  * data bytes. A command that needs more scratch returns LIMIT before transmit.
@@ -255,7 +256,7 @@ void TC_APDU_exchange_abort(TC_APDU_exchange* exchange);
 TC_APDU_result TC_APDU_channel_init(TC_APDU_channel* channel, TC_APDU_transport transport,
                                     const TC_APDU_channel_options* options, TC_buffer scratch);
 
-/* Tighten the card limits (ISO/IEC 7816-4 12.8.1) and replace the channel
+/** Tighten the card limits (ISO/IEC 7816-4 12.8.1) and replace the channel
  * flags. A zero limit keeps the current one. A nonzero limit
  * replaces it only when smaller or when none was set.
  *
@@ -265,7 +266,7 @@ TC_APDU_result TC_APDU_channel_init(TC_APDU_channel* channel, TC_APDU_transport 
 TC_APDU_result TC_APDU_channel_restrict(TC_APDU_channel* channel, size_t max_command_bytes,
                                         size_t max_response_bytes, unsigned flags);
 
-/* Send command and collect the complete response in response.
+/** Send command and collect the complete response in response.
  *
  * SHORT commands with Nc above 255 are sent as 255-byte fragments with
  * CLA | 0x10 and no Le, then the last fragment with the command CLA and Le
@@ -323,7 +324,7 @@ TC_APDU_result TC_APDU_channel_restrict(TC_APDU_channel* channel, size_t max_com
 TC_APDU_result TC_APDU_transceive(TC_APDU_channel* channel, const TC_APDU_command* command,
                                   TC_buffer response, TC_APDU_response* out);
 
-/* Send one proprietary command with CLA bit 8 set. Preserve CLA and Le.
+/** Send one proprietary command with CLA bit 8 set. Preserve CLA and Le.
  * Return the first response, including 61XX or 6CXX. A command that does
  * not fit one transmission fails. The caller manages secure messaging
  * and any further exchanges. An invalid response stops the channel, including
@@ -332,10 +333,10 @@ TC_APDU_result TC_APDU_transceive_proprietary(TC_APDU_channel* channel,
                                               const TC_APDU_command* command, TC_buffer response,
                                               TC_APDU_response* out);
 
-/* Remaining exchange budget. A NULL channel has none. */
+/** Remaining exchange budget. A NULL channel has none. */
 size_t TC_APDU_channel_exchanges_left(const TC_APDU_channel* channel);
 
-/* Wipe the scratch buffer and the channel state. Accepts NULL. */
+/** Wipe the scratch buffer and the channel state. Accepts NULL. */
 void TC_APDU_channel_clear(TC_APDU_channel* channel);
 #endif
 

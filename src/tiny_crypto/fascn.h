@@ -13,6 +13,8 @@ extern "C" {
 #endif
 
 enum { TC_FASCN_BYTES = 25 };
+/** Numeric fields of a federal agency smart credential number. Use the encoder for PACS wire
+ * bytes. */
 typedef struct {
   uint64_t person;
   uint32_t credential;
@@ -21,7 +23,8 @@ typedef struct {
 } TC_FASCN;
 
 #if TC_ENABLE_FASCN
-/* Decode the 200-bit FASC-N in PACS TIG v2.3 sections 6.1-6.3. Checks odd
+#if TC_FORMAT_SELECTED(FASCN_READ)
+/** Decode the 200-bit FASC-N in PACS TIG v2.3 sections 6.1-6.3. Checks odd
  * character parity, the start, separator and end sentinels, decimal digits
  * and the LRC. Values keep their fixed decimal widths through the field
  * definitions, and write restores leading zeros. Numeric category values need
@@ -29,16 +32,15 @@ typedef struct {
  * Returns OK with out written. ARGUMENT for NULL out, NULL data with a
  * length, or overlap. INVALID for a length other than TC_FASCN_BYTES or any
  * failed check. out changes only on OK. */
-#if TC_FORMAT_SELECTED(FASCN_READ)
 TC_TLV_result TC_FASCN_read(TC_bytes encoded, TC_FASCN* out);
 #endif
 
-/* Encode all fields, including parity and LRC, as exactly TC_FASCN_BYTES
+#if TC_FORMAT_SELECTED(FASCN_WRITE)
+/** Encode all fields, including parity and LRC, as exactly TC_FASCN_BYTES
  * bytes. value and the entire output range must be disjoint. Charges no work.
  * Returns OK with 25 bytes written. ARGUMENT for NULL arguments, overlap or
  * a field above its decimal width, checked before the capacity. LIMIT for a
  * capacity below TC_FASCN_BYTES. out changes only on OK. */
-#if TC_FORMAT_SELECTED(FASCN_WRITE)
 TC_TLV_result TC_FASCN_write(const TC_FASCN* value, TC_buffer out);
 #endif
 #endif

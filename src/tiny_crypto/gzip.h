@@ -13,17 +13,18 @@
 extern "C" {
 #endif
 enum { TC_GZIP_CODE_BITS = 15, TC_GZIP_LITERAL_CODES = 288, TC_GZIP_DISTANCE_CODES = 32 };
-/* Workspace members are private. No initialization is required. */
+/** Workspace members are private. No initialization is required. */
 typedef struct {
   uint16_t counts[TC_GZIP_CODE_BITS + 1];
   uint16_t* symbols;
 } TC_GZIP_tree;
+/** Caller storage for bounded DEFLATE decoding of a GZIP stream. */
 typedef struct {
   TC_GZIP_tree literal, distance;
   uint16_t literal_symbols[TC_GZIP_LITERAL_CODES], distance_symbols[TC_GZIP_DISTANCE_CODES];
   uint8_t lengths[TC_GZIP_LITERAL_CODES + TC_GZIP_DISTANCE_CODES];
 } TC_GZIP_workspace;
-/* Results share the RSA and EC order.
+/** Results share the RSA and EC order.
  *   TC_GZIP_INVALID      malformed framing, compressed data, or a CRC32 or
  *                        size mismatch in the received input.
  *   TC_GZIP_LIMIT        output capacity or the work budget ran out.
@@ -37,7 +38,7 @@ typedef TC_result TC_GZIP_result;
 #define TC_GZIP_UNSUPPORTED TC_RESULT_UNSUPPORTED
 
 #if TC_ENABLE_GZIP
-/* Decode one or more complete GZIP members (RFC 1952 section 2.3) holding
+/** Decode one or more complete GZIP members (RFC 1952 section 2.3) holding
  * DEFLATE data (RFC 1951 section 3.2), and check each member's CRC32 and
  * ISIZE. FHCRC, when present, is checked too.
  *   input          complete members, borrowed and read-only for the call.

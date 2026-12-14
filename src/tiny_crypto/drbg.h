@@ -78,13 +78,14 @@ extern "C" {
 #define TC_DRBG_HMAC_OUTPUT_BYTES TC_SHA1_DIGESTLEN
 #endif
 
+/** Selects the construction used to expand entropy into pseudorandom bytes. */
 typedef enum {
   TC_DRBG_HASH = 1, /* Hash_DRBG, SP 800-90A section 10.1.1 */
   TC_DRBG_HMAC = 2, /* HMAC_DRBG, section 10.1.2 */
   TC_DRBG_CTR = 3   /* CTR_DRBG with AES, section 10.2.1 */
 } TC_DRBG_mechanism;
 
-/* A DRBG that returned TC_DRBG_ERROR stays unusable. Later reseed and
+/** A DRBG that returned TC_DRBG_ERROR stays unusable. Later reseed and
  * generate calls return TC_DRBG_ARGUMENT until it is instantiated again. */
 typedef TC_result TC_DRBG_result;
 #define TC_DRBG_OK TC_RESULT_OK
@@ -94,7 +95,7 @@ typedef TC_result TC_DRBG_result;
 #define TC_DRBG_ENTROPY TC_RESULT_ENTROPY         /* entropy source failed */
 #define TC_DRBG_ERROR TC_RESULT_ERROR             /* primitive failure destroys state */
 
-/* Instantiation parameters. Zero-initialize, then set the fields for the
+/** Instantiation parameters. Zero-initialize, then set the fields for the
  * chosen mechanism. The security strength is the mechanism's maximum:
  * 128 bits for SHA-1, 192 for SHA-224, 256 for SHA-256/384/512, and the AES
  * key size for CTR_DRBG. */
@@ -112,7 +113,7 @@ typedef struct {
   uint64_t reseed_interval;
 } TC_DRBG_config;
 
-/* Working state. Treat every field as private. */
+/** Working state. Treat every field as private. */
 typedef struct TC_DRBG {
   uint32_t marker;
   uint8_t mechanism, hash, key_bytes, seed_bytes, output_bytes;
@@ -187,7 +188,7 @@ typedef struct TC_DRBG {
   } scratch;
 } TC_DRBG;
 
-/* Instantiate (SP 800-90A section 9.1). entropy supplies entropy_bytes per
+/** Instantiate (SP 800-90A section 9.1). entropy supplies entropy_bytes per
  * call, plus the nonce when nonce is empty. A nonce, when given, has at
  * least strength/16 bytes (section 8.6.7). CTR_DRBG without a derivation
  * function takes no nonce, and its personalization string is at most the
@@ -209,7 +210,7 @@ TC_DRBG_result TC_DRBG_instantiate(TC_DRBG* drbg, const TC_DRBG_config* config,
                                    TC_random_source entropy, TC_bytes nonce,
                                    TC_bytes personalization);
 
-/* Reseed with entropy_bytes of fresh entropy and optional additional input
+/** Reseed with entropy_bytes of fresh entropy and optional additional input
  * (section 9.2). additional is read only during the call and must be
  * disjoint from drbg. Returns TC_DRBG_OK, TC_DRBG_ARGUMENT with the state
  * unchanged for an uninstantiated or failed drbg, an invalid span, an
@@ -217,7 +218,7 @@ TC_DRBG_result TC_DRBG_instantiate(TC_DRBG* drbg, const TC_DRBG_config* config,
  * unchanged, or TC_DRBG_ERROR. */
 TC_DRBG_result TC_DRBG_reseed(TC_DRBG* drbg, TC_bytes additional);
 
-/* Fill output.capacity bytes (section 9.3), at most
+/** Fill output.capacity bytes (section 9.3), at most
  * TC_DRBG_MAX_REQUEST_BYTES. output.data may be NULL only when capacity is 0.
  * A prediction-resistant request reseeds first and needs a DRBG
  * instantiated with prediction_resistance. When the reseed interval is
@@ -234,10 +235,10 @@ TC_DRBG_result TC_DRBG_reseed(TC_DRBG* drbg, TC_bytes additional);
 TC_DRBG_result TC_DRBG_generate(TC_DRBG* drbg, TC_buffer output, int prediction_resistance,
                                 TC_bytes additional);
 
-/* Wipe the whole context (section 9.4). NULL is accepted. */
+/** Wipe the whole context (section 9.4). NULL is accepted. */
 void TC_DRBG_uninstantiate(TC_DRBG* drbg);
 
-/* TC_random_fn over an instantiated DRBG passed as user. Requests of any
+/** TC_random_fn over an instantiated DRBG passed as user. Requests of any
  * length are split into TC_DRBG_MAX_REQUEST_BYTES generate calls without
  * additional input. Returns TC_OK when every byte was generated. An
  * argument error returns TC_ERROR before any byte is written, with output
@@ -247,7 +248,7 @@ void TC_DRBG_uninstantiate(TC_DRBG* drbg);
  * output. */
 TC_status TC_DRBG_random(void* user, uint8_t* output, size_t length);
 
-/* A TC_random_source over TC_DRBG_random for RSA key generation, EC, key
+/** A TC_random_source over TC_DRBG_random for RSA key generation, EC, key
  * challenges and PIV secure messaging. The source borrows drbg, which must
  * outlive it. Calls sharing the source need application serialization. */
 TC_random_source TC_DRBG_random_source(TC_DRBG* drbg);

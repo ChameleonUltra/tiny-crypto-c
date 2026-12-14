@@ -16,7 +16,8 @@
 extern "C" {
 #endif
 
-/* SP 800-56C Rev. 2 section 4.1 one-step KDF with H(x) = hash(x) (Option 1).
+#if TC_SSKDF_PUBLIC(SHA1)
+/** SP 800-56C Rev. 2 section 4.1 one-step KDF with H(x) = hash(x) (Option 1).
  * Block i is hash([i]_32 || Z || FixedInfo) for i = 1..n, and the output is
  * the leftmost output.capacity bytes of the concatenated blocks. One function
  * exists per SHA selected for public derivation. Section 4.2 Table 1 approves each
@@ -37,19 +38,26 @@ extern "C" {
  * (section 4.1 step 4). A hash failure after derivation starts wipes output.
  * The hash context and digest block live on the stack and are wiped before
  * return. All lengths are bytes. */
-#if TC_SSKDF_PUBLIC(SHA1)
 TC_status TC_SSKDF_SHA1(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output);
 #endif
 #if TC_SSKDF_PUBLIC(SHA224)
+/** Derive output.capacity bytes with SHA224 from the shared secret and count ordered
+ * information spans. Keep output disjoint from inputs. */
 TC_status TC_SSKDF_SHA224(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output);
 #endif
 #if TC_SSKDF_PUBLIC(SHA256)
+/** Derive output.capacity bytes with SHA256 from the shared secret and count ordered
+ * information spans. Keep output disjoint from inputs. */
 TC_status TC_SSKDF_SHA256(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output);
 #endif
 #if TC_SSKDF_PUBLIC(SHA384)
+/** Derive output.capacity bytes with SHA384 from the shared secret and count ordered
+ * information spans. Keep output disjoint from inputs. */
 TC_status TC_SSKDF_SHA384(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output);
 #endif
 #if TC_SSKDF_PUBLIC(SHA512)
+/** Derive output.capacity bytes with SHA512 from the shared secret and count ordered
+ * information spans. Keep output disjoint from inputs. */
 TC_status TC_SSKDF_SHA512(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output);
 #endif
 

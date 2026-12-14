@@ -11,6 +11,7 @@
 extern "C" {
 #endif
 
+/** Identifies the public key family independently of the signature scheme. */
 typedef enum {
   TC_KEY_UNKNOWN,
   TC_KEY_RSA,
@@ -23,8 +24,9 @@ typedef enum {
   TC_KEY_X448
 } TC_key_type;
 
+/** Selects the signature encoding and verification operation. */
 typedef enum { TC_SIGNATURE_ECDSA, TC_SIGNATURE_RSA_V15, TC_SIGNATURE_RSA_PSS } TC_signature_scheme;
-/* Resolved signature parameters. mgf_hash and salt_length apply only to PSS.
+/** Resolved signature parameters. mgf_hash and salt_length apply only to PSS.
  * salt_length is in bytes. hash identifies the supplied digest. */
 typedef struct {
   TC_signature_scheme scheme;
@@ -32,6 +34,7 @@ typedef struct {
   uint32_t salt_length;
 } TC_signature_algorithm;
 
+/** RSA components decoded for use by the private key APIs. Retain the source storage. */
 typedef struct {
   TC_DER_private_key container;
   TC_DER_rsa_private_key components;
@@ -39,7 +42,7 @@ typedef struct {
 } TC_KEY_rsa_private_key;
 
 #if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_RSA_KEY_READ)
-/* Read a DER PKCS #8 RSA private key (RFC 5958 section 2) holding a PKCS #1
+/** Read a DER PKCS #8 RSA private key (RFC 5958 section 2) holding a PKCS #1
  * RSAPrivateKey (RFC 8017 appendix A.1.2). The algorithm is rsaEncryption
  * with NULL parameters (RFC 3279 section 2.3.1) or id-RSASSA-PSS with
  * optional RSASSA-PSS-params (RFC 4055 section 3.1), recorded in out->type.
@@ -62,7 +65,7 @@ TC_TLV_result TC_KEY_rsa_private_read(TC_bytes encoded, TC_KEY_rsa_private_key* 
 #endif
 
 #if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_RSA_KEY_SIGNATURE_CHECK)
-/* Check that signature may be produced with key, a successfully read and
+/** Check that signature may be produced with key, a successfully read and
  * unchanged key. An rsaEncryption key allows PKCS #1 v1.5 and PSS. An
  * id-RSASSA-PSS key allows only PSS. Its parameters, when present, fix the
  * hash and MGF hash and set a minimum salt length (RFC 4055 section 3.3).

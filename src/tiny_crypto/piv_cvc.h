@@ -15,8 +15,12 @@
 extern "C" {
 #endif
 
+/** Distinguishes an intermediate card-verifiable certificate from a card application
+ * certificate. */
 typedef enum { TC_PIV_CVC_CARD_APPLICATION = 0x00, TC_PIV_CVC_INTERMEDIATE = 0x12 } TC_PIV_CVC_role;
 
+/** Decoded card-verifiable certificate. Keep the original signed encoding until verification
+ * finishes. */
 typedef struct {
   TC_bytes signed_data, issuer, subject, curve_oid, public_key;
   TC_DER_algorithm signature_algorithm;
@@ -27,7 +31,7 @@ typedef struct {
 } TC_PIV_CVC;
 
 #if TC_ENABLE_PIV_CVC
-/* Read one complete 7F21 card verifiable certificate with the fixed field
+/** Read one complete 7F21 card verifiable certificate with the fixed field
  * order of SP 800-73-5 Part 2 section 4.1.5. All spans borrow encoded, which
  * must stay unchanged while they are used. encoded and out must be disjoint.
  * signed_data is the original signed byte range. Charges no work.
@@ -40,6 +44,7 @@ typedef struct {
 TC_TLV_result TC_PIV_CVC_read(TC_bytes encoded, TC_PIV_CVC* out);
 #endif
 
+/** Inputs for checking a card-verifiable certificate chain and its expected card identity. */
 typedef struct {
   TC_bytes card, intermediate, card_uuid;
   TC_EC_curve curve;
@@ -48,7 +53,7 @@ typedef struct {
 } TC_PIV_CVC_chain_request;
 
 #if TC_PIV_CVC_NEEDS_VERIFY
-/* Verify the card CVC and optional intermediate under the supplied signer
+/** Verify the card CVC and optional intermediate under the supplied signer
  * (SP 800-73-5 Part 2 section 4.1.5). Check the signer's path,
  * content-signing usage, policy, time and revocation before calling, or use
  * TC_PIV_CVC_validate. The issuer links use the signer's

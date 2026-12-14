@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-/* TC_PIV_CITE_TEST_OIDS selects the CITE Appendix A equivalents of the
+/** TC_PIV_CITE_TEST_OIDS selects the CITE Appendix A equivalents of the
  * Federal PIV and PIV-I certificate policies below. EKUs, CMS content,
  * names and the TWIC and CIV namespaces retain their assigned OIDs.
  *
@@ -37,7 +37,7 @@ typedef enum {
   TC_PIV_OIDS_CIV = 3
 } TC_PIV_oid_profile;
 
-/* Registered identifiers grouped by role. Comments list the recognized OIDs. */
+/** Registered identifiers grouped by role. Comments list the recognized OIDs. */
 typedef enum {
   TC_PIV_OID_UNKNOWN,
   /* Certificate policies. */
@@ -71,7 +71,7 @@ typedef enum {
 } TC_PIV_oid;
 
 #if TC_ENABLE_PIV_OIDS
-/* Classify exact OID contents, excluding the ASN.1 tag and length.
+/** Classify exact OID contents, excluding the ASN.1 tag and length.
  * Each profile accepts only the identifiers registered for its card class.
  * oid is borrowed for the call. Charges no work. Returns the matching value,
  * or UNKNOWN for unlisted or malformed contents, NULL data, an OID outside the
@@ -79,7 +79,7 @@ typedef enum {
  * and X.509 policy processing. Recognition conveys no trust. */
 TC_PIV_oid TC_PIV_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile);
 
-/* Return the exact contents of CertiPath id-civContentSigning
+/** Return the exact contents of CertiPath id-civContentSigning
  * (1.3.6.1.4.1.24019.1.1.2.4), excluding its ASN.1 tag and length. The
  * returned span has static lifetime and must not be modified or freed. */
 TC_bytes TC_PIV_civ_content_signing_policy(void);

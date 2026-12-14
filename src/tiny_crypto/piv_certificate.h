@@ -18,12 +18,15 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+/** Selects the expected certificate container and object policy. */
 typedef enum {
   TC_PIV_CERTIFICATE_SLOT,
   TC_PIV_CERTIFICATE_TWIC,
   TC_PIV_CERTIFICATE_SM_SIGNER
 } TC_PIV_certificate_profile;
+/** Indicates whether certificate bytes require GZIP decoding before DER parsing. */
 typedef enum { TC_PIV_CERTIFICATE_PLAIN, TC_PIV_CERTIFICATE_GZIP } TC_PIV_certificate_compression;
+/** Borrowed certificate container fields, including the encoding of the certificate payload. */
 typedef struct {
   /* Certificate value, the complete optional 7F21 CVC and the optional MSCUID
    * value. Absent fields have a NULL pointer. */
@@ -36,7 +39,7 @@ typedef struct {
 #define TC_PIV_CERTIFICATE_RECOMMENDED_BYTES 1856
 
 #if TC_PIV_ENABLE_CERTIFICATE_READ
-/* Read a complete tag-53 certificate container.
+/** Read a complete tag-53 certificate container.
  * Field order follows SP 800-73-5 Part 1:
  * - SLOT: 70, 71, optional MSCUID (72, 1..38 bytes), empty FE. SP 800-73-4
  *   Part 1 Tables 10, 15-17 and 20-39 deprecated MSCUID. SP 800-73-5 Tables
@@ -62,7 +65,7 @@ TC_TLV_result TC_PIV_certificate_read(TC_bytes input, TC_PIV_certificate_profile
 #endif
 
 #if TC_PIV_EXPOSE_CERTIFICATE_DECODE
-/* Read a certificate container with TC_PIV_certificate_read and return the
+/** Read a certificate container with TC_PIV_certificate_read and return the
  * DER certificate in out->certificate. A PLAIN certificate borrows container
  * and leaves der unused. A GZIP certificate (CertInfo 71 01 01) is decoded
  * with TC_GZIP_decode into der, and out->certificate points at der.data. In

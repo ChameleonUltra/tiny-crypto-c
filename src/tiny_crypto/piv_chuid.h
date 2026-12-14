@@ -15,14 +15,16 @@
 extern "C" {
 #endif
 
+/** Indicates whether the input includes the cardholder identifier's outer container. */
 typedef enum { TC_PIV_CHUID_CONTENTS, TC_PIV_CHUID_CONTAINER } TC_PIV_CHUID_encoding;
-/* Each profile must be enabled in the build. */
+/** Each profile must be enabled in the build. */
 typedef enum {
   TC_CHUID_PROFILE_PIV,
   TC_CHUID_PROFILE_TWIC_SIGNED,
   TC_CHUID_PROFILE_TWIC_UNSIGNED,
   TC_CHUID_PROFILE_PIV_SP800_73_4
 } TC_PIV_CHUID_profile;
+/** Parsed cardholder identifier and its original signed bytes. */
 typedef struct {
   TC_bytes fascn, card_uuid, cardholder_uuid, expiration, signature;
   /* Optional 3D value, covered by signed_content. NULL means absent. */
@@ -33,7 +35,7 @@ typedef struct {
 } TC_PIV_CHUID;
 
 #if TC_ENABLE_PIV_CHUID
-/* Read a CHUID. CONTAINER includes the outer 53 object. CONTENTS starts with
+/** Read a CHUID. CONTAINER includes the outer 53 object. CONTENTS starts with
  * its first field. Select the profile from the application's card-object
  * policy. Field order and sizes follow the profile:
  * - PIV: SP 800-73-5 Part 1 Table 10. The GUID (34) must be an RFC 4122

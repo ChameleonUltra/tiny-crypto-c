@@ -24,7 +24,7 @@ extern "C" {
 #define TC_CRC16_ISO14443B_INIT UINT16_C(0xffff)
 
 #if TC_CRC_ENABLE_32
-/* Fold data into *crc with the reflected CRC-32 polynomial 0xEDB88320.
+/** Fold data into *crc with the reflected CRC-32 polynomial 0xEDB88320.
  * Start from TC_CRC32_INIT and complement the final register for the IEEE
  * 802.3 and RFC 1952 value. MIFARE DESFire transmits the uncomplemented
  * register, least significant byte first. Successive calls continue one
@@ -35,7 +35,7 @@ TC_status TC_CRC32_update(uint32_t* crc, TC_bytes data);
 #endif
 
 #if TC_CRC_ENABLE_16
-/* Fold data into *crc with the reflected polynomial 0x8408 (the CRC-16/CCITT
+/** Fold data into *crc with the reflected polynomial 0x8408 (the CRC-16/CCITT
  * family). TC_CRC16_ISO14443A_INIT with no final XOR gives CRC_A, and
  * TC_CRC16_ISO14443B_INIT with a final complement gives CRC_B. Both go on the
  * wire least significant byte first. MIFARE DESFire legacy commands use

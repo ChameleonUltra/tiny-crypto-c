@@ -14,6 +14,7 @@
 
 #if TC_ENABLE_CHACHA20 || TC_ENABLE_SALSA20
 /* Caller-owned storage. Fields are private to the implementation. */
+/** Tracks the counter and unused keystream bytes across fragments. */
 struct TC_stream_state {
   uint32_t input[16];
   uint32_t block[16];
@@ -38,24 +39,32 @@ extern "C" {
  *
  * ctx_clear wipes the key and cached keystream and accepts NULL. */
 #if TC_ENABLE_CHACHA20
+/** Stream position and remaining keystream for a single ChaCha20 key and nonce. */
 struct TC_ChaCha20_ctx {
   struct TC_stream_state state;
 };
-/* RFC 8439 ChaCha20 uses a 12-byte nonce and counters through UINT32_MAX. */
+/** RFC 8439 ChaCha20 uses a 12-byte nonce and counters through UINT32_MAX. */
 TC_status TC_ChaCha20_init(struct TC_ChaCha20_ctx* ctx, TC_bytes key, TC_bytes nonce,
                            uint32_t counter);
+/** XOR the next portion of the keystream with data in place. Continue with the same context
+ * only for fragments of this message. */
 TC_status TC_ChaCha20_xor(struct TC_ChaCha20_ctx* ctx, TC_buffer data);
+/** Wipe the ChaCha20 state before releasing or reusing its storage. */
 void TC_ChaCha20_ctx_clear(struct TC_ChaCha20_ctx* ctx);
 #endif
 
 #if TC_ENABLE_SALSA20
+/** Counter and keystream position for a single Salsa20 key and nonce. */
 struct TC_Salsa20_ctx {
   struct TC_stream_state state;
 };
-/* Salsa20/20 uses an 8-byte nonce and counters through UINT64_MAX. */
+/** Salsa20/20 uses an 8-byte nonce and counters through UINT64_MAX. */
 TC_status TC_Salsa20_init(struct TC_Salsa20_ctx* ctx, TC_bytes key, TC_bytes nonce,
                           uint64_t counter);
+/** XOR the next portion of the keystream with data in place. Continue with the same context
+ * only for fragments of this message. */
 TC_status TC_Salsa20_xor(struct TC_Salsa20_ctx* ctx, TC_buffer data);
+/** Wipe the Salsa20 state before releasing or reusing its storage. */
 void TC_Salsa20_ctx_clear(struct TC_Salsa20_ctx* ctx);
 #endif
 

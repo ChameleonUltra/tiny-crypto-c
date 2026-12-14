@@ -70,7 +70,7 @@ extern "C" {
 
 #if TC_ENABLE_AES
 #if TC_AES_KW_WRAP_MASK
-/* KW-AE (SP 800-38F section 6.2 Algorithm 3, RFC 3394 section 2.2.1).
+/** KW-AE (SP 800-38F section 6.2 Algorithm 3, RFC 3394 section 2.2.1).
  * key_data is 16 to TC_AES_KW_MAX_KEY_DATA_BYTES bytes, a multiple of 8.
  * wrapped needs TC_AES_KW_WRAPPED_BYTES(key_data.length) bytes of capacity,
  * and exactly that many are written. Bytes past them are never written.
@@ -79,7 +79,7 @@ TC_status TC_AES_KW_wrap(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped);
 #endif
 
 #if TC_AES_KW_UNWRAP_MASK
-/* KW-AD (SP 800-38F section 6.2 Algorithm 4, RFC 3394 section 2.2.2).
+/** KW-AD (SP 800-38F section 6.2 Algorithm 4, RFC 3394 section 2.2.2).
  * wrapped is 24 to TC_AES_KW_MAX_WRAPPED_BYTES bytes, a multiple of 8.
  * key_data needs TC_AES_KW_UNWRAPPED_BYTES(wrapped.length) bytes of capacity.
  * Unwrap runs W^-1 in key_data and checks the ICV afterwards. key_data holds
@@ -92,7 +92,7 @@ TC_status TC_AES_KW_unwrap(TC_bytes kek, TC_bytes wrapped, TC_buffer key_data);
 #endif
 
 #if TC_AES_KWP_WRAP_MASK
-/* KWP-AE (SP 800-38F section 6.3 Algorithm 5, RFC 5649 section 4.1).
+/** KWP-AE (SP 800-38F section 6.3 Algorithm 5, RFC 5649 section 4.1).
  * key_data is 1 to TC_AES_KWP_MAX_KEY_DATA_BYTES bytes. wrapped needs
  * TC_AES_KWP_WRAPPED_BYTES(key_data.length) bytes of capacity, and exactly
  * that many are written. Bytes past them are never written.
@@ -101,7 +101,7 @@ TC_status TC_AES_KWP_wrap(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped);
 #endif
 
 #if TC_AES_KWP_UNWRAP_MASK
-/* KWP-AD (SP 800-38F section 6.3 Algorithm 6, RFC 5649 section 4.2).
+/** KWP-AD (SP 800-38F section 6.3 Algorithm 6, RFC 5649 section 4.2).
  * wrapped is 16 to TC_AES_KWP_MAX_WRAPPED_BYTES bytes, a multiple of 8.
  * key_data needs TC_AES_KW_UNWRAPPED_BYTES(wrapped.length) bytes of capacity
  * and serves as the working area. Unwrap runs W^-1 in key_data and checks the

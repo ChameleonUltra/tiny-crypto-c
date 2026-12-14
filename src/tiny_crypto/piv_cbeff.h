@@ -12,12 +12,13 @@
 extern "C" {
 #endif
 
+/** Borrowed biometric record, signed content and signature from a PIV biometric container. */
 typedef struct {
   TC_bytes signed_content, record, signature, fascn;
 } TC_PIV_CBEFF;
 
 #if TC_PIV_ENABLE_CBEFF_READ
-/* Split the value of a PIV biometric object's BC field using the CBEFF
+/** Split the value of a PIV biometric object's BC field using the CBEFF
  * header of SP 800-76-2 section 9.2 and Table 14. The 88-byte header is part
  * of signed_content. Record and CMS signature blocks must be nonempty and
  * consume the complete input. Header version 3 is supported. Biometric
@@ -31,6 +32,7 @@ typedef struct {
 TC_TLV_result TC_PIV_CBEFF_read(TC_bytes encoded, TC_PIV_CBEFF* out);
 #endif
 
+/** Capture and format information decoded from the biometric header. */
 typedef struct {
   TC_X509_time created, valid_from, valid_until;
   TC_bytes creator;
@@ -41,7 +43,7 @@ typedef struct {
 } TC_PIV_CBEFF_metadata;
 
 #if TC_PIV_ENABLE_CBEFF_METADATA
-/* Read the SP 800-76-2 Table 14 metadata from a complete BC value. Checks the
+/** Read the SP 800-76-2 Table 14 metadata from a complete BC value. Checks the
  * framing of TC_PIV_CBEFF_read, the signed or signed-and-encrypted security
  * options, calendar values and the order creation <= validity start <=
  * validity end, the quality range -2..100, NUL-terminated printable creator
@@ -55,6 +57,7 @@ typedef struct {
 TC_TLV_result TC_PIV_CBEFF_metadata_read(TC_bytes encoded, TC_PIV_CBEFF_metadata* out);
 #endif
 
+/** Identifies the record format used to interpret the biometric payload. */
 typedef enum {
   TC_PIV_CBEFF_FORMAT_UNKNOWN,
   TC_PIV_CBEFF_FINGERPRINT_IMAGE,
@@ -64,7 +67,7 @@ typedef enum {
 } TC_PIV_CBEFF_format;
 
 #if TC_PIV_ENABLE_CBEFF_FORMAT
-/* Identify the SP 800-76-2 Table 15 header tuple of format owner, format
+/** Identify the SP 800-76-2 Table 15 header tuple of format owner, format
  * type, biometric type and processing level. NULL and unrecognized tuples
  * return UNKNOWN. Record contents, encryption and quality need separate
  * checks. Charges no work. */

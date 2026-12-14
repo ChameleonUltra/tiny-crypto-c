@@ -22,15 +22,17 @@
 extern "C" {
 #endif
 
-/* Caller-owned storage elements. Their fields are managed by the validator. */
+/** Caller-owned storage elements. Their fields are managed by the validator. */
 typedef struct {
   TC_bytes oid;
   uint16_t depth;
   uint8_t alive, mapped;
 } TC_X509_policy_node;
+/** Connects policy nodes across adjacent certificates in a validation path. */
 typedef struct {
   size_t parent, child;
 } TC_X509_policy_edge;
+/** Expected policy information for the next certificate in a path. */
 typedef struct {
   size_t node;
   TC_bytes oid;
@@ -47,6 +49,7 @@ typedef struct {
  * plus keyUsage, basicConstraints, policyConstraints and inhibitAnyPolicy
  * (decoded directly into the fixed fields below). */
 enum { TC_X509_EXTENSION_SUMMARY_VALUES = 5, TC_X509_EXTENSION_SUMMARY_SLOTS = 9 };
+/** Parsed extension information reused across certificate path checks. */
 typedef struct {
   /* extnValue contents for the five variable-length slots, borrowed from DER. */
   TC_bytes values[TC_X509_EXTENSION_SUMMARY_VALUES];
@@ -61,6 +64,7 @@ typedef struct {
   uint8_t ready;              /* set once the walk completes */
 } TC_X509_extension_summary;
 
+/** Caller-owned buffers for one path validation and its policy processing. */
 typedef struct {
   /* One frame per constructed nesting level of the deepest object parsed. */
   TC_TLV_frames frames;
@@ -115,7 +119,7 @@ typedef struct {
    (summaries_),                                                                                   \
    TC_X509_PATH_ARRAY_COUNT_(summaries_)}
 
-/* Element counts for a workspace laid out in one arena. name_scalars sizes
+/** Element counts for a workspace laid out in one arena. name_scalars sizes
  * both name buffers. path sizes the certificate views and the extension
  * summaries, one entry per path certificate. A zero policy count leaves that
  * array NULL, and validation returns LIMIT when a policy array runs out.
@@ -127,7 +131,7 @@ typedef struct {
   size_t path;
 } TC_X509_path_capacity;
 
-/* An array of this union meets TC_X509_path_workspace_alignment, for static
+/** An array of this union meets TC_X509_path_workspace_alignment, for static
  * arena storage. Size the array with TC_X509_path_workspace_size. */
 typedef union {
   TC_TLV_frame frame;
@@ -141,10 +145,10 @@ typedef union {
 } TC_X509_path_storage;
 
 #if TC_X509_NEEDS_PATH_WORKSPACE
-/* Return the byte alignment that TC_X509_path_workspace_init requires of the
+/** Return the byte alignment that TC_X509_path_workspace_init requires of the
  * arena. Every array starts at a multiple of it. */
 size_t TC_X509_path_workspace_alignment(void);
-/* Write the arena bytes for capacity to bytes, including the padding that
+/** Write the arena bytes for capacity to bytes, including the padding that
  * aligns each array. The size is exact for an arena that meets
  * TC_X509_path_workspace_alignment. Charges no work.
  * Returns OK with bytes written. ARGUMENT for NULL arguments or a zero frames,
@@ -155,7 +159,7 @@ size_t TC_X509_path_workspace_alignment(void);
  * overflows size_t.
  * bytes changes only on OK. */
 TC_result TC_X509_path_workspace_size(const TC_X509_path_capacity* capacity, size_t* bytes);
-/* Partition arena into the twelve workspace arrays and write their pointers
+/** Partition arena into the twelve workspace arrays and write their pointers
  * and capacities to out. Arrays follow the TC_X509_path_workspace field order
  * and are mutually disjoint. The workspace borrows arena, so keep it alive and
  * reserved for one validation at a time. Initialization leaves the arena
@@ -184,6 +188,8 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
 #define TC_X509_PATH_SCP11_OCE 128u
 #define TC_X509_PATH_SCP11_SD 256u
 #endif
+/** Selects the target purpose, policy requirements and limits for certificate path
+ * validation. */
 typedef struct {
   /* Validation time. Certificate validity periods are widened by
    * clock_skew_seconds on both sides to tolerate clock differences. */
@@ -202,28 +208,32 @@ typedef struct {
   unsigned flags;
 } TC_X509_path_options;
 
+/** Outcome of checking a candidate path. Resource exhaustion leaves the path undecided. */
 typedef TC_result TC_X509_path_status;
 #define TC_X509_PATH_VALID TC_RESULT_OK
 #define TC_X509_PATH_INVALID TC_RESULT_INVALID
 #define TC_X509_PATH_UNSUPPORTED TC_RESULT_UNSUPPORTED
 #define TC_X509_PATH_LIMIT TC_RESULT_LIMIT
 #define TC_X509_PATH_ERROR TC_RESULT_ERROR
+/** Path decision and supporting observations for one validation attempt. */
 typedef struct {
   TC_X509_public_key public_key;
   const TC_bytes* policies;
   size_t policy_count, work_used;
 } TC_X509_path_report;
 
-/* Search scratch fields are managed by the library. */
+/** Search scratch fields are managed by the library. */
 typedef struct {
   size_t candidate, anchor, bytes;
   TC_bytes issuer;
 } TC_X509_search_frame;
+/** Storage for traversing issuer candidates within the configured search bounds. */
 typedef struct {
   TC_bytes* path;
   TC_X509_search_frame* frames;
   size_t capacity;
 } TC_X509_search_workspace;
+/** Records the outcome of issuer selection and path construction. */
 typedef struct {
   const TC_bytes* path;
   size_t count, anchor_index;
@@ -231,7 +241,7 @@ typedef struct {
 } TC_X509_search_report;
 
 #if TC_X509_EXPOSE_PATH_SEARCH
-/* Construct and validate a path from target to an explicit source anchor
+/** Construct and validate a path from target to an explicit source anchor
  * (RFC 5280 section 6.1, with discovery as in RFC 4158). Candidates come only
  * from source. The depth-first search compares issuer and subject Names,
  * skips repeated encodings and validates each complete candidate path with
@@ -269,7 +279,7 @@ TC_X509_path_status TC_X509_path_build(TC_bytes target, const TC_X509_store_sour
 #endif
 
 #if TC_ENABLE_X509_PATH || TC_ENABLE_X509_PATH_VALIDATE
-/* Validate an ordered chain against one trust anchor (RFC 5280 section
+/** Validate an ordered chain against one trust anchor (RFC 5280 section
  * 6.1): anchor-issued certificate first and target last, with the anchor
  * excluded. Checks signatures, validity at options.at widened by
  * clock_skew_seconds, CA status and path length, key usage, names and name
@@ -301,7 +311,7 @@ TC_X509_path_status TC_X509_path_validate(const TC_bytes* chain, size_t count,
                                           const TC_X509_path_options* options,
                                           const TC_X509_path_workspace* workspace,
                                           TC_X509_path_report* out);
-/* Validate against one explicit store anchor, including its path controls
+/** Validate against one explicit store anchor, including its path controls
  * (RFC 5937 section 3). anchor->policy_set, policy_flags, names and path_len
  * add their constraints to options. The anchor and its borrowed spans stay
  * stable throughout validation, and result policy spans may also borrow

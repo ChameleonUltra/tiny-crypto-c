@@ -16,6 +16,7 @@
 typedef uint64_t TC_RSA_word;
 #define TC_RSA_WORD_BITS 64
 #elif TC_RSA_SMALL || defined(__AVR__)
+/** Arithmetic limb for the configured RSA backend. Its width depends on the build. */
 typedef uint8_t TC_RSA_word;
 #define TC_RSA_WORD_BITS 8
 #else
@@ -39,7 +40,7 @@ typedef uint32_t TC_RSA_word;
 #endif
 #define TC_RSA_MAX_MODULUS_BYTES (TC_RSA_MAX_MODULUS_BITS / 8u)
 
-/* Results. Every RSA function checks its arguments once, in this order, and
+/** Results. Every RSA function checks its arguments once, in this order, and
  * reports the first problem it finds:
  *
  *   TC_RSA_ARGUMENT     NULL pointers, overlapping or misaligned storage, and
@@ -67,58 +68,72 @@ typedef TC_result TC_RSA_result;
 #define TC_RSA_ERROR TC_RESULT_ERROR
 #define TC_RSA_IN_PROGRESS TC_RESULT_IN_PROGRESS
 #define TC_RSA_CANCELLED TC_RESULT_CANCELLED
+/** Public modulus and exponent. Keep the component bytes stable for the duration of the
+ * operation. */
 typedef struct {
   TC_bytes modulus, exponent;
 } TC_RSA_public_key;
+/** Prime factors and precomputed parameters for a two-prime private operation. */
 typedef struct {
   TC_bytes dp, dq, q_inverse;
 } TC_RSA_crt;
+/** Private key components. Validate before use and clear the backing buffers when finished. */
 typedef struct {
   TC_RSA_public_key public_key;
   TC_bytes d, p, q;
   /* Optional validated CRT values. NULL selects full-width exponentiation. */
   const TC_RSA_crt* crt;
 } TC_RSA_private_key;
+/** Writable buffers for the derived Chinese remainder parameters. */
 typedef struct {
   TC_buffer dp, dq, q_inverse;
 } TC_RSA_crt_output;
+/** Temporary storage sized for the configured RSA widths and arithmetic backend. */
 typedef struct {
   TC_RSA_word* words;
   size_t capacity;
 } TC_RSA_workspace;
-/* Optional setup for repeated verification with an unchanged borrowed key.
+/** Optional setup for repeated verification with an unchanged borrowed key.
  * Initialize with TC_RSA_prepare_public_key and clear before releasing the key. */
 typedef struct {
   TC_RSA_public_key key;
   TC_RSA_workspace r2;
   uint32_t marker;
 } TC_RSA_prepared_public_key;
+/** Caller hook for requesting cancellation during a long RSA operation. */
 typedef int (*TC_RSA_cancel_fn)(void* user);
+/** Caller-owned buffers receiving generated key components on successful completion. */
 typedef struct {
   TC_buffer modulus, exponent, d, p, q;
 } TC_RSA_keygen_output;
+/** Finite limits on candidate generation and entropy requests. */
 typedef struct {
   uint32_t candidate_attempts;
   uint32_t random_requests;
 } TC_RSA_keygen_limits;
+/** Work and execution controls used during RSA calculations. */
 typedef TC_execution TC_RSA_execution;
+/** Settings for the PKCS #1 v1.5 signature operation. */
 typedef struct {
   TC_hash_algorithm hash;
 } TC_RSA_v15_options;
+/** Selects the digest, mask generation and salt parameters of an RSA-PSS signature. */
 typedef struct {
   TC_hash_algorithm hash, mgf_hash;
   size_t salt_length;
 } TC_RSA_pss_options;
+/** Selects the hash, mask generation and label for RSA-OAEP. Both sides must use the same
+ * label. */
 typedef struct {
   TC_hash_algorithm hash, mgf_hash;
   TC_bytes label;
 } TC_RSA_oaep_options;
-/* Public exponent range accepted by private-key validation. The zero value
+/** Public exponent range accepted by private-key validation. The zero value
  * applies FIPS 186-5. ANY_ODD admits keys outside FIPS 186-5, such as test
  * vectors with e = 3. */
 typedef enum { TC_RSA_EXPONENT_FIPS = 0, TC_RSA_EXPONENT_ANY_ODD } TC_RSA_exponent_policy;
 
-/* Caller-owned resumable state. Zero-initialize before the first init and
+/** Caller-owned resumable state. Zero-initialize before the first init and
  * access it only through the key-generation functions below. */
 typedef struct {
   TC_RSA_workspace workspace;
@@ -167,7 +182,7 @@ typedef struct {
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Operations with distinct workspace requirements. */
+/** Operations with distinct workspace requirements. */
 typedef enum {
   TC_RSA_OPERATION_VERIFY,      /* PKCS #1 v1.5 and PSS verification */
   TC_RSA_OPERATION_ENCRYPT,     /* OAEP encryption */
@@ -197,18 +212,18 @@ typedef enum {
  * TC_RSA_ERROR. */
 
 #if TC_ENABLE_RSA
-/* Workspace limbs for operation at a key size in bits. Zero for an
+/** Workspace limbs for operation at a key size in bits. Zero for an
  * unsupported key size or an unknown or disabled operation. Charges no work. */
 size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits);
 
-/* Return 1 when bits names a supported modulus size, otherwise 0. */
+/** Return 1 when bits names a supported modulus size, otherwise 0. */
 int TC_RSA_modulus_supported(size_t bits);
 
 #if TC_RSA_GENERATE_MASK
-/* Work budget that lets any generation phase advance. Zero for a disabled size. */
+/** Work budget that lets any generation phase advance. Zero for a disabled size. */
 uint32_t TC_RSA_keygen_step_work(size_t bits);
 
-/* Begin generating a two-prime RSA key with e = 65537 and d = e^-1 mod LCM(p-1, q-1)
+/** Begin generating a two-prime RSA key with e = 65537 and d = e^-1 mod LCM(p-1, q-1)
  * under FIPS 186-5 appendices A.1.1 and A.1.3, with probable primes from 65
  * Miller-Rabin rounds each (appendix B.3.1). Output capacities must be at
  * least bits/8 for modulus and d, bits/16 for p and q, and three bytes for
@@ -229,7 +244,7 @@ TC_RSA_result TC_RSA_keygen_init(TC_RSA_keygen_state* state, size_t bits,
                                  const TC_RSA_keygen_output* output, TC_RSA_keygen_limits limits,
                                  const TC_RSA_workspace* workspace);
 
-/* Advance key generation by at most work->remaining units. Return
+/** Advance key generation by at most work->remaining units. Return
  * TC_RSA_IN_PROGRESS when more work is needed, with work reduced by the
  * units completed. TC_RSA_KEYGEN_STEP_WORK(bits) lets every pending unit
  * make progress. limits.candidate_attempts bounds prime candidates and
@@ -251,7 +266,7 @@ TC_RSA_result TC_RSA_keygen_step(TC_RSA_keygen_state* state, TC_random_source ra
                                  TC_RSA_cancel_fn cancel, void* cancel_context,
                                  TC_work_budget* work);
 
-/* Wipe the state and active scratch when abandoning key generation.
+/** Wipe the state and active scratch when abandoning key generation.
  * The caller owns the output buffers. NULL is ignored. */
 void TC_RSA_keygen_clear(TC_RSA_keygen_state* state);
 #endif
@@ -263,7 +278,7 @@ void TC_RSA_keygen_clear(TC_RSA_keygen_state* state);
 #define TC_RSA_PREPARE_WORKSPACE_WORDS(bits) (2u * TC_RSA_PREPARE_CACHE_WORDS(bits))
 #define TC_RSA_PREPARE_WORK(bits) (UINT32_C(2) * (uint32_t)(bits) + 1u)
 
-/* Prepare a borrowed public key for repeated v1.5 or PSS verification by
+/** Prepare a borrowed public key for repeated v1.5 or PSS verification by
  * caching R^2 mod n. Size cache and scratch with TC_RSA_PREPARE_CACHE_WORDS
  * and TC_RSA_PREPARE_WORKSPACE_WORDS. Scratch is wiped on success.
  * Keep the cache and the borrowed key
@@ -279,14 +294,15 @@ void TC_RSA_keygen_clear(TC_RSA_keygen_state* state);
 TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
                                         const TC_RSA_public_key* key, const TC_RSA_workspace* cache,
                                         const TC_RSA_workspace* workspace, TC_work_budget* work);
-/* Wipe the setup. The caller-owned R^2 cache contains only public data and is
+/** Wipe the setup. The caller-owned R^2 cache contains only public data and is
  * left untouched. Accepts NULL and an uninitialized setup. Charges no work. */
 void TC_RSA_prepared_public_key_clear(TC_RSA_prepared_public_key* setup);
 
 #endif
 
 #if TC_RSA_RAW_PUBLIC_MASK || TC_RSA_RAW_PRIVATE_MASK
-/* Apply RSAEP/RSAVP1 (RFC 8017 section 5.1.1, 5.2.2) or RSADP/RSASP1
+#if TC_RSA_RAW_PUBLIC_MASK
+/** Apply RSAEP/RSAVP1 (RFC 8017 section 5.1.1, 5.2.2) or RSADP/RSASP1
  * (sections 5.1.2, 5.2.1) to one already formatted, fixed-width
  * representative. No padding, hashing or encoding is provided. Callers select
  * and validate their protocol's encoding. input has length k and must be
@@ -308,11 +324,12 @@ void TC_RSA_prepared_public_key_clear(TC_RSA_prepared_public_key* setup);
  * full width. Work: TC_RSA_public_work(key) for the public operation, and
  * TC_RSA_private_work with a key whose crt is NULL for the private
  * operation. */
-#if TC_RSA_RAW_PUBLIC_MASK
 TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC_buffer output,
                                 const TC_RSA_workspace* workspace, TC_work_budget* work);
 #endif
 #if TC_RSA_RAW_PRIVATE_MASK
+/** Apply the private exponent to one RSA representative. This primitive performs no signature
+ * or encryption padding. */
 TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_exponent,
                                  TC_bytes input, TC_buffer output,
                                  const TC_RSA_workspace* workspace, TC_RSA_execution* execution);
@@ -346,18 +363,18 @@ TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_
  * work up to the point where it detects an invalid signature. */
 
 #if TC_RSA_PUBLIC_EXP_MASK
-/* One public operation: 16*modulus_bytes + 16*exponent_bytes + 4. */
+/** One public operation: 16*modulus_bytes + 16*exponent_bytes + 4. */
 uint32_t TC_RSA_public_work(const TC_RSA_public_key* key);
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_V15_MASK ||                       \
     TC_RSA_VERIFY_V15_PREPARED_MASK || TC_RSA_SIGN_V15_MASK
-/* EMSA-PKCS1-v1_5 cost in work units, including when used for signing or verification. */
+/** EMSA-PKCS1-v1_5 cost in work units, including when used for signing or verification. */
 uint32_t TC_RSA_encode_v15_work(const TC_RSA_v15_options* options, size_t modulus_bytes);
 #endif
 
 #if TC_RSA_ENCODE_V15_MASK
-/* Encode a precomputed digest with EMSA-PKCS1-v1_5 (RFC 8017 section 9.2)
+/** Encode a precomputed digest with EMSA-PKCS1-v1_5 (RFC 8017 section 9.2)
  * for a card or hardware provider that performs the private operation.
  * encoded.capacity is the modulus size, 128, 256, 384 or 512 bytes, and the
  * whole buffer is written. No hashing or key operation is performed. encoded
@@ -374,14 +391,14 @@ TC_RSA_result TC_RSA_encode_v15_digest(const TC_RSA_v15_options* options, TC_byt
 #endif
 
 #if TC_RSA_PREPARE_PUBLIC_MASK
-/* One public operation with the setup's cached R^2: 16*exponent_bytes + 4.
+/** One public operation with the setup's cached R^2: 16*exponent_bytes + 4.
  * Preparing the setup costs 16*modulus_bytes + 1. Returns 0 for a setup that
  * TC_RSA_prepare_public_key did not initialize. */
 uint32_t TC_RSA_prepared_public_work(const TC_RSA_prepared_public_key* setup);
 #endif
 
 #if TC_RSA_PRIVATE_EXP_MASK
-/* One private operation with at most attempts blinding requests, attempts
+/** One private operation with at most attempts blinding requests, attempts
  * from 1. Full width costs 32*modulus_bytes + 32*exponent_bytes + 8, and a
  * key with key->crt set costs 48*modulus_bytes + 32*exponent_bytes + 12.
  * Each attempt adds 16*modulus_bytes + 1. Only key->public_key and whether
@@ -392,12 +409,12 @@ uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts);
 #endif
 
 #if TC_RSA_SIGN_V15_MASK
-/* Signing work for the key's public parameters, hash and allowed blinding
+/** Signing work for the key's public parameters, hash and allowed blinding
  * attempts, or zero if unavailable. */
 uint32_t TC_RSA_sign_v15_work(const TC_RSA_private_key* key, const TC_RSA_v15_options* options,
                               size_t attempts);
 
-/* Sign a precomputed digest with RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.1)
+/** Sign a precomputed digest with RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.1)
  * using a private key validated with TC_RSA_validate_private_key and kept
  * unchanged afterward. key->crt, when set, holds values checked with
  * TC_RSA_validate_crt. signature.capacity is at least k, and exactly k bytes
@@ -422,13 +439,13 @@ TC_RSA_result TC_RSA_sign_v15_digest(const TC_RSA_private_key* key,
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_PSS_MASK
-/* EMSA-PSS work for a modulus of modulus_bytes. The same cost covers the
+/** EMSA-PSS work for a modulus of modulus_bytes. The same cost covers the
  * padding used in encoding, signing and verification. */
 uint32_t TC_RSA_encode_pss_work(const TC_RSA_pss_options* options, size_t modulus_bytes);
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_PSS_ENCODE_MASK
-/* Encode a digest and caller-supplied salt with EMSA-PSS (RFC 8017 section
+/** Encode a digest and caller-supplied salt with EMSA-PSS (RFC 8017 section
  * 9.1.1). encoded.capacity is the modulus size, 128, 256, 384 or 512 bytes,
  * and emBits is one less than that size in bits. Generate salt with a
  * cryptographic RNG. Inputs may share storage. encoded and work are disjoint
@@ -453,17 +470,17 @@ TC_RSA_result TC_RSA_encode_pss_digest(const TC_RSA_pss_options* options, TC_byt
 /* Bytes occupied by OAEP encoding before the message. */
 #define TC_RSA_OAEP_OVERHEAD(digest_bytes) (2u * (digest_bytes) + 2u)
 
-/* EME-OAEP encoding or decoding with both MGF1 masks: modulus_bytes +
+/** EME-OAEP encoding or decoding with both MGF1 masks: modulus_bytes +
  * label length + 1, then D + ceil(D/G)*(H + 5) and H + ceil(H/G)*(D + 5)
  * for message-hash length H, MGF-hash length G and D = modulus_bytes - H - 1. */
 uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_bytes);
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_OAEP_ENCRYPT_MASK
-/* Total work for OAEP encryption, or zero if the key or options are unsupported. */
+/** Total work for OAEP encryption, or zero if the key or options are unsupported. */
 uint32_t TC_RSA_encrypt_oaep_work(const TC_RSA_public_key* key, const TC_RSA_oaep_options* options);
 
-/* RSAES-OAEP encryption (RFC 8017 section 7.1.1) with explicit message and
+/** RSAES-OAEP encryption (RFC 8017 section 7.1.1) with explicit message and
  * MGF hashes, both enabled. An empty label is {NULL, 0}. ciphertext.capacity
  * is at least k, and exactly k bytes are written, only on TC_RSA_OK. The RNG
  * supplies one hash-sized seed.
@@ -485,11 +502,11 @@ TC_RSA_result TC_RSA_encrypt_oaep(const TC_RSA_public_key* key, const TC_RSA_oae
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_OAEP_DECRYPT_MASK
-/* Total work for OAEP decryption, or zero if the key or options are unsupported. */
+/** Total work for OAEP decryption, or zero if the key or options are unsupported. */
 uint32_t TC_RSA_decrypt_oaep_work(const TC_RSA_private_key* key, const TC_RSA_oaep_options* options,
                                   size_t attempts);
 
-/* RSAES-OAEP decryption (RFC 8017 section 7.1.2) with a validated, unchanged
+/** RSAES-OAEP decryption (RFC 8017 section 7.1.2) with a validated, unchanged
  * private key and explicit hashes, both enabled. Label bytes are borrowed,
  * and {NULL, 0} selects an empty label. plaintext_length is an aligned
  * size_t. plaintext.capacity must be at least k - 2*hLen - 2, so the status
@@ -518,13 +535,13 @@ TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oa
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_PSS_SIGN_MASK
-/* Signing work for the key's public parameters, PSS options and allowed
+/** Signing work for the key's public parameters, PSS options and allowed
  * blinding attempts, or zero if unavailable. Includes the salt RNG request
  * when the salt is nonempty. */
 uint32_t TC_RSA_sign_pss_work(const TC_RSA_private_key* key, const TC_RSA_pss_options* options,
                               size_t attempts);
 
-/* RSASSA-PSS signing (RFC 8017 section 8.1.1) with explicit message and MGF
+/** RSASSA-PSS signing (RFC 8017 section 8.1.1) with explicit message and MGF
  * hashes, both enabled, and salt length. The RNG supplies the salt, then
  * blinding bytes. A zero-length salt skips its RNG request. Output,
  * workspace, key and status rules match v1.5 signing. A salt too long for
@@ -538,11 +555,11 @@ TC_RSA_result TC_RSA_sign_pss_digest(const TC_RSA_private_key* key,
 #endif
 
 #if TC_RSA_VALIDATE_KEY_MASK
-/* Full work for private-key validation, or 0 for a disabled width, too few
+/** Full work for private-key validation, or 0 for a disabled width, too few
  * RNG requests per factor, or a cost that exceeds the budget type. */
 uint32_t TC_RSA_validation_work(size_t bits, size_t attempts);
 
-/* Validate two-prime RSA components at 1024, 2048, 3072 or 4096 bits. Public
+/** Validate two-prime RSA components at 1024, 2048, 3072 or 4096 bits. Public
  * components use minimal unsigned encodings. d, p and q are nonempty
  * unsigned magnitudes, at most the modulus length, and p and q fit k/2
  * bytes after optional leading zero bytes. All key bytes are borrowed and
@@ -581,7 +598,7 @@ TC_RSA_result TC_RSA_validate_private_key(const TC_RSA_private_key* key,
                                           TC_RSA_exponent_policy exponent_policy,
                                           const TC_RSA_workspace* workspace,
                                           TC_RSA_execution* execution);
-/* 1 when a big-endian magnitude is odd and 2^16 < e < 2^256 (FIPS 186-5
+/** 1 when a big-endian magnitude is odd and 2^16 < e < 2^256 (FIPS 186-5
  * A.1.1), otherwise 0. Leading zero octets are ignored. A NULL span with a
  * nonzero length returns 0. Charges no work. */
 int TC_RSA_exponent_in_fips_range(TC_bytes exponent);
@@ -589,7 +606,7 @@ int TC_RSA_exponent_in_fips_range(TC_bytes exponent);
 #endif
 
 #if TC_RSA_VALIDATE_CRT_MASK
-/* Check CRT components against an already validated, unchanged private key
+/** Check CRT components against an already validated, unchanged private key
  * (RFC 8017 section 3.2): dP = d mod (p - 1), dQ = d mod (q - 1) and
  * qInv = q^-1 mod p. Magnitudes are nonempty, at most k bytes, and fit k/2
  * bytes after optional leading zero bytes. Scratch must be separate from all
@@ -609,7 +626,7 @@ TC_RSA_result TC_RSA_validate_crt(const TC_RSA_private_key* key, const TC_RSA_cr
 #endif
 
 #if TC_RSA_DERIVE_CRT_MASK
-/* Derive fixed-width dP, dQ and qInv (RFC 8017 section 3.2) from an already
+/** Derive fixed-width dP, dQ and qInv (RFC 8017 section 3.2) from an already
  * validated private key. Each output needs k/2 capacity, and exactly k/2
  * bytes are written to each. Outputs change together only on success and
  * must be mutually disjoint from the key, metadata and scratch. Scratch
@@ -628,10 +645,10 @@ TC_RSA_result TC_RSA_derive_crt(const TC_RSA_private_key* key, const TC_RSA_crt_
 #endif
 
 #if TC_RSA_VERIFY_V15_MASK
-/* Verification work for a key and hash, or zero if unavailable. */
+/** Verification work for a key and hash, or zero if unavailable. */
 uint32_t TC_RSA_verify_v15_work(const TC_RSA_public_key* key, const TC_RSA_v15_options* options);
 
-/* Verify a precomputed SHA-1, SHA-224, SHA-256, SHA-384 or SHA-512 digest
+/** Verify a precomputed SHA-1, SHA-224, SHA-256, SHA-384 or SHA-512 digest
  * with RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.2): RSAVP1 and an exact
  * comparison of the whole encoded message. All bytes are borrowed for this
  * call, and inputs may share storage. Scratch needs
@@ -657,11 +674,11 @@ TC_RSA_result TC_RSA_verify_v15_digest(const TC_RSA_public_key* key,
 #endif
 
 #if TC_RSA_VERIFY_V15_PREPARED_MASK
-/* Verification work for an initialized setup, or zero if unavailable. */
+/** Verification work for an initialized setup, or zero if unavailable. */
 uint32_t TC_RSA_verify_v15_prepared_work(const TC_RSA_prepared_public_key* setup,
                                          const TC_RSA_v15_options* options);
 
-/* Verify with an initialized setup whose borrowed key and cache storage stay
+/** Verify with an initialized setup whose borrowed key and cache storage stay
  * unchanged. Verification workspace and all inputs must be separate from the
  * setup and its cache. A setup that TC_RSA_prepare_public_key did not
  * initialize returns TC_RSA_ARGUMENT. Other results match the one-shot form.
@@ -674,10 +691,10 @@ TC_RSA_result TC_RSA_verify_v15_prepared(const TC_RSA_prepared_public_key* setup
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_MASK
-/* Verification work for the key and PSS options, or zero if unavailable. */
+/** Verification work for the key and PSS options, or zero if unavailable. */
 uint32_t TC_RSA_verify_pss_work(const TC_RSA_public_key* key, const TC_RSA_pss_options* options);
 
-/* RSASSA-PSS verification (RFC 8017 section 8.1.2) with explicit message and
+/** RSASSA-PSS verification (RFC 8017 section 8.1.2) with explicit message and
  * MGF hashes, both enabled, and the expected salt length. Salt detection is
  * outside this API. Key, workspace and status rules match v1.5
  * verification. A disabled hash returns UNSUPPORTED, and a salt too long for
@@ -690,11 +707,11 @@ TC_RSA_result TC_RSA_verify_pss_digest(const TC_RSA_public_key* key,
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_PREPARED_MASK
-/* Verification work for the key and PSS options, or zero if unavailable. */
+/** Verification work for the key and PSS options, or zero if unavailable. */
 uint32_t TC_RSA_verify_pss_prepared_work(const TC_RSA_prepared_public_key* setup,
                                          const TC_RSA_pss_options* options);
 
-/* PSS verification with a prepared setup, under the rules of
+/** PSS verification with a prepared setup, under the rules of
  * TC_RSA_verify_v15_prepared. Work: TC_RSA_verify_pss_prepared_work. */
 TC_RSA_result TC_RSA_verify_pss_prepared(const TC_RSA_prepared_public_key* setup,
                                          const TC_RSA_pss_options* options, TC_bytes digest,

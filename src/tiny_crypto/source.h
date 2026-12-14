@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-/* Read callback. Copy exactly length bytes starting at offset into
+/** Read callback. Copy exactly length bytes starting at offset into
  * destination and return TC_OK. The library requests only ranges inside
  * [0, TC_source.length) and never a zero length. Return TC_ERROR for a short
  * read or a storage failure. The consuming call then returns TC_TLV_IO.
@@ -22,7 +22,7 @@ extern "C" {
 typedef TC_status (*TC_source_read_fn)(void* context, uint64_t offset, uint8_t* destination,
                                        size_t length);
 
-/* A random-access byte source. read and length are required. context is
+/** A random-access byte source. read and length are required. context is
  * passed to read unchanged and belongs to the caller. Keep the storage alive
  * and its bytes unchanged throughout an operation, including pauses between
  * steps. Callbacks may read files or flash and must leave library workspace

@@ -36,8 +36,20 @@ def declarations(host):
         ast = generate.translation_unit("clang", "#include <tiny_crypto/ffi.h>\n")
     else:
         ast = generate.clang_ast("clang", definitions=inventory_definitions())
-    return {name: (signature, len(parameters))
-            for name, signature, parameters in generate.functions(ast)}
+    operations = {name: (signature, len(parameters))
+                  for name, signature, parameters in generate.functions(ast)}
+    require_operation_docs(ast, operations)
+    return operations
+
+
+def require_operation_docs(ast, operations):
+    # Only comments attached to a declaration reach consumers of the Clang AST.
+    documented = {node["name"] for node in ast["inner"]
+                  if node["kind"] == "FunctionDecl"
+                  and any(child["kind"] == "FullComment" for child in node.get("inner", ()))}
+    missing = sorted(set(operations) - documented)
+    if missing:
+        raise ValueError("Missing public API documentation for " + ", ".join(missing))
 
 
 def inventory():
@@ -430,6 +442,17 @@ const DOC: &str = "example!(TC_quoted, TC_other)";
             with self.subTest(client=client):
                 self.assertEqual(set(host_arities()), set(bindings))
                 self.assertEqual(client_errors(host_arities(), bindings), [])
+
+    def test_operation_docs(self):
+        ast = generate.translation_unit("clang", """
+            /** Return the number of bytes written. */
+            int TC_written(void);
+            /* Internal note. */
+            void TC_clear(void);
+        """)
+        require_operation_docs(ast, {"TC_written"})
+        with self.assertRaisesRegex(ValueError, "TC_clear"):
+            require_operation_docs(ast, {"TC_written", "TC_clear"})
 
     def test_public_declarations(self):
         changed = signature_changes(INVENTORY.read_text().splitlines(), inventory())

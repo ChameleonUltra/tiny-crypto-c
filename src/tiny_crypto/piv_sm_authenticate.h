@@ -14,6 +14,7 @@
 #include <tiny_crypto/piv_sm.h>
 
 #if TC_PIV_CVC_NEEDS_VERIFY
+/** Authentication inputs for the secure messaging peer. */
 typedef struct {
   TC_PIV_SM_peer peer;
   TC_bytes intermediate, expected_uuid;
@@ -23,7 +24,7 @@ typedef struct {
   const TC_X509_signature_provider* signatures;
 } TC_PIV_SM_authentication;
 
-/* CVC point validation and session establishment have separate lifetimes. */
+/** CVC point validation and session establishment have separate lifetimes. */
 typedef union {
   TC_EC_workspace point;
   TC_PIV_SM_workspace session;
@@ -34,7 +35,7 @@ extern "C" {
 #endif
 
 #if TC_PIV_SM_NEEDS_AUTHENTICATE
-/* Authenticate the peer CVC under signer with TC_PIV_CVC_chain_verify, then
+/** Authenticate the peer CVC under signer with TC_PIV_CVC_chain_verify, then
  * complete key confirmation with TC_PIV_SM_finish (SP 800-73-5 Part 2
  * section 4.1.1, steps H4 onward). signer must already satisfy path, usage,
  * policy, time and revocation checks, for example through
