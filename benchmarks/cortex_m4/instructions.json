@@ -1,0 +1,13 @@
+{
+  "AES": {
+    "constant-time": 2842489,
+    "runtime": 6069743,
+    "fast": 76089,
+    "packed": 942637,
+    "runtime-words": 1535343
+  },
+  "DES": {
+    "constant-time": 2873768,
+    "fast": 147588
+  }
+}

@@ -21,6 +21,7 @@ import tempfile
 
 from benchmark_cases import FEATURES, RP2350_FEATURES, SKETCH, definitions, features_for_board
 import feature_registry
+import sbox_benchmark
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK_REVISION = "079c6f39023649b154152db30f1d781e884879bc"
@@ -293,6 +294,25 @@ def parser_storage(directory, compiler, nm, flags, types, sources):
     return sizes
 
 
+def sbox_section():
+    counts = json.loads(sbox_benchmark.RESULTS.read_text(encoding="utf-8"))
+    return [
+        "## Speed by S-box mode", "",
+        "The Cortex-M4 fixture counts guest instructions for key setup, IV setup and",
+        "one 256-byte CBC encryption without padding. Each input starts at byte zero",
+        "and increases by one. Runtime table generation runs before counting starts.",
+        "The runner checks every ciphertext against an OpenSSL reference.", "",
+        "| Cipher | CMake S-box option | Guest instructions |",
+        "| --- | --- | ---: |",
+        *sbox_benchmark.rows(counts), "",
+        "Each build enables ECB and CBC and disables CTR for the selected cipher.",
+        "The [migration guide](migration-3.0.md#check-des-and-triple-des-performance)",
+        "explains the default and the timing trade-off. Measure time and power on your target.",
+        "See [Cortex-M4 setup](benchmarking.md#cortex-m4-instruction-counts) for the compiler",
+        "and emulator settings.", "",
+    ]
+
+
 def render(report):
     if report["schema"] != 5 or set(report["boards"]) != set(CAPACITIES):
         raise ValueError("Report must contain Uno and Pico 2 measurements")
@@ -309,20 +329,9 @@ def render(report):
              "The Pico 2 builds use one Cortex-M33 core and run code from flash,",
              "with the RTOS and USB/UART output disabled. The report measures memory",
              "use. Run host throughput tests with `make benchmark`.", "",
-             "## Updating the numbers", "",
-             "Run `make benchmark-report` to rebuild this page, or",
-             "`make benchmark-report-check` to check that it is up to date.",
-             "Both validate fixtures on the host and cross-compile for each board.",
-             "Boards can remain disconnected.", "",
-             "Install PlatformIO 6.1.19 and Arm GCC 12.3.Rel1 with",
-             "`pio pkg install --global --tool platformio/toolchain-gccarmnoneeabi@1.120301.0`.",
-             "`PICO_SDK_PATH` names an unmodified Pico SDK 2.3.1 checkout and defaults to",
-             "`build-tools/pico-sdk`; `PICO_TOOLCHAIN_PATH` names the Arm compiler's `bin`",
-             "directory and defaults to that PlatformIO package.",
-             "The script installs the required Uno platform and packages. The Linux",
-             "packages are the reference: the macOS build of the same AVR compiler",
-             "emits a few bytes more or less in some Uno rows, so regenerate the page",
-             "on Linux, or render a Linux `resources.json` with `--input`.", "",
+             "[Arduino Uno](#arduino-uno) · [Raspberry Pi Pico 2](#raspberry-pi-pico-2) ·",
+             "[Feature definitions](#feature-definitions) · [Reproduce the measurements](benchmarking.md)", "",
+             *sbox_section(),
              "## Object sizes", "",
              "Each board section lists the TLV and PKI object sizes. Nesting frames are",
              "caller-owned, so multiply the frame size by the allowed depth. X.509",

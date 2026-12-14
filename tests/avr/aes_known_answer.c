@@ -26,7 +26,7 @@ int main(void)
   uint8_t block[16];
   UCSR0B = 1 << TXEN0;
   UCSR0C = 3 << UCSZ00;
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_AES_SBOX_RUNTIME_TABLES
   TC_AES_init_sbox();
 #endif
   memcpy(block, plaintext, sizeof block);
