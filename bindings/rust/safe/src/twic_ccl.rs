@@ -110,7 +110,9 @@ impl Record {
 #[cfg(tc_capability = "twic-ccl-row")]
 pub fn read_record(line: &[u8]) -> Result<Record, CclError> {
     let mut record = core::mem::MaybeUninit::uninit();
+    // SAFETY: The parser reads the line into a separate native record.
     ccl_status(unsafe { sys::TC_TWIC_CCL_read(crate::span(line), record.as_mut_ptr()) })?;
+    // SAFETY: The parser returned success after populating the record.
     Ok(Record::from_native(unsafe { record.assume_init_ref() }))
 }
 
@@ -118,6 +120,7 @@ pub fn read_record(line: &[u8]) -> Result<Record, CclError> {
 #[cfg(tc_capability = "twic-ccl-csv-lookup")]
 pub fn contains(csv: &[u8], fascn: &Fascn, max_records: usize) -> Result<bool, CclError> {
     let mut listed = 0;
+    // SAFETY: Both list and identifier stay immutable while C updates the local match flag.
     ccl_status(unsafe {
         sys::TC_TWIC_CCL_contains(
             crate::span(csv),
@@ -172,6 +175,7 @@ impl Freshness {
             max_age: self.max_age,
             minimum_publication: self.minimum_publication,
         };
+        // SAFETY: Publication and policy are borrowed only for the duration of this check.
         ccl_status(unsafe { sys::TC_TWIC_CCL_check_freshness(&publication.native(), &policy) })
     }
 }

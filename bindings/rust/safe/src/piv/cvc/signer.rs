@@ -76,7 +76,7 @@ pub fn authenticate_signer<
     verify: impl FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<OutcomeFor<AuthenticatedSigner<'der>>, Error> {
     let mut parsed = MaybeUninit::uninit();
-    // The policy overlay only tightens target constraints and borrows the
+    // SAFETY: The policy overlay only tightens target constraints and borrows the
     // original certificate or static OIDs. Revocation uses the held context.
     let outcome = unsafe {
         trust.authenticate_with_policy(
@@ -100,7 +100,7 @@ pub fn authenticate_signer<
     }?;
     match outcome {
         OutcomeFor::Accepted(trust) => {
-            // A successful policy overlay initialized the signer view.
+            // SAFETY: A successful policy overlay initialized the signer view.
             let certificate = Certificate::from_native(der, unsafe { parsed.assume_init() })?;
             Ok(OutcomeFor::Accepted(AuthenticatedSigner {
                 certificate,

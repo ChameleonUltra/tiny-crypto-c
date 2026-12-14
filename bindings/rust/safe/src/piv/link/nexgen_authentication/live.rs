@@ -343,7 +343,7 @@ impl<T: Transport> Link<'_, T> {
         let credential = self.complete_proof(
             checked,
             cancellation,
-            policy.padding,
+            policy.algorithm,
             scratch.proof,
             execution,
             verify,

@@ -2,8 +2,11 @@
 #![cfg(tc_piv_certificate_identity)]
 
 use tiny_crypto_rust::{
-    piv::certificate_profile::{civ_content_signing_policy_oid, read, Profile, Usage},
-    tlv::Limits,
+    piv::certificate_profile::{
+        civ_content_signing_policy_oid, read, IdentifierRules, OidRole, Profile, SubjectAltName,
+        Usage,
+    },
+    tlv::{Frames, Limits},
     x509::CertificateWorkspace,
     Error,
 };
@@ -16,10 +19,19 @@ const LIMITS: Limits = Limits {
 };
 const PIV_FASCN: &[u8] = b"\x60\x86\x48\x01\x65\x03\x06\x06";
 const PIV_CARD_AUTH: &[u8] = b"\x60\x86\x48\x01\x65\x03\x06\x08";
+const TWIC_FASCN: &[u8] = b"\x2b\x06\x01\x04\x01\x81\xe3\x52\x06\x06";
 const CARD_UUID: &[u8] = b"urn:uuid:0375b685-f108-4df7-8dec-3a11ec525c6f";
 const CARD_GUID: [u8; 16] = [
     0x03, 0x75, 0xb6, 0x85, 0xf1, 0x08, 0x4d, 0xf7, 0x8d, 0xec, 0x3a, 0x11, 0xec, 0x52, 0x5c, 0x6f,
 ];
+const FASCN: [u8; 25] = [
+    0xd7, 0x03, 0x39, 0xda, 0x01, 0xad, 0x6c, 0x12, 0x0b, 0x93, 0x6d, 0x83, 0x60, 0xd8, 0x21, 0x08,
+    0x42, 0x10, 0x84, 0x21, 0x08, 0x42, 0x10, 0x87, 0xfa,
+];
+
+fn fascn_name(oid: &[u8]) -> Vec<u8> {
+    der(0xa0, &[der(6, oid), der(0xa0, &der(4, &FASCN))].concat())
+}
 
 #[test]
 fn civ_content_signing_policy_is_available_for_path_configuration() {
@@ -27,6 +39,102 @@ fn civ_content_signing_policy_is_available_for_path_configuration() {
         civ_content_signing_policy_oid(),
         b"\x2b\x06\x01\x04\x01\x81\xbb\x53\x01\x01\x02\x04"
     );
+}
+
+#[test]
+fn oid_roles_are_profile_specific_and_require_exact_contents() {
+    assert_eq!(Profile::Piv.identify_oid(PIV_FASCN), Some(OidRole::Fascn));
+    assert_eq!(
+        Profile::Piv.identify_oid(PIV_CARD_AUTH),
+        Some(OidRole::CardAuthentication)
+    );
+    assert_eq!(Profile::Piv.identify_oid(TWIC_FASCN), None);
+    assert_eq!(Profile::Piv.identify_oid(&der(6, PIV_FASCN)), None);
+    assert_eq!(Profile::Piv.identify_oid(&[]), None);
+    assert_eq!(
+        Profile::PivI.identify_oid(civ_content_signing_policy_oid()),
+        None
+    );
+    assert_eq!(
+        Profile::Civ.identify_oid(civ_content_signing_policy_oid()),
+        Some(OidRole::ContentSigningPolicy)
+    );
+}
+
+#[test]
+fn card_identifiers_borrow_the_san_and_charge_work() {
+    let encoded = der(0x30, &der(0x86, CARD_UUID));
+    let mut frames = Frames::<8>::new();
+    let rules = IdentifierRules::CardAuthentication(Profile::PivI);
+    let san = SubjectAltName::read(&encoded, rules, LIMITS, &mut frames, &mut 5000).unwrap();
+    assert_eq!(san.identifiers().card_uuid_urn, Some(CARD_UUID));
+    assert!(san.matches_chuid(&[0; 25], &CARD_GUID, &mut 500).unwrap());
+    assert!(!san.matches_chuid(&[0; 25], &[0; 16], &mut 500).unwrap());
+    assert_eq!(
+        san.matches_chuid(&[0; 25], &CARD_GUID, &mut 0),
+        Err(Error::Limit)
+    );
+    assert!(matches!(
+        SubjectAltName::read(&encoded, rules, LIMITS, &mut frames, &mut 0),
+        Err(Error::Limit)
+    ));
+}
+
+#[test]
+fn piv_authentication_requires_the_authenticated_card_guid() {
+    let encoded = der(
+        0x30,
+        &[fascn_name(PIV_FASCN), der(0x86, CARD_UUID)].concat(),
+    );
+    let mut frames = Frames::<8>::new();
+    let mut parse = |card_guid| {
+        SubjectAltName::read(
+            &encoded,
+            IdentifierRules::PivAuthentication { card_guid },
+            LIMITS,
+            &mut frames,
+            &mut 5000,
+        )
+    };
+    let san = parse(&CARD_GUID).unwrap();
+    assert!(matches!(parse(&[0; 16]), Err(Error::Invalid)));
+    assert_eq!(san.identifiers().fascn, Some(FASCN.as_slice()));
+    assert!(san.matches_chuid(&FASCN, &CARD_GUID, &mut 500).unwrap());
+    assert!(!san.matches_chuid(&[0; 25], &CARD_GUID, &mut 500).unwrap());
+}
+
+#[cfg(tc_capability = "twic-certificate-profile")]
+#[test]
+fn twic_reader_accepts_either_registered_fascn_without_a_uuid() {
+    let mut frames = Frames::<8>::new();
+    for oid in [PIV_FASCN, TWIC_FASCN] {
+        assert_eq!(Profile::TwicNexgen.identify_oid(oid), Some(OidRole::Fascn));
+        let encoded = der(0x30, &fascn_name(oid));
+        let mut parse =
+            |rules| SubjectAltName::read(&encoded, rules, LIMITS, &mut frames, &mut 5000);
+        assert!(matches!(
+            parse(IdentifierRules::CardAuthentication(Profile::TwicNexgen)),
+            Err(Error::Invalid)
+        ));
+        assert!(matches!(
+            parse(IdentifierRules::PivAuthentication {
+                card_guid: &CARD_GUID
+            }),
+            Err(Error::Invalid)
+        ));
+        for rules in [
+            IdentifierRules::TwicLegacyCardReader,
+            IdentifierRules::TwicNexgenCardReader,
+            IdentifierRules::TwicAuthenticationReader {
+                card_guid: &CARD_GUID,
+            },
+        ] {
+            let san = parse(rules).unwrap();
+            assert_eq!(san.identifiers().fascn_oid, Some(oid));
+            assert!(san.matches_chuid(&FASCN, &CARD_GUID, &mut 500).unwrap());
+            assert!(!san.matches_chuid(&[0; 25], &CARD_GUID, &mut 500).unwrap());
+        }
+    }
 }
 
 fn der(tag: u8, body: &[u8]) -> Vec<u8> {
@@ -242,10 +350,7 @@ fn twic_reader_keeps_the_oids_used_by_each_application() {
             result.extended_key_usage(),
             Some(b"\x2b\x06\x01\x04\x01\x81\xe3\x52\x06\x08".as_slice())
         );
-        assert_eq!(
-            result.identifiers().fascn_oid,
-            Some(b"\x2b\x06\x01\x04\x01\x81\xe3\x52\x06\x06".as_slice())
-        );
+        assert_eq!(result.identifiers().fascn_oid, Some(TWIC_FASCN));
         assert!(result.identifiers().fascn.is_some());
         assert_eq!(result.identifiers().card_uuid_urn, None);
     }

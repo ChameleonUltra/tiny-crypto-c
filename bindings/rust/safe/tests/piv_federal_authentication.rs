@@ -90,6 +90,17 @@ fn leaf_ocsp<'der, 'scratch>(
     }
 }
 
+fn check_card2_mapping(mapping: tiny_crypto_rust::piv::objects::security::DataGroupMap<'_>) {
+    let ids: Vec<_> = mapping
+        .entries()
+        .map(|entry| entry.unwrap().container_id)
+        .collect();
+    assert_eq!(
+        ids,
+        [0xdb00, 0x3000, 0x6010, 0x3001, 0x6030, 0x6050, 0x6060]
+    );
+}
+
 fn hex(value: &str) -> Vec<u8> {
     assert_eq!(value.len() % 2, 0);
     value
@@ -133,6 +144,7 @@ enum Mode {
     #[cfg(tc_capability = "piv-federal-authenticate-pin")]
     PinRequestedWithoutPin,
     WrongDigest,
+    WrongChuidDigest,
     UnknownDigestTarget,
     WrongProof,
     GzipOutputLimit,
@@ -277,6 +289,11 @@ impl Transport for Replay<'_> {
                 let mut value = hex(encoded);
                 if self.mode == Mode::WrongDigest && id == 0x5fc107 {
                     *value.last_mut().ok_or(TransportError)? ^= 1;
+                }
+                if self.mode == Mode::WrongChuidDigest && id == 0x5fc106 {
+                    // Swap the first two group numbers while keeping the signed LDS intact.
+                    assert_eq!(&value[4..12], &[0xba, 0x15, 1, 0xdb, 0, 2, 0x30, 0]);
+                    value.swap(6, 9);
                 }
                 if self.mode == Mode::UnknownDigestTarget && id == 0x5fc106 {
                     // The first BA entry maps group 1 to DB00.
@@ -423,6 +440,7 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
         #[cfg(tc_capability = "piv-federal-authenticate-pin")]
         Mode::PinRequestedWithoutPin,
         Mode::WrongDigest,
+        Mode::WrongChuidDigest,
         Mode::UnknownDigestTarget,
         Mode::WrongProof,
         Mode::GzipOutputLimit,
@@ -646,7 +664,7 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
                 assert_eq!(receipt.card().certificate().evidence(), Evidence::Covered);
                 assert_eq!(receipt.chuid().signer().evidence(), Evidence::Covered);
                 assert_eq!(receipt.security().signer().evidence(), Evidence::Covered);
-                assert_eq!(receipt.security().mapping().entries().len(), 7);
+                check_card2_mapping(receipt.security().mapping());
                 #[cfg(all(
                     tc_federal_biometric,
                     tc_capability = "piv-biometric-authenticate-fingerprint"
@@ -705,6 +723,13 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
                 result,
                 Err(AuthenticationError::Digest {
                     container: 0xdb00,
+                    error: Error::Invalid
+                })
+            )),
+            Mode::WrongChuidDigest => assert!(matches!(
+                result,
+                Err(AuthenticationError::Digest {
+                    container: 0x3000,
                     error: Error::Invalid
                 })
             )),
@@ -781,7 +806,7 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
                     ]
                 );
             }
-            Mode::UnknownDigestTarget => {
+            Mode::WrongChuidDigest | Mode::UnknownDigestTarget => {
                 assert_eq!(transport.proof_commands, 0);
                 assert_eq!(transport.sent, [0x5fc101, 0x5fc102, 0x5fc106]);
             }
@@ -1301,7 +1326,7 @@ mod protected {
         #[cfg(tc_federal_biometric)]
         check_biometrics(&receipt, &trace);
         assert_eq!(receipt.security().signer().evidence(), Evidence::Covered);
-        assert_eq!(receipt.security().mapping().entries().len(), 7);
+        check_card2_mapping(receipt.security().mapping());
         #[cfg(tc_capability = "piv-federal-authenticate-pin")]
         {
             let piv = receipt.piv_authentication().unwrap();

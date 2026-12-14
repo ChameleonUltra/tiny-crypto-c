@@ -206,9 +206,10 @@ impl Catalog {
         link: &ffi::TC_PIV_link_info,
     ) -> Option<(Entry, bool)> {
         let (application, profile) = self.native();
-        // The C resolver returns a descriptor in the static catalog.
+        // SAFETY: Catalog lookup returns a static entry or null for an unknown target.
         let raw =
             unsafe { ffi::tc_piv_catalog_digest_target(application, profile, container).as_ref() }?;
+        // SAFETY: The access check reads this static descriptor without retaining new state.
         let allowed = unsafe { ffi::tc_piv_catalog_access_met(raw, link) } != 0;
         Some((Entry::from_native(raw)?, allowed))
     }

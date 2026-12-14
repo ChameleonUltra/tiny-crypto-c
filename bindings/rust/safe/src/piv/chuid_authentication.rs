@@ -6,7 +6,6 @@ use super::{
     objects::{Chuid, ChuidProfile, ContainerEncoding},
     signed_objects::ChuidEnvelope,
 };
-use crate::optional_span;
 use crate::{
     cms::{
         path::{
@@ -169,6 +168,35 @@ impl<'input> AuthenticatedChuid<'input> {
     }
 }
 
+/// Both CHUID fields matter even when a Legacy card certificate omits its GUID.
+pub(super) struct ChuidIdentity<'a> {
+    fascn: &'a [u8; 25],
+    card_uuid: &'a [u8; 16],
+}
+
+impl<'a> From<&Chuid<'a>> for ChuidIdentity<'a> {
+    fn from(chuid: &Chuid<'a>) -> Self {
+        Self {
+            fascn: chuid.fascn,
+            card_uuid: chuid.card_uuid,
+        }
+    }
+}
+
+#[cfg(any(
+    tc_twic_unsigned_chuid_validation,
+    tc_capability = "twic-legacy-authenticate-live"
+))]
+impl ChuidIdentity<'_> {
+    pub(super) fn check(&self, other: &Self, budget: &mut SignatureBudget) -> Result<(), Error> {
+        budget.charge(self.fascn.len() + self.card_uuid.len())?;
+        if self.fascn != other.fascn || self.card_uuid != other.card_uuid {
+            return Err(Error::Invalid);
+        }
+        Ok(())
+    }
+}
+
 pub(super) fn check_binding(
     identity: &Identity<'_>,
     chuid: &Chuid<'_>,
@@ -176,18 +204,14 @@ pub(super) fn check_binding(
     budget: &mut SignatureBudget,
 ) -> Result<(), Error> {
     let profile = identity.profile();
-    let identity = identity.identifiers();
-    let native = sys::TC_PIV_card_identifiers {
-        fascn: optional_span(identity.fascn),
-        fascn_oid: optional_span(identity.fascn_oid),
-        uuid_urn: optional_span(identity.card_uuid_urn),
-        cardholder_uuid_urn: optional_span(identity.cardholder_uuid_urn),
-    };
+    let native = identity.identifiers().native();
+    let card = ChuidIdentity::from(chuid);
+    // SAFETY: The card and certificate identifiers borrow their original encodings.
     status(unsafe {
         sys::tc_piv_chuid_binding(
             span(chuid.expiration.as_bytes()),
-            span(chuid.fascn),
-            span(chuid.card_uuid),
+            span(card.fascn),
+            span(card.card_uuid),
             &native,
             &at.native(),
             i32::from(profile.is_twic()),
@@ -264,7 +288,7 @@ pub fn authenticate<
         verification,
         max_candidate_bytes: options.max_candidate_bytes,
     };
-    // Parsing uses the existing path frames and releases them before CMS verification.
+    // SAFETY: Parsing uses the existing path frames and releases them before CMS verification.
     let envelope = unsafe {
         ChuidEnvelope::read_with_frames(
             request.encoded,
@@ -289,7 +313,7 @@ pub fn authenticate<
         signer_certificate: Some(signer),
     };
     let card_not_after = card.identity.not_after();
-    // The native policy only borrows the pinned signer's DER and static
+    // SAFETY: The native policy only borrows the pinned signer's DER and static
     // OIDs for path requirements. Those bytes outlive the CMS operation.
     let result = unsafe {
         authenticate_signed_data_with_policy(
@@ -318,4 +342,28 @@ pub fn authenticate<
         trust,
         card_not_after,
     }))
+}
+
+#[cfg(all(test, tc_twic_unsigned_chuid_validation))]
+#[test]
+fn signed_card_identity_requires_both_fascn_and_guid() {
+    let signed = ChuidIdentity {
+        fascn: &[1; 25],
+        card_uuid: &[0; 16],
+    };
+    let mut budget = SignatureBudget::new(3 * 41);
+    assert_eq!(signed.check(&signed, &mut budget), Ok(()));
+    for other in [
+        ChuidIdentity {
+            fascn: &[2; 25],
+            card_uuid: signed.card_uuid,
+        },
+        ChuidIdentity {
+            fascn: signed.fascn,
+            card_uuid: &[1; 16],
+        },
+    ] {
+        assert_eq!(signed.check(&other, &mut budget), Err(Error::Invalid));
+    }
+    assert_eq!(signed.check(&signed, &mut budget), Err(Error::Limit));
 }

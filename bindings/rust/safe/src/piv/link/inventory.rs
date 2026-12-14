@@ -6,6 +6,11 @@ use crate::{buffer, optional_borrowed_span, piv::catalog::Entry, Error};
 use core::{marker::PhantomData, mem::MaybeUninit, ptr, slice};
 use tiny_crypto_c_sys as sys;
 
+#[cfg(tc_capability = "piv-card-crl-targets")]
+mod crl_targets;
+#[cfg(tc_capability = "piv-card-crl-targets")]
+pub use crl_targets::{CrlTargetSlot, CrlTargetWorkspace};
+
 /// Storage for one catalog entry. Size the array with the catalog's length.
 #[repr(transparent)]
 pub struct Slot(MaybeUninit<sys::TC_PIV_object>);
@@ -58,7 +63,7 @@ pub struct Object<'a> {
 /// Dropping the inventory wipes its retained responses and slot array.
 /// The pool may contain PIN-gated objects or secrets.
 pub struct Inventory<'a> {
-    native: sys::TC_PIV_inventory,
+    pub(super) native: sys::TC_PIV_inventory,
     storage: PhantomData<(&'a mut [Slot], &'a mut [u8])>,
 }
 
@@ -80,14 +85,14 @@ impl Inventory<'_> {
         if index >= self.len() {
             return Ok(None);
         }
-        // A successful read initializes exactly count slots.
+        // SAFETY: A successful read initializes exactly count slots.
         self.object(unsafe { &*self.native.objects.add(index) })
             .map(Some)
     }
 
     /// Look up an object by container ID.
     pub fn find(&self, container_id: u16) -> Result<Option<Object<'_>>, Error> {
-        // The native lookup returns a retained descriptor or null.
+        // SAFETY: The native lookup returns a retained descriptor or null.
         unsafe { sys::TC_PIV_inventory_find(&self.native, container_id).as_ref() }
             .map(|object| self.object(object))
             .transpose()
@@ -98,7 +103,7 @@ impl Inventory<'_> {
     }
 
     fn object(&self, raw: &sys::TC_PIV_object) -> Result<Object<'_>, Error> {
-        // The native descriptor points to a static catalog entry.
+        // SAFETY: The native descriptor points to a static catalog entry.
         let entry = unsafe { raw.info.as_ref() }
             .and_then(Entry::from_native)
             .ok_or(Error::NativeFailure)?;
@@ -112,12 +117,7 @@ impl Inventory<'_> {
             sys::TC_PIV_object_state_TC_PIV_OBJECT_SKIPPED => State::Skipped,
             _ => return Err(Error::NativeFailure),
         };
-        let pool = if self.native.pool_used == 0 {
-            &[]
-        } else {
-            // The result borrows only the retained prefix of the response pool.
-            unsafe { slice::from_raw_parts(self.native.pool, self.native.pool_used) }
-        };
+        let pool = self.pool();
         Ok(Object {
             entry,
             state,
@@ -126,6 +126,15 @@ impl Inventory<'_> {
             status: (raw.status != 0).then_some(raw.status),
             secured: raw.secured != 0,
         })
+    }
+
+    fn pool(&self) -> &[u8] {
+        if self.native.pool_used == 0 {
+            &[]
+        } else {
+            // SAFETY: The result borrows only the retained prefix of the response pool.
+            unsafe { slice::from_raw_parts(self.native.pool, self.native.pool_used) }
+        }
     }
 }
 
@@ -142,7 +151,7 @@ fn object_bytes<'a>(pool: &'a [u8], bytes: &sys::TC_bytes) -> Result<&'a [u8], E
 
 impl Drop for Inventory<'_> {
     fn drop(&mut self) {
-        // All object views borrow this inventory and have ended before drop.
+        // SAFETY: All object views borrow this inventory and have ended before drop.
         unsafe { sys::TC_PIV_inventory_clear(&mut self.native) };
     }
 }
@@ -198,6 +207,7 @@ impl<T: Transport> Link<'_, T> {
         };
         let mut state = MaybeUninit::uninit();
         let state = state.as_mut_ptr();
+        // SAFETY: The plan, pool, work and output remain live throughout the inventory loop.
         let result = unsafe {
             sys::tc_piv_inventory_init(
                 self.workspace.0.as_mut_ptr(),
@@ -210,11 +220,13 @@ impl<T: Transport> Link<'_, T> {
         };
         self.check(result)?;
         while self.drive_optional(
+            // SAFETY: The initialized state retains its buffers and the driver owns transmission storage.
             |link, exchange, send| unsafe {
                 let mut sends = 0;
                 let result = sys::tc_piv_inventory_begin(link, state, exchange, send, &mut sends);
                 (result, sends != 0)
             },
+            // SAFETY: The same state consumes the completed exchange before its buffers are reused.
             |link, outcome| unsafe {
                 let (result, answer) = super::raw_answer(&outcome);
                 sys::tc_piv_inventory_finish(link, state, result, answer)

@@ -58,6 +58,7 @@ fn classify(word: u16, command: Command, application: sys::TC_PIV_application_id
         Command::GeneralAuthenticate => sys::TC_PIV_command_TC_PIV_COMMAND_GENERAL_AUTHENTICATE,
     };
     let mut retries = core::ffi::c_uint::MAX;
+    // SAFETY: The classifier takes scalar inputs and a dedicated retry-count output.
     match unsafe { sys::TC_PIV_status_classify(word, command, application, &mut retries) } {
         sys::TC_PIV_status_TC_PIV_SW_SUCCESS => StatusMeaning::Success,
         sys::TC_PIV_status_TC_PIV_SW_END_OF_OBJECT => StatusMeaning::EndOfObject,

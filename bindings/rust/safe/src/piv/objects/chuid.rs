@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-use super::{read_status, ContainerEncoding};
+use super::{read_status, span_descriptor, ContainerEncoding};
 use crate::{borrowed_span, optional_borrowed_span, span, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as ffi;
+
+/// Application from which the cardholder identifier was read.
+#[cfg(all(tc_piv_card_report, tc_piv_certificate_identity))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChuidApplication {
+    Piv,
+    Twic,
+}
 
 /// Structure rules for the application that supplied a cardholder unique identifier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -23,7 +31,46 @@ pub enum ChuidProfile {
 }
 
 impl ChuidProfile {
-    const fn native(self) -> ffi::TC_PIV_CHUID_profile {
+    /// Select rules for a card and its application under the native card-check policy.
+    /// Pass PIV or SP 800-73-4 rules for ordinary PIV credentials. A TWIC credential
+    /// selects the appropriate signed profile for each application.
+    #[cfg(all(tc_piv_card_report, tc_piv_certificate_identity))]
+    pub fn for_card(
+        application: ChuidApplication,
+        credential: crate::piv::certificate_profile::Profile,
+        piv_rules: Self,
+    ) -> Result<Self, Error> {
+        let app = match application {
+            ChuidApplication::Piv => ffi::TC_PIV_application_id_TC_PIV_APPLICATION_PIV,
+            ChuidApplication::Twic => ffi::TC_PIV_application_id_TC_PIV_APPLICATION_TWIC,
+        };
+        let mut selected = 0;
+        // SAFETY: the only pointer is an exclusive scalar output.
+        crate::status(unsafe {
+            ffi::TC_PIV_card_chuid_profile(
+                app,
+                credential.native(),
+                piv_rules.native(),
+                &mut selected,
+            )
+        })?;
+        // A card may require a reader omitted from a narrow build.
+        [
+            #[cfg(tc_capability = "piv-object-chuid")]
+            Self::Piv,
+            #[cfg(tc_capability = "piv-object-chuid-legacy")]
+            Self::PivSp80073_4,
+            #[cfg(tc_capability = "twic-object-chuid-signed")]
+            Self::TwicSigned,
+            #[cfg(tc_capability = "twic-object-chuid-unsigned")]
+            Self::TwicUnsigned,
+        ]
+        .into_iter()
+        .find(|profile| profile.native() == selected)
+        .ok_or(Error::Unsupported)
+    }
+
+    pub(in crate::piv) const fn native(self) -> ffi::TC_PIV_CHUID_profile {
         match self {
             #[cfg(tc_capability = "piv-object-chuid")]
             Self::Piv => ffi::TC_PIV_CHUID_profile_TC_CHUID_PROFILE_PIV,
@@ -70,6 +117,15 @@ pub struct Chuid<'a> {
     pub signature: Option<ChuidSignature<'a>>,
 }
 
+impl ContainerEncoding {
+    pub(in crate::piv) const fn chuid_encoding(self) -> ffi::TC_PIV_CHUID_encoding {
+        match self {
+            ContainerEncoding::Contents => ffi::TC_PIV_CHUID_encoding_TC_PIV_CHUID_CONTENTS,
+            ContainerEncoding::Container => ffi::TC_PIV_CHUID_encoding_TC_PIV_CHUID_CONTAINER,
+        }
+    }
+}
+
 impl<'a> Chuid<'a> {
     /// Read the CHUID with the rules for the application that returned it.
     pub fn read(
@@ -77,39 +133,48 @@ impl<'a> Chuid<'a> {
         encoding: ContainerEncoding,
         profile: ChuidProfile,
     ) -> Result<Self, Error> {
-        let encoding = match encoding {
-            ContainerEncoding::Contents => ffi::TC_PIV_CHUID_encoding_TC_PIV_CHUID_CONTENTS,
-            ContainerEncoding::Container => ffi::TC_PIV_CHUID_encoding_TC_PIV_CHUID_CONTAINER,
-        };
+        let encoding = encoding.chuid_encoding();
         let mut output = MaybeUninit::uninit();
         // SAFETY: input borrows live bytes and output is a separate writable value.
         read_status(unsafe {
             ffi::TC_PIV_CHUID_read(span(input), encoding, profile.native(), output.as_mut_ptr())
         })?;
         // SAFETY: the reader initializes the output when it returns OK.
-        let raw = unsafe { output.assume_init() };
-        let expiration = borrowed_span(input, raw.expiration)?;
+        Self::from_native(input, unsafe { output.assume_init_ref() })
+    }
+
+    pub(in crate::piv) fn from_native(
+        input: &'a [u8],
+        raw: &ffi::TC_PIV_CHUID,
+    ) -> Result<Self, Error> {
+        let expiration = borrowed_span(input, span_descriptor(&raw.expiration))?;
         let expiration = core::str::from_utf8(expiration).map_err(|_| Error::NativeFailure)?;
         #[cfg(tc_piv_chuid_signature)]
-        let signature = match optional_borrowed_span(input, raw.signature)? {
+        let signature = match optional_borrowed_span(input, span_descriptor(&raw.signature))? {
             None => None,
             Some(cms) => {
-                let [first, last] = raw.signed_content;
+                let [first, last] = &raw.signed_content;
                 Some(ChuidSignature {
                     cms,
-                    signed_content: [borrowed_span(input, first)?, borrowed_span(input, last)?],
+                    signed_content: [
+                        borrowed_span(input, span_descriptor(first))?,
+                        borrowed_span(input, span_descriptor(last))?,
+                    ],
                 })
             }
         };
         Ok(Self {
-            fascn: fixed_span(borrowed_span(input, raw.fascn)?)?,
-            card_uuid: fixed_span(borrowed_span(input, raw.card_uuid)?)?,
-            cardholder_uuid: optional_borrowed_span(input, raw.cardholder_uuid)?
+            fascn: fixed_span(borrowed_span(input, span_descriptor(&raw.fascn))?)?,
+            card_uuid: fixed_span(borrowed_span(input, span_descriptor(&raw.card_uuid))?)?,
+            cardholder_uuid: optional_borrowed_span(input, span_descriptor(&raw.cardholder_uuid))?
                 .map(fixed_span)
                 .transpose()?,
             expiration,
             #[cfg(tc_capability = "piv-object-chuid-legacy")]
-            authentication_key_map: optional_borrowed_span(input, raw.authentication_key_map)?,
+            authentication_key_map: optional_borrowed_span(
+                input,
+                span_descriptor(&raw.authentication_key_map),
+            )?,
             #[cfg(tc_piv_chuid_signature)]
             signature,
         })

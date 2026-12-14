@@ -77,8 +77,10 @@ fn read(
     flags: core::ffi::c_uint,
 ) -> Result<Application<'_>, Error> {
     let mut native = MaybeUninit::uninit();
+    // SAFETY: The input outlives parsing and the output is a separate descriptor.
     status(unsafe {
         sys::TC_PIV_application_read(span(data), expected, flags, native.as_mut_ptr())
     })?;
+    // SAFETY: Only successful parsing initializes the borrowed application fields.
     Application::from_native(data, unsafe { native.assume_init() })
 }

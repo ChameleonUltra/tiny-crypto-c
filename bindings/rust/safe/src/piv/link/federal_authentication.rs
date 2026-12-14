@@ -600,6 +600,8 @@ impl<T: Transport> Link<'_, T> {
             .map_err(security_error)?,
             Check::Security,
         )?;
+        // Bind the CHUID used above to the authenticated Security Object
+        // before issuing additional reads for mapped objects.
         match_digest(
             &security,
             CHUID,
@@ -639,11 +641,14 @@ impl<T: Transport> Link<'_, T> {
         let mapping = security
             .metered_mapping(execution.signature_work)
             .map_err(security_error)?;
-        for entry in mapping
-            .entries()
-            .filter(|entry| entry.container_id != CHUID)
-        {
+        // The native inventory report checks all records in card order.
+        // This live workflow already checked CHUID before further card reads.
+        for entry in mapping.entries() {
+            let entry = entry.map_err(security_error)?;
             let container = entry.container_id;
+            if container == CHUID {
+                continue;
+            }
             #[cfg(tc_capability = "piv-federal-authenticate-pin")]
             if let Some((object, _, _, _)) = &piv_object {
                 if container == PIV_AUTHENTICATION {

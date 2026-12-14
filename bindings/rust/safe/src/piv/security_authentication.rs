@@ -3,7 +3,7 @@
 
 use super::{
     chuid_authentication::AuthenticatedChuid,
-    objects::{security::DataGroupMap, ContainerEncoding},
+    objects::{security::DataGroupMap, span_descriptor, ContainerEncoding},
     signed_objects::SecurityEnvelope,
 };
 use crate::{
@@ -30,6 +30,18 @@ pub use crate::cms::path::trust::{Options, Scratch};
 #[cfg(tc_piv_security_digest)]
 pub use crate::byte_part::BytePart as DataPart;
 
+#[cfg(tc_piv_security_digest)]
+mod inventory;
+#[cfg(tc_piv_security_digest)]
+pub use inventory::{AuthenticatedInventory, InventoryObject};
+
+// TWIC Part 2 v5 section 4.6.5 identifies the unsigned CHUID in the group map.
+#[cfg(any(
+    tc_twic_unsigned_chuid_validation,
+    tc_capability = "twic-legacy-authenticate-live"
+))]
+pub(super) const UNSIGNED_CHUID_CONTAINER: u16 = 0x3002;
+
 /// A Security Object signed by the authenticated CHUID signer. Its LDS group
 /// numbers match the outer map.
 pub struct AuthenticatedSecurity<'input, 'content> {
@@ -40,6 +52,10 @@ pub struct AuthenticatedSecurity<'input, 'content> {
     lds: sys::TC_LDS_security_object,
     #[cfg(tc_piv_security_digest)]
     limits: crate::tlv::Limits,
+    #[cfg(tc_piv_security_digest)]
+    profile: super::certificate_profile::Profile,
+    #[cfg(tc_twic_unsigned_chuid_validation)]
+    signed_card: super::chuid_authentication::ChuidIdentity<'input>,
 }
 
 impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
@@ -112,7 +128,7 @@ impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
         budget: &mut SignatureBudget,
     ) -> Result<DigestCheck, Error> {
         let mut matched = 0;
-        // The authenticated LDS and requested parts borrow immutable bytes.
+        // SAFETY: The authenticated LDS and requested parts borrow immutable bytes.
         status(unsafe {
             sys::tc_piv_security_hash_check(
                 &self.lds,
@@ -134,7 +150,7 @@ impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
 }
 
 /// The result of checking one container value against the signed LDS digest.
-#[cfg(tc_piv_security_digest)]
+#[cfg(any(tc_piv_security_digest, tc_capability = "piv-credential-validation"))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DigestCheck {
     Match,
@@ -197,7 +213,7 @@ where
         verification,
         max_candidate_bytes: options.max_candidate_bytes,
     };
-    // The path frame storage is exclusively borrowed for each decoder call.
+    // SAFETY: The path frame storage is exclusively borrowed for each decoder call.
     let envelope = unsafe {
         SecurityEnvelope::read_with_frames(
             request.encoded,
@@ -218,7 +234,7 @@ where
         signer_certificate: Some(signer),
     };
     let card_not_after = chuid.card_not_after().native();
-    // The native policy only borrows the pinned signer and static policy OIDs.
+    // SAFETY: The native policy only borrows the pinned signer and static policy OIDs.
     let verified = unsafe {
         authenticate_signed_data_with_policy(
             trust,
@@ -261,7 +277,7 @@ where
     let octets = envelope.cms().content_octets();
     let frames = &scratch.trust.validation.native.frames;
     let mut raw = MaybeUninit::uninit();
-    // LDS decoding preserves the original octets and joins chunks only in content.
+    // SAFETY: LDS decoding preserves the original octets and joins chunks only in content.
     let lds = unsafe {
         status(sys::tc_lds_read_content_profile(
             span(octets),
@@ -279,6 +295,7 @@ where
     };
     if envelope.object().mapping.group_mask() != lds.groups
         || (profile.is_twic()
+            // SAFETY: The policy query receives only the selected profile and parsed hash by value.
             && unsafe { sys::tc_piv_digest_allowed(profile.native(), lds.hash) } == 0)
     {
         return Err(Error::Invalid);
@@ -293,12 +310,9 @@ where
         lds,
         #[cfg(tc_piv_security_digest)]
         limits,
+        #[cfg(tc_piv_security_digest)]
+        profile,
+        #[cfg(tc_twic_unsigned_chuid_validation)]
+        signed_card: chuid.chuid().into(),
     }))
-}
-
-fn span_descriptor(bytes: &sys::TC_bytes) -> sys::TC_bytes {
-    sys::TC_bytes {
-        data: bytes.data,
-        length: bytes.length,
-    }
 }

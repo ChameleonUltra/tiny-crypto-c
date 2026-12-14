@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 use tiny_crypto_rust::piv::secure_messaging::{
-    ciphertext_size, AuthenticatedPeer, Frame, PeerResponse, Session, SessionStorage, Suite,
+    ciphertext_size, AuthenticatedPeer, Frame, PeerResponse, Session, SessionStorage, State, Suite,
     Workspace,
 };
 use tiny_crypto_rust::{Entropy, EntropyError, Error};
@@ -36,18 +36,22 @@ fn handshake_abandonment_allows_reuse() {
     ] {
         let mut storage = SessionStorage::new();
         let mut work = Workspace::new();
+        assert_eq!(storage.state(), Ok(State::Idle));
         assert!(matches!(
             storage.begin(suite, &[0; 8], &mut NoEntropy, &mut work),
             Err(Error::Entropy)
         ));
+        assert_eq!(storage.state(), Ok(State::Idle));
         for host_id in [[0; 8], [1; 8]] {
             let handshake = storage
                 .begin(suite, &host_id, &mut ScalarOne, &mut work)
                 .unwrap();
+            assert_eq!(handshake.state(), Ok(State::Establishing));
             assert_eq!(handshake.host_identifier(), &host_id);
             assert_eq!(handshake.public_key().len(), key_bytes);
             assert_eq!(handshake.public_key()[0], 4);
         }
+        assert_eq!(storage.state(), Ok(State::Idle));
     }
     for (input, needed) in [(0, 0), (1, 16), (16, 32)] {
         assert_eq!(ciphertext_size(input).unwrap(), needed);
@@ -115,6 +119,7 @@ fn run_transcript(suite: Suite, bits: u16) {
         handshake.finish(invalid_peer, &mut work),
         Err(Error::Invalid)
     ));
+    assert_eq!(storage.state(), Ok(State::Idle));
 
     let validated_peer = || {
         peer(confirmation.as_slice().try_into().unwrap())
@@ -128,6 +133,7 @@ fn run_transcript(suite: Suite, bits: u16) {
             after: &[],
         };
         let (_, pending) = session.protect(&[], command_frame, &mut [], work).unwrap();
+        assert_eq!(pending.state(), Ok(State::Pending));
         assert_eq!(pending.tag(), command_tag.as_slice());
         let response_frame = Frame {
             before: &[],
@@ -139,6 +145,7 @@ fn run_transcript(suite: Suite, bits: u16) {
     };
 
     let mut session = establish(&mut storage, &mut work, suite, &point, validated_peer());
+    assert_eq!(session.state(), Ok(State::Ready));
     assert!(session.peer_matches(&cvc));
     assert!(!session.peer_matches(&cvc[1..]));
     exchange(
@@ -181,11 +188,13 @@ fn run_transcript(suite: Suite, bits: u16) {
         )
         .unwrap();
     assert_eq!(plain, b"PIV response");
+    assert_eq!(session.state(), Ok(State::Ready));
     assert!(session.peer_matches(&cvc));
     let (_, pending) = session
         .protect(&message, command_frame, &mut cipher, &mut work)
         .unwrap();
     drop(pending);
+    assert_eq!(session.state(), Ok(State::Idle));
     assert!(!session.peer_matches(&cvc));
     drop(session);
 
@@ -211,7 +220,111 @@ fn run_transcript(suite: Suite, bits: u16) {
         Err(Error::Invalid)
     ));
     assert_eq!(plaintext, [0x5a; 16]);
+    assert_eq!(session.state(), Ok(State::Idle));
     assert!(!session.peer_matches(&cvc));
+}
+
+#[cfg(tc_piv_sm_authentication)]
+#[test]
+#[ignore = "requires synthetic SM and issuer fixtures via TINY_CRYPTO_VECTOR_ROOT"]
+fn authenticate_response_under_content_signer() {
+    use tiny_crypto_rust::{
+        piv::{
+            cvc::{read_signer, TrustedSigner},
+            secure_messaging::ResponseAuthentication,
+        },
+        tlv::Limits,
+        x509::CertificateWorkspace,
+    };
+    enum Case {
+        Control,
+        Work,
+        Identity,
+        Signature,
+        Valid,
+    }
+    let limits = Limits {
+        max_input: 4096,
+        max_value: 4096,
+        max_elements: 256,
+        max_depth: 24,
+    };
+    for (suite, bits, issuer) in [
+        #[cfg(all(tc_capability = "piv-sm-cs2", tc_capability = "piv-cvc-verify-p256"))]
+        (Suite::Cs2, 256, "card-4-direct"),
+        #[cfg(all(tc_capability = "piv-sm-cs7", tc_capability = "piv-cvc-verify-p384"))]
+        (Suite::Cs7, 384, "card-2-direct"),
+    ] {
+        let [_, cvc, nonce, confirmation, ..] = fixture(bits);
+        let root = PathBuf::from(std::env::var_os("TINY_CRYPTO_VECTOR_ROOT").unwrap());
+        let path = root
+            .join("piv/vci_trust_anchors")
+            .join(issuer)
+            .join("content-signing-certificate.der");
+        let mut der = std::fs::read(path).unwrap();
+        // Match the synthetic CVC's issuer in a private copy. The test provider
+        // checks the borrowed message and issuer key, independent of signer trust.
+        let ski = [6, 3, 0x55, 0x1d, 0x0e, 4, 22, 4, 20];
+        let offset = der.windows(ski.len()).position(|part| part == ski).unwrap() + ski.len();
+        der[offset..offset + 8].copy_from_slice(&[0, 1, 2, 3, 4, 5, 6, 7]);
+        let signer = read_signer(&der, limits, &mut CertificateWorkspace::<24, 32>::new()).unwrap();
+        let mut storage = SessionStorage::new();
+        let mut workspace = Workspace::new();
+        for (case, expected, calls) in [
+            (Case::Control, Err(Error::Invalid), 0),
+            (Case::Work, Err(Error::Limit), 0),
+            (Case::Identity, Err(Error::Invalid), 0),
+            (Case::Signature, Err(Error::Invalid), 1),
+            (Case::Valid, Ok(State::Ready), 1),
+        ] {
+            let handshake = storage
+                .begin(suite, &[0; 8], &mut ScalarOne, &mut workspace)
+                .unwrap();
+            let peer = PeerResponse {
+                certificate: &cvc,
+                nonce: &nonce,
+                cryptogram: confirmation.as_slice().try_into().unwrap(),
+                card_control: u8::from(matches!(case, Case::Control)),
+            };
+            let uuid = if matches!(case, Case::Identity) {
+                [0; 16]
+            } else {
+                core::array::from_fn(|index| index as u8)
+            };
+            let auth = ResponseAuthentication::new(
+                TrustedSigner::for_validated_certificate(&signer),
+                limits,
+            )
+            .with_expected_uuid(&uuid);
+            let mut work = if matches!(case, Case::Work) {
+                0
+            } else {
+                1_000_000
+            };
+            let mut count = 0;
+            let result = handshake.authenticate_response(
+                peer,
+                auth,
+                &mut workspace,
+                &mut work,
+                |message, key, budget| {
+                    count += 1;
+                    assert_eq!(*key, signer.public_key());
+                    assert_eq!(message.parts[0].as_bytes().as_ptr(), cvc[4..].as_ptr());
+                    if matches!(case, Case::Signature) {
+                        return Err(Error::Invalid);
+                    }
+                    budget.charge(1)
+                },
+            );
+            assert_eq!(result.and_then(|session| session.state()), expected);
+            assert_eq!(count, calls);
+            assert_eq!(storage.state(), Ok(State::Idle));
+            if matches!(case, Case::Control) {
+                assert_eq!(work, 1_000_000);
+            }
+        }
+    }
 }
 
 #[cfg(tc_capability = "piv-sm-cs2")]

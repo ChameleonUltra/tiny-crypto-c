@@ -2,21 +2,25 @@
 //! Card certificate identifiers and key-purpose requirements.
 
 use crate::{
-    optional_borrowed_span, span, status,
+    optional_borrowed_span, optional_span, span, status,
     tlv::Limits,
     x509::{CertificateWorkspace, UtcTime},
     Error,
 };
-use core::{mem::MaybeUninit, ptr};
+use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
+
+mod identifiers;
+pub use identifiers::{IdentifierRules, SubjectAltName};
 
 /// CertiPath `id-civContentSigning` OID contents for use as an initial policy.
 ///
 /// Supplying this policy for CIV validation requires the signer and its path
 /// to assert it explicitly.
 pub fn civ_content_signing_policy_oid() -> &'static [u8] {
+    // SAFETY: The policy accessor takes no arguments and returns static OID storage.
     let oid = unsafe { sys::TC_PIV_civ_content_signing_policy() };
-    // The native accessor returns a non-null, immutable span with static lifetime.
+    // SAFETY: The native accessor returns a non-null, immutable span with static lifetime.
     unsafe { core::slice::from_raw_parts(oid.data, oid.length) }
 }
 
@@ -32,7 +36,63 @@ pub enum Profile {
     TwicNexgen,
 }
 
+/// Meaning of an OID under the selected profile.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum OidRole {
+    DigitalSignaturePolicy,
+    CommonPolicy,
+    DevicesPolicy,
+    AuthenticationPolicy,
+    CardAuthenticationPolicy,
+    ChuidContent,
+    BiometricContent,
+    SignerName,
+    Fascn,
+    ContentSigning,
+    CardAuthentication,
+    BackgroundCheck,
+    ContentSigningPolicy,
+    SoftwarePolicy,
+}
+
 impl Profile {
+    /// Classify exact OID contents without the DER tag or length.
+    /// TWIC profiles accept the registered pairs in TWIC Part 2 section 6.
+    /// Keep the original encoded OID for signature and policy checks.
+    pub fn identify_oid(self, contents: &[u8]) -> Option<OidRole> {
+        let profile = match self {
+            Self::Piv => sys::TC_PIV_oid_profile_TC_PIV_OIDS_ONLY,
+            Self::PivI => sys::TC_PIV_oid_profile_TC_PIV_OIDS_PIVI,
+            Self::Civ => sys::TC_PIV_oid_profile_TC_PIV_OIDS_CIV,
+            #[cfg(tc_capability = "twic-certificate-profile")]
+            Self::TwicLegacy | Self::TwicNexgen => {
+                sys::TC_PIV_oid_profile_TC_PIV_OIDS_TWIC_COMPATIBLE
+            }
+        };
+        // SAFETY: The classifier reads the borrowed OID contents only during the call.
+        let role = unsafe { sys::TC_PIV_oid_identify(span(contents), profile) };
+        Some(match role {
+            sys::TC_PIV_oid_TC_PIV_OID_POLICY_DIGITAL_SIGNATURE => OidRole::DigitalSignaturePolicy,
+            sys::TC_PIV_oid_TC_PIV_OID_POLICY_COMMON => OidRole::CommonPolicy,
+            sys::TC_PIV_oid_TC_PIV_OID_POLICY_DEVICES => OidRole::DevicesPolicy,
+            sys::TC_PIV_oid_TC_PIV_OID_POLICY_AUTHENTICATION => OidRole::AuthenticationPolicy,
+            sys::TC_PIV_oid_TC_PIV_OID_POLICY_CARD_AUTHENTICATION => {
+                OidRole::CardAuthenticationPolicy
+            }
+            sys::TC_PIV_oid_TC_PIV_OID_CHUID_CONTENT => OidRole::ChuidContent,
+            sys::TC_PIV_oid_TC_PIV_OID_BIOMETRIC_CONTENT => OidRole::BiometricContent,
+            sys::TC_PIV_oid_TC_PIV_OID_SIGNER_NAME => OidRole::SignerName,
+            sys::TC_PIV_oid_TC_PIV_OID_FASCN => OidRole::Fascn,
+            sys::TC_PIV_oid_TC_PIV_OID_CONTENT_SIGNING => OidRole::ContentSigning,
+            sys::TC_PIV_oid_TC_PIV_OID_CARD_AUTHENTICATION => OidRole::CardAuthentication,
+            sys::TC_PIV_oid_TC_PIV_OID_BACKGROUND_CHECK => OidRole::BackgroundCheck,
+            sys::TC_PIV_oid_TC_PIV_OID_POLICY_CONTENT_SIGNING => OidRole::ContentSigningPolicy,
+            sys::TC_PIV_oid_TC_PIV_OID_POLICY_SOFTWARE => OidRole::SoftwarePolicy,
+            _ => return None,
+        })
+    }
+
     pub(super) fn native(self) -> sys::TC_PIV_card_profile {
         match self {
             Self::Piv => sys::TC_PIV_card_profile_TC_PIV_CARD,
@@ -44,7 +104,10 @@ impl Profile {
             Self::TwicNexgen => sys::TC_PIV_card_profile_TC_TWIC_NEXGEN_CARD,
         }
     }
-    #[cfg(tc_capability = "piv-chuid-authenticate")]
+    #[cfg(any(
+        tc_capability = "piv-chuid-authenticate",
+        tc_capability = "piv-card-certificate-validation"
+    ))]
     pub(super) fn is_twic(self) -> bool {
         match self {
             Self::Piv | Self::PivI | Self::Civ => false,
@@ -66,6 +129,15 @@ pub enum Usage<'a> {
     },
 }
 
+impl Usage<'_> {
+    pub(super) fn native(self) -> (u8, sys::TC_bytes) {
+        match self {
+            Usage::CardAuthentication => (0x9e, optional_span(None)),
+            Usage::PivAuthentication { card_guid } => (0x9a, span(card_guid)),
+        }
+    }
+}
+
 /// Borrowed fields of the certificate's subjectAltName.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Identifiers<'a> {
@@ -74,6 +146,29 @@ pub struct Identifiers<'a> {
     pub fascn_oid: Option<&'a [u8]>,
     pub card_uuid_urn: Option<&'a [u8]>,
     pub cardholder_uuid_urn: Option<&'a [u8]>,
+}
+
+impl<'a> Identifiers<'a> {
+    pub(super) fn from_native(
+        input: &'a [u8],
+        value: sys::TC_PIV_card_identifiers,
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            fascn: optional_borrowed_span(input, value.fascn)?,
+            fascn_oid: optional_borrowed_span(input, value.fascn_oid)?,
+            card_uuid_urn: optional_borrowed_span(input, value.uuid_urn)?,
+            cardholder_uuid_urn: optional_borrowed_span(input, value.cardholder_uuid_urn)?,
+        })
+    }
+
+    pub(super) fn native(self) -> sys::TC_PIV_card_identifiers {
+        sys::TC_PIV_card_identifiers {
+            fascn: optional_span(self.fascn),
+            fascn_oid: optional_span(self.fascn_oid),
+            uuid_urn: optional_span(self.card_uuid_urn),
+            cardholder_uuid_urn: optional_span(self.cardholder_uuid_urn),
+        }
+    }
 }
 
 /// A certificate that matches the selected identifier and key-purpose rules.
@@ -137,16 +232,7 @@ pub fn read<'der, const DEPTH: usize, const OIDS: usize>(
     workspace: &mut CertificateWorkspace<DEPTH, OIDS>,
     work: &mut usize,
 ) -> Result<Identity<'der>, Error> {
-    let (key_reference, card_guid) = match usage {
-        Usage::CardAuthentication => (
-            0x9e,
-            sys::TC_bytes {
-                data: ptr::null(),
-                length: 0,
-            },
-        ),
-        Usage::PivAuthentication { card_guid } => (0x9a, span(card_guid)),
-    };
+    let (key_reference, card_guid) = usage.native();
     let request = sys::TC_PIV_certificate_identity_request {
         certificate: span(certificate),
         card_guid,
@@ -154,6 +240,7 @@ pub fn read<'der, const DEPTH: usize, const OIDS: usize>(
         key_reference,
     };
     let mut native = MaybeUninit::uninit();
+    // SAFETY: Certificate bytes stay live and the reader writes to a distinct identity record.
     status(unsafe {
         sys::TC_PIV_certificate_identity_read(
             &request,
@@ -163,22 +250,14 @@ pub fn read<'der, const DEPTH: usize, const OIDS: usize>(
             native.as_mut_ptr(),
         )
     })?;
-    // Success initializes the record. All returned spans are checked before
+    // SAFETY: Success initializes the record. All returned spans are checked before
     // borrowing them from the original certificate.
     let native = unsafe { native.assume_init() };
     Ok(Identity {
         certificate,
         profile,
         not_after: UtcTime::from_native_ref(&native.not_after)?,
-        identifiers: Identifiers {
-            fascn: optional_borrowed_span(certificate, native.identifiers.fascn)?,
-            fascn_oid: optional_borrowed_span(certificate, native.identifiers.fascn_oid)?,
-            card_uuid_urn: optional_borrowed_span(certificate, native.identifiers.uuid_urn)?,
-            cardholder_uuid_urn: optional_borrowed_span(
-                certificate,
-                native.identifiers.cardholder_uuid_urn,
-            )?,
-        },
+        identifiers: Identifiers::from_native(certificate, native.identifiers)?,
         extended_key_usage: optional_borrowed_span(certificate, native.extended_key_usage)?,
         required_key_usage: native.required_key_usage,
     })

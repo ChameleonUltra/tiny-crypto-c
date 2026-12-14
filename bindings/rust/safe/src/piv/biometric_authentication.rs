@@ -192,7 +192,7 @@ pub fn authenticate<
         verification,
         max_candidate_bytes: options.max_candidate_bytes,
     };
-    // The path workspace is exclusively borrowed while the native reader uses its frames.
+    // SAFETY: The path workspace is exclusively borrowed while the native reader uses its frames.
     let cms = unsafe {
         read_bound_biometric_cms(
             envelope.signature,
@@ -232,7 +232,7 @@ pub fn authenticate<
         signer_certificate: Some(signer),
     };
     let card_expiration = chuid.card_not_after().native();
-    // Either policy overlay borrows only pinned certificates and static policy OIDs.
+    // SAFETY: Either policy overlay borrows only pinned certificates and static policy OIDs.
     let outcome = unsafe {
         authenticate_signed_data_with_policy(
             trust,

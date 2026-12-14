@@ -40,10 +40,20 @@ pub use discovery::{Discovery, DiscoveryProfile};
 
 #[cfg(tc_piv_chuid)]
 mod chuid;
+#[cfg(all(tc_piv_chuid, tc_piv_card_report, tc_piv_certificate_identity))]
+pub use chuid::ChuidApplication;
 #[cfg(tc_piv_chuid_signature)]
 pub use chuid::ChuidSignature;
 #[cfg(tc_piv_chuid)]
 pub use chuid::{Chuid, ChuidProfile};
+
+#[cfg(any(tc_piv_chuid, tc_piv_security))]
+pub(super) fn span_descriptor(bytes: &tiny_crypto_c_sys::TC_bytes) -> tiny_crypto_c_sys::TC_bytes {
+    tiny_crypto_c_sys::TC_bytes {
+        data: bytes.data,
+        length: bytes.length,
+    }
+}
 
 /// Framing for a card object carried in a `53` template.
 #[cfg(any(

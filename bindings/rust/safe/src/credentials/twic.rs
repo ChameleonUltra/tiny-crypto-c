@@ -55,7 +55,7 @@ impl NexgenUuid {
     #[cfg(tc_capability = "twic-uuid-read")]
     pub fn decode(encoded: &[u8; 16]) -> Result<Self, Error> {
         let mut number = 0;
-        // The reader borrows the encoding and writes an independent number.
+        // SAFETY: The reader borrows the encoding and writes an independent number.
         unsafe {
             status(ffi::TC_TWIC_uuid_read(crate::span(encoded), &mut number))?;
         }
@@ -71,7 +71,7 @@ impl NexgenUuid {
     #[cfg(tc_capability = "twic-uuid-write")]
     pub fn encode(number: u64) -> Result<[u8; 16], Error> {
         let mut output = [0; 16];
-        // The writer has exactly 16 output bytes and checks the number's range.
+        // SAFETY: The writer has exactly 16 output bytes and checks the number's range.
         unsafe {
             status(ffi::TC_TWIC_uuid_write(number, crate::buffer(&mut output)))?;
         }
@@ -82,7 +82,7 @@ impl NexgenUuid {
     #[cfg(tc_capability = "twic-uuid-match")]
     pub fn matches_fascn(encoded: &[u8; 16], fascn: &super::fascn::Fascn) -> Result<bool, Error> {
         let mut matched = 0;
-        // The checker leaves both identifiers untouched and writes a boolean result.
+        // SAFETY: The checker leaves both identifiers untouched and writes a boolean result.
         unsafe {
             status(ffi::TC_TWIC_uuid_match(
                 crate::span(encoded),
@@ -135,7 +135,7 @@ impl PrivacyKey {
     #[cfg(tc_twic_tpk)]
     fn read(input: &[u8], encoding: ffi::TC_TWIC_tpk_encoding) -> Result<Self, Error> {
         let mut output = MaybeUninit::uninit();
-        // The native reader writes all key bytes on success and borrows input only for the call.
+        // SAFETY: The native reader writes all key bytes on success and borrows input only for the call.
         unsafe {
             status(ffi::TC_TWIC_tpk_read(
                 crate::span(input),
@@ -168,7 +168,7 @@ impl PrivacyKey {
             return Err(Error::Limit);
         }
         let mut written = 0;
-        // The key and writable storage have independent borrows.
+        // SAFETY: The key and writable storage have independent borrows.
         unsafe {
             status(ffi::TC_TWIC_object_encrypt(
                 &self.0,
@@ -192,7 +192,7 @@ impl PrivacyKey {
             return Err(Error::Argument);
         }
         let mut plaintext_len = 0;
-        // The complete nonempty block sequence is independent of the key and length output.
+        // SAFETY: The complete nonempty block sequence is independent of the key and length output.
         let result = unsafe {
             ffi::TC_TWIC_object_decrypt(&self.0, crate::buffer(ciphertext), &mut plaintext_len)
         };
@@ -207,7 +207,7 @@ impl PrivacyKey {
 #[cfg(any(tc_twic_tpk, tc_twic_crypto))]
 impl Drop for PrivacyKey {
     fn drop(&mut self) {
-        // The key bytes are still exclusively owned by this value.
+        // SAFETY: The key bytes are still exclusively owned by this value.
         unsafe { ffi::TC_secure_zero(self.0.key.as_mut_ptr().cast(), self.0.key.len()) }
     }
 }

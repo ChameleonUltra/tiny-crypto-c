@@ -77,12 +77,15 @@ unsafe extern "C" fn transmit<T: Transport>(
     response: sys::TC_buffer,
     length: *mut usize,
 ) -> sys::TC_status {
-    // The channel keeps these borrows disjoint and limits them to the callback.
+    // SAFETY: The channel keeps these borrows disjoint and limits them to the callback.
     let transport = unsafe { &mut *context.cast::<T>() };
+    // SAFETY: The channel lends a complete, initialized command for this invocation.
     let command = unsafe { from_raw_parts(command.data, command.length) };
+    // SAFETY: The response is exclusive scratch, separate from the command and transport.
     let output = unsafe { from_raw_parts_mut(response.data, response.capacity) };
     match transport.exchange(command, output) {
         Ok(written) if (2..=output.len()).contains(&written) => {
+            // SAFETY: The caller supplies a writable count outside the response storage.
             unsafe { *length = written };
             sys::TC_result_TC_RESULT_OK
         }
@@ -120,10 +123,11 @@ impl Exchange {
     ) -> Result<sys::TC_APDU_response, sys::TC_APDU_result> {
         let mut response = core::mem::MaybeUninit::uninit();
         loop {
-            // SAFETY: The staged exchange holds disjoint command and response buffers.
             let received = {
+                // SAFETY: The caller keeps the current command buffer alive until resume.
                 let command =
                     unsafe { core::slice::from_raw_parts(send.command.data, send.command.length) };
+                // SAFETY: The response window is exclusively lent until the transport returns.
                 let output = unsafe {
                     core::slice::from_raw_parts_mut(send.response.data, send.response.capacity)
                 };
@@ -131,6 +135,7 @@ impl Exchange {
                     .exchange(command, output)
                     .map_err(|_| sys::TC_result_TC_RESULT_ERROR)?
             };
+            // SAFETY: Both temporary slices have expired and C can reuse the exchange buffers.
             let result = unsafe {
                 sys::TC_APDU_exchange_resume(
                     &mut self.0,
@@ -143,6 +148,7 @@ impl Exchange {
                 return Err(result);
             }
             if send.command.length == 0 {
+                // SAFETY: Success with no pending command marks a complete response descriptor.
                 return Ok(unsafe { response.assume_init() });
             }
         }

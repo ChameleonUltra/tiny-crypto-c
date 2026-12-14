@@ -3,7 +3,7 @@
 
 use tiny_crypto_rust::{
     piv::{
-        key_proof::{NexgenPadding, NexgenRequest, NexgenRoute, WorkBudget, Workspace},
+        key_proof::{NexgenAlgorithm, NexgenRequest, NexgenRoute, WorkBudget, Workspace},
         CardError, Interface, LengthFormat, Link, LinkOptions, LinkWorkspace, Transport,
         TransportError, SHORT_COMMAND_SCRATCH_BYTES,
     },
@@ -16,13 +16,22 @@ use tiny_crypto_rust::{
 mod x509_fixture;
 
 #[cfg(all(
-    tc_capability = "piv-select",
     tc_capability = "twic-select",
     tc_capability = "x509-signature-native-digest",
-    tc_capability = "rsa2048-pkcs1v15-verify-sha256",
-    tc_rsa_verify_pss,
-    tc_twic_nexgen_key_proof_v15,
-    tc_twic_nexgen_key_proof_pss
+    any(
+        all(
+            tc_capability = "piv-select",
+            tc_capability = "rsa2048-pkcs1v15-verify-sha256",
+            tc_rsa_verify_pss,
+            tc_twic_nexgen_key_proof_v15,
+            tc_twic_nexgen_key_proof_pss
+        ),
+        all(
+            tc_capability = "twic-object-certificate-read",
+            tc_capability = "p384-ecdsa-verify-prehashed",
+            tc_twic_nexgen_key_proof_ecdsa_p384
+        )
+    )
 ))]
 #[path = "support/nexgen_replay.rs"]
 mod nexgen_replay;
@@ -61,9 +70,11 @@ fn unselected_link_refuses_before_work_or_entropy() {
         }
     }
     #[cfg(tc_twic_nexgen_key_proof_v15)]
-    let padding = NexgenPadding::Pkcs1v15;
-    #[cfg(not(tc_twic_nexgen_key_proof_v15))]
-    let padding = NexgenPadding::Pss;
+    let algorithm = NexgenAlgorithm::Pkcs1v15;
+    #[cfg(all(not(tc_twic_nexgen_key_proof_v15), tc_twic_nexgen_key_proof_pss))]
+    let algorithm = NexgenAlgorithm::Pss;
+    #[cfg(all(not(tc_twic_nexgen_key_proof_v15), not(tc_twic_nexgen_key_proof_pss)))]
+    let algorithm = NexgenAlgorithm::EcdsaP384;
     let encoded = x509_fixture::certificate(1);
     let mut link_workspace = LinkWorkspace::new();
     let mut transport = NoExchange;
@@ -80,7 +91,7 @@ fn unselected_link_refuses_before_work_or_entropy() {
         NexgenRequest {
             certificate: &parse_certificate(&encoded),
             route: NexgenRoute::TwicApplication,
-            padding,
+            algorithm,
         },
         &mut NoEntropy,
         &mut Workspace::new(),
@@ -89,6 +100,98 @@ fn unselected_link_refuses_before_work_or_entropy() {
     );
     assert_eq!(result, Err(CardError::Refused));
     assert_eq!(work.remaining(), 4096);
+}
+
+#[cfg(all(
+    tc_capability = "twic-select",
+    tc_capability = "twic-object-certificate-read",
+    tc_capability = "x509-signature-native-digest",
+    tc_capability = "p384-ecdsa-verify-prehashed",
+    tc_twic_nexgen_key_proof_ecdsa_p384
+))]
+#[test]
+#[ignore = "replays checked-in SC QTL TWIC P-384 card proofs"]
+fn captured_p384_proofs_distinguish_the_matching_and_mismatched_card_keys() {
+    use nexgen_replay::{hex, FixtureEntropy, Replay};
+    use std::{fs, path::PathBuf};
+    use tiny_crypto_rust::piv::{
+        objects::certificate::{read, EncodedCertificate, ReadProfile, RECOMMENDED_ENCODED_BYTES},
+        TwicCompatibility,
+    };
+    use tiny_crypto_rust::x509::NativeVerifier;
+
+    let root = PathBuf::from(std::env::var_os("TINY_CRYPTO_VECTOR_ROOT").expect("set vector root"))
+        .join("twic/scqtl/captures");
+    for (card, expected) in [
+        ("TC-01", Ok(())),
+        ("TC-09", Err(CardError::Library(Error::Invalid))),
+    ] {
+        let directory = root.join(format!("{card}-all-9e-le-00"));
+        let fixture = |name| fs::read(directory.join(name)).unwrap();
+        let encoded = fixture("card-auth-cert.bin");
+        let container = read(&encoded, ReadProfile::Twic, RECOMMENDED_ENCODED_BYTES).unwrap();
+        let EncodedCertificate::Plain(der) = container.certificate else {
+            panic!("{card}: expected uncompressed card certificate");
+        };
+        let certificate = parse_certificate(der);
+        let seed = [fixture("twic-9e-random.bin")];
+        let digest = fixture("twic-9e-challenge.bin");
+        let signature = fixture("twic-9e-signature.bin");
+        assert_eq!(seed[0].len(), 127);
+        assert_eq!(digest.len(), 48);
+
+        // Each recording also contains a PIV proof. Stop at the second SELECT
+        // so the TWIC proof is checked against its own command and answer.
+        let transcript = fs::read_to_string(directory.join("apdu.txt")).unwrap();
+        let mut pairs = transcript.lines().filter(|line| !line.starts_with('#'));
+        let select = pairs.next().unwrap();
+        assert!(select.starts_with("00a4"));
+        let mut proofs = pairs
+            .take_while(|line| !line.starts_with("00a4"))
+            .filter(|line| line.starts_with("0087149e"));
+        let proof = proofs.next().unwrap();
+        assert!(proofs.next().is_none());
+        let steps = [select, proof].map(|line| {
+            let (command, answer) = line.split_once(' ').unwrap();
+            (hex(command), hex(answer))
+        });
+        let mut transport = Replay(Vec::from(steps).into_iter());
+        let mut entropy = FixtureEntropy(seed.iter());
+        let mut scratch = LinkWorkspace::new();
+        let mut command = [0; SHORT_COMMAND_SCRATCH_BYTES];
+        let options = LinkOptions::new(
+            Interface::Contact,
+            LengthFormat::Short,
+            20.try_into().unwrap(),
+        );
+        let mut link = Link::new(&mut scratch, &mut transport, &mut command, options).unwrap();
+        link.select_twic(TwicCompatibility::Strict, &mut [0; 512])
+            .unwrap();
+        let mut crypto = NativeVerifier::default();
+        let mut attempts = 0;
+        let result = link.prove_twic_nexgen_key(
+            NexgenRequest {
+                certificate: &certificate,
+                route: NexgenRoute::TwicApplication,
+                algorithm: NexgenAlgorithm::EcdsaP384,
+            },
+            &mut entropy,
+            &mut Workspace::new(),
+            &mut WorkBudget::new(1_000_000),
+            |signed, key, budget| {
+                attempts += 1;
+                assert_eq!(signed.digest, digest);
+                assert_eq!(signed.signature, signature);
+                assert_eq!(*key, certificate.public_key());
+                crypto.verify_digest(signed, key, budget)
+            },
+        );
+        drop(link);
+        assert_eq!(attempts, 1, "{card}");
+        assert_eq!(result, expected, "{card}");
+        assert_eq!(entropy.0.len(), 0, "{card}");
+        assert_eq!(transport.0.len(), 0, "{card}");
+    }
 }
 
 #[cfg(all(
@@ -141,15 +244,17 @@ mod replay {
         }
     }
 
-    fn prove(padding: NexgenPadding, route: NexgenRoute, scenario: Scenario) {
+    fn prove(algorithm: NexgenAlgorithm, route: NexgenRoute, scenario: Scenario) {
         let root =
             PathBuf::from(std::env::var_os("TINY_CRYPTO_VECTOR_ROOT").expect("set vector root"))
                 .join("twic/synthetic/nexgen");
         let encoded = std::fs::read(root.join("card.der")).unwrap();
         let certificate = parse_certificate(&encoded);
-        let filename = match padding {
-            NexgenPadding::Pkcs1v15 => "key-proof-pkcs1v15.txt",
-            NexgenPadding::Pss => "key-proof-pss.txt",
+        let filename = match algorithm {
+            NexgenAlgorithm::Pkcs1v15 => "key-proof-pkcs1v15.txt",
+            NexgenAlgorithm::Pss => "key-proof-pss.txt",
+            #[cfg(tc_twic_nexgen_key_proof_ecdsa_p384)]
+            NexgenAlgorithm::EcdsaP384 => unreachable!(),
         };
         let transcript = std::fs::read_to_string(root.join(filename)).unwrap();
         let [seed, salt, digest, first, last, head, mut tail] =
@@ -157,7 +262,11 @@ mod replay {
         assert_eq!(seed.len(), 127);
         assert_eq!(
             salt.len(),
-            if padding == NexgenPadding::Pss { 32 } else { 0 }
+            if algorithm == NexgenAlgorithm::Pss {
+                32
+            } else {
+                0
+            }
         );
         let entropy_data = if salt.is_empty() {
             vec![seed]
@@ -216,7 +325,7 @@ mod replay {
             let request = |route| NexgenRequest {
                 certificate: &certificate,
                 route,
-                padding,
+                algorithm,
             };
             assert_eq!(
                 link.prove_twic_nexgen_key(
@@ -322,7 +431,7 @@ mod replay {
                 NexgenRequest {
                     certificate: &parse_certificate(&encoded),
                     route: NexgenRoute::TwicApplication,
-                    padding: NexgenPadding::Pkcs1v15,
+                    algorithm: NexgenAlgorithm::Pkcs1v15,
                 },
                 &mut NoEntropy,
                 &mut Workspace::new(),
@@ -338,7 +447,7 @@ mod replay {
     #[ignore = "replays a checked-in synthetic TWIC NEXGEN vector"]
     fn interrupted_challenge_stops_the_link() {
         prove(
-            NexgenPadding::Pss,
+            NexgenAlgorithm::Pss,
             NexgenRoute::TwicApplication,
             Scenario::Interrupted,
         );
@@ -348,17 +457,17 @@ mod replay {
     #[ignore = "replays checked-in synthetic TWIC NEXGEN vectors"]
     fn hashes_a_full_challenge_with_each_padding_and_route() {
         prove(
-            NexgenPadding::Pkcs1v15,
+            NexgenAlgorithm::Pkcs1v15,
             NexgenRoute::TwicApplication,
             Scenario::Valid,
         );
         prove(
-            NexgenPadding::Pss,
+            NexgenAlgorithm::Pss,
             NexgenRoute::PivAlternate,
             Scenario::Valid,
         );
         prove(
-            NexgenPadding::Pss,
+            NexgenAlgorithm::Pss,
             NexgenRoute::TwicApplication,
             Scenario::ChangedSignature,
         );

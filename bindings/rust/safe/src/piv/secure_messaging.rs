@@ -6,8 +6,23 @@
 //! handshake. Close the session if the card is removed or delivery is uncertain.
 
 use crate::{buffer, execution::with_random, span, status, Entropy, Error};
+#[cfg(tc_piv_sm_authentication)]
+use crate::{
+    piv::cvc::TrustedSigner,
+    tlv::Limits,
+    x509::{signed_der_provider, PublicKey, SignatureBudget, SignedMessage},
+};
 use core::{mem::MaybeUninit, slice};
 use tiny_crypto_c_sys as ffi;
+
+/// Native session state. A failed exchange can leave an existing session idle.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum State {
+    Idle,
+    Establishing,
+    Ready,
+    Pending,
+}
 
 /// Enabled PIV secure messaging cipher suites.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -39,7 +54,20 @@ pub struct SessionStorage {
 impl SessionStorage {
     pub const fn new() -> Self {
         Self {
-            state: MaybeUninit::uninit(),
+            // Native SM storage is idle when zeroed, even before the first begin.
+            state: MaybeUninit::zeroed(),
+        }
+    }
+
+    /// Read the state without accessing session keys or counters.
+    pub fn state(&self) -> Result<State, Error> {
+        // SAFETY: the state byte is initialized by new and maintained by the SM API.
+        match unsafe { ffi::TC_PIV_SM_get_state(self.state.as_ptr()) } {
+            ffi::TC_PIV_SM_state_TC_PIV_SM_IDLE => Ok(State::Idle),
+            ffi::TC_PIV_SM_state_TC_PIV_SM_ESTABLISHING => Ok(State::Establishing),
+            ffi::TC_PIV_SM_state_TC_PIV_SM_READY => Ok(State::Ready),
+            ffi::TC_PIV_SM_state_TC_PIV_SM_PENDING => Ok(State::Pending),
+            _ => Err(Error::NativeFailure),
         }
     }
 
@@ -63,7 +91,7 @@ impl SessionStorage {
                     host_id.as_ptr(),
                     random,
                     fields.as_mut_ptr(),
-                    workspace.0.as_mut_ptr(),
+                    workspace.native_ptr(),
                 )
             }
         })?;
@@ -106,17 +134,22 @@ impl Drop for Lease<'_> {
     }
 }
 
-/// Scratch space reusable between secure messaging calls and sessions.
-pub struct Workspace(MaybeUninit<ffi::TC_PIV_SM_workspace>);
+#[cfg(tc_piv_sm_authentication)]
+type Scratch = ffi::TC_PIV_SM_authentication_workspace;
+#[cfg(not(tc_piv_sm_authentication))]
+type Scratch = ffi::TC_PIV_SM_workspace;
+
+/// Scratch space shared by CVC verification, handshake and session operations.
+pub struct Workspace(MaybeUninit<Scratch>);
 
 impl Workspace {
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
 
-    #[cfg(tc_piv_sm_link)]
     pub(super) fn native_ptr(&mut self) -> *mut ffi::TC_PIV_SM_workspace {
-        self.0.as_mut_ptr()
+        // The authentication union contains the session workspace at offset zero.
+        self.0.as_mut_ptr().cast()
     }
 }
 
@@ -143,6 +176,11 @@ pub struct Handshake<'s> {
 }
 
 impl<'s> Handshake<'s> {
+    /// Read the state during key establishment.
+    pub fn state(&self) -> Result<State, Error> {
+        self.lease.storage.state()
+    }
+
     /// Host identifier to encode in the handshake request.
     pub fn host_identifier(&self) -> &[u8; 8] {
         // SAFETY: begin returns exactly eight bytes inside the leased session.
@@ -162,22 +200,92 @@ impl<'s> Handshake<'s> {
         peer: AuthenticatedPeer<'_>,
         workspace: &mut Workspace,
     ) -> Result<Session<'s>, Error> {
-        let response = ffi::TC_PIV_SM_peer {
-            certificate: span(peer.response.certificate),
-            nonce: span(peer.response.nonce),
-            cryptogram: span(peer.response.cryptogram),
-            card_control: peer.response.card_control,
-        };
+        let response = peer.response.native();
         // SAFETY: the handshake owns its session and all input borrows survive the call.
         status(unsafe {
             ffi::TC_PIV_SM_finish(
                 self.lease.storage.state.as_mut_ptr(),
                 &response,
                 span(peer.key),
+                workspace.native_ptr(),
+            )
+        })?;
+        Ok(Session { lease: self.lease })
+    }
+
+    /// Check the original peer CVC under a validated signer and confirm the session keys.
+    /// The provider must verify each signature under its supplied key. Any failure
+    /// consumes the handshake and clears its ephemeral key.
+    #[cfg(tc_piv_sm_authentication)]
+    pub fn authenticate_response(
+        self,
+        peer: PeerResponse<'_>,
+        auth: ResponseAuthentication<'_>,
+        workspace: &mut Workspace,
+        work: &mut usize,
+        mut verify: impl FnMut(
+            &SignedMessage<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<Session<'s>, Error> {
+        let signer = auth.signer.native();
+        let limits = auth.limits.into();
+        let signatures = signed_der_provider(&mut verify);
+        let request = ffi::TC_PIV_SM_authentication {
+            peer: peer.native(),
+            intermediate: span(auth.intermediate),
+            expected_uuid: span(auth.expected_uuid.map_or(&[], |uuid| &uuid[..])),
+            signer: &signer,
+            limits: &limits,
+            signatures: &signatures,
+        };
+        // SAFETY: the request and provider stay live throughout the synchronous
+        // call. The handshake exclusively owns its session, work and scratch.
+        status(unsafe {
+            ffi::TC_PIV_SM_authenticate_response(
+                self.lease.storage.state.as_mut_ptr(),
+                &request,
+                work,
                 workspace.0.as_mut_ptr(),
             )
         })?;
         Ok(Session { lease: self.lease })
+    }
+}
+
+/// Trust and parsing inputs for one authenticated key establishment response.
+#[cfg(tc_piv_sm_authentication)]
+pub struct ResponseAuthentication<'a> {
+    signer: TrustedSigner<'a, 'a>,
+    limits: Limits,
+    intermediate: &'a [u8],
+    expected_uuid: Option<&'a [u8; 16]>,
+}
+
+#[cfg(tc_piv_sm_authentication)]
+impl<'a> ResponseAuthentication<'a> {
+    /// Start with a direct CVC chain under an already validated content signer.
+    pub const fn new(signer: TrustedSigner<'a, 'a>, limits: Limits) -> Self {
+        Self {
+            signer,
+            limits,
+            intermediate: &[],
+            expected_uuid: None,
+        }
+    }
+
+    /// Supply an intermediate CVC as received from the card.
+    #[cfg(tc_capability = "piv-cvc-verify-intermediate")]
+    pub const fn with_intermediate(mut self, intermediate: &'a [u8]) -> Self {
+        self.intermediate = intermediate;
+        self
+    }
+
+    /// Require the card CVC to match an independently obtained card UUID.
+    pub const fn with_expected_uuid(mut self, uuid: &'a [u8; 16]) -> Self {
+        self.expected_uuid = Some(uuid);
+        self
     }
 }
 
@@ -190,6 +298,15 @@ pub struct PeerResponse<'a> {
 }
 
 impl<'a> PeerResponse<'a> {
+    fn native(&self) -> ffi::TC_PIV_SM_peer {
+        ffi::TC_PIV_SM_peer {
+            certificate: span(self.certificate),
+            nonce: span(self.nonce),
+            cryptogram: span(self.cryptogram),
+            card_control: self.card_control,
+        }
+    }
+
     /// Run the application's trust policy over this exact CVC.
     ///
     /// Return the card's authenticated uncompressed SEC 1 public key only after
@@ -261,6 +378,11 @@ pub struct Session<'s> {
 }
 
 impl<'s> Session<'s> {
+    /// Check whether the session can still protect a command.
+    pub fn state(&self) -> Result<State, Error> {
+        self.lease.storage.state()
+    }
+
     /// Compare a candidate CVC against the exact certificate bound to this session.
     pub fn peer_matches(&self, certificate: &[u8]) -> bool {
         // SAFETY: both inputs remain live for the call.
@@ -305,7 +427,7 @@ impl<'s> Session<'s> {
                 &request,
                 &mut written,
                 buffer(&mut tag),
-                workspace.0.as_mut_ptr(),
+                workspace.native_ptr(),
             )
         };
         status(result)?;
@@ -327,6 +449,11 @@ pub struct Pending<'a, 's> {
 }
 
 impl Pending<'_, '_> {
+    /// Read the state while awaiting a protected response.
+    pub fn state(&self) -> Result<State, Error> {
+        self.session.state()
+    }
+
     /// Message authentication code to send with the command ciphertext.
     pub fn tag(&self) -> &[u8; 8] {
         &self.tag
@@ -359,7 +486,7 @@ impl Pending<'_, '_> {
                 &request,
                 buffer(output),
                 &mut written,
-                workspace.0.as_mut_ptr(),
+                workspace.native_ptr(),
             )
         })?;
         let plaintext = output.get(..written).ok_or(Error::NativeFailure)?;

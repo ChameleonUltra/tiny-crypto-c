@@ -12,12 +12,13 @@ use crate::{
     cms::path::trust::Options as CmsOptions,
     piv::{
         certificate_profile::Profile,
-        chuid_authentication::{self, check_binding, AuthenticatedChuid},
+        chuid_authentication::{self, check_binding, AuthenticatedChuid, ChuidIdentity},
         objects::{
             certificate::{self, EncodedCertificate, ReadProfile},
             ChuidProfile, ContainerEncoding,
         },
-        security_authentication, CardProfile,
+        security_authentication::{self, UNSIGNED_CHUID_CONTAINER},
+        CardProfile,
     },
     x509::{trust::Context, PublicKey, PublicKeyKind, SignatureBudget, SignatureInput, UtcTime},
     Entropy, Error,
@@ -229,7 +230,7 @@ impl<T: Transport> Link<'_, T> {
         let unsigned = self.read_legacy_object(
             TWIC_APPLICATION,
             UNSIGNED_CHUID,
-            0x3002,
+            UNSIGNED_CHUID_CONTAINER,
             reads.twic_unsigned_chuid,
         )?;
         let fingerprint = self.read_legacy_object(
@@ -300,12 +301,12 @@ impl<T: Transport> Link<'_, T> {
             .map_err(AuthenticationError::Chuid)?,
             Check::PivChuid,
         )?;
-        // Some Legacy certificates omit the GUID. Compare both authenticated CHUIDs too.
-        if piv_chuid.chuid().fascn != checked.chuid.chuid().fascn
-            || piv_chuid.chuid().card_uuid != checked.chuid.chuid().card_uuid
-        {
-            return Err(AuthenticationError::Chuid(Error::Invalid));
-        }
+        ChuidIdentity::from(checked.chuid.chuid())
+            .check(
+                &ChuidIdentity::from(piv_chuid.chuid()),
+                execution.signature_work,
+            )
+            .map_err(AuthenticationError::Chuid)?;
 
         let security = accepted(
             security_authentication::authenticate(
@@ -325,7 +326,7 @@ impl<T: Transport> Link<'_, T> {
         )?;
         for (container, value) in [
             (0x3000, twic.value),
-            (0x3002, unsigned.value),
+            (UNSIGNED_CHUID_CONTAINER, unsigned.value),
             (FINGERPRINT_ID, fingerprint.value),
         ] {
             match_digest(&security, container, value, execution.signature_work).map_err(

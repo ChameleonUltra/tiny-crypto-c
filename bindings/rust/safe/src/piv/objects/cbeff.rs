@@ -165,7 +165,13 @@ impl<'a> Metadata<'a> {
         // SAFETY: input borrows live bytes and raw is a separate writable value.
         read_status(unsafe { ffi::TC_PIV_CBEFF_metadata_read(span(input), raw.as_mut_ptr()) })?;
         // SAFETY: the reader initializes raw on success.
-        let raw = unsafe { raw.assume_init() };
+        Self::from_native(input, unsafe { raw.assume_init() })
+    }
+
+    pub(in crate::piv) fn from_native(
+        input: &'a [u8],
+        raw: ffi::TC_PIV_CBEFF_metadata,
+    ) -> Result<Self, Error> {
         let creator = borrowed_span(input, raw.creator)?;
         Ok(Self {
             created: Timestamp::from_native(raw.created)?,

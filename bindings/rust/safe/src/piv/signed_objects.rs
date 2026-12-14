@@ -27,6 +27,7 @@ pub(super) fn check_digest_profile(
     oid: &[u8],
 ) -> Result<(), Error> {
     if profile.is_twic()
+        // SAFETY: The policy query only reads this borrowed digest identifier.
         && unsafe { sys::tc_piv_digest_oid_allowed(profile.native(), span(oid)) } == 0
     {
         return Err(Error::Invalid);
@@ -86,7 +87,7 @@ pub enum BiometricSignature {
 
 #[cfg(tc_capability = "piv-cms-biometric")]
 impl BiometricSignature {
-    const fn native(self) -> sys::TC_PIV_CMS_kind {
+    pub(super) const fn native(self) -> sys::TC_PIV_CMS_kind {
         match self {
             Self::Standard => sys::TC_PIV_CMS_kind_TC_PIV_CMS_BIOMETRIC,
             Self::Fips201_1 => sys::TC_PIV_CMS_kind_TC_PIV_CMS_BIOMETRIC_FIPS201_1,
@@ -150,9 +151,11 @@ pub(super) unsafe fn read_bound_biometric_cms<'input>(
 ) -> Result<BiometricCms<'input>, Error> {
     let kind = signature.native();
     // The caller owns exclusive workspace storage through both native calls.
+    // SAFETY: The caller lends the frame array exclusively for parsing and comparison.
     let parsed =
         unsafe { ParsedCms::read_with_frames(encoded, kind, policy, limits, frames, work) }?;
     let mut matched = 0;
+    // SAFETY: Parsing released its frames and the parsed spans still borrow encoded.
     status(unsafe {
         sys::TC_PIV_CMS_identifiers_match(
             &parsed.raw,
@@ -237,7 +240,7 @@ impl<'input> ChuidEnvelope<'input> {
         frames: &mut Frames<N>,
         work: &mut usize,
     ) -> Result<Self, Error> {
-        // The typed workspace exclusively borrows its initialized capacity.
+        // SAFETY: The typed workspace exclusively borrows its initialized capacity.
         unsafe {
             Self::read_with_frames(
                 encoded,
@@ -264,10 +267,12 @@ impl<'input> ChuidEnvelope<'input> {
     ) -> Result<Self, Error> {
         let chuid = Chuid::read(encoded, encoding, profile)?;
         let signature = chuid.signature.ok_or(Error::Invalid)?;
+        // SAFETY: The caller supplies exclusive frames and CHUID keeps the CMS encoding live.
         let parsed = unsafe {
             ParsedCms::read_with_frames(signature.cms, CHUID_KIND, policy, limits, frames, work)
         }?;
         let mut matched = 0;
+        // SAFETY: CMS parsing released the frames and both sets of identifiers remain readable.
         status(unsafe {
             sys::TC_PIV_CMS_identifiers_match(
                 &parsed.raw,
@@ -334,7 +339,7 @@ impl<'input> SecurityEnvelope<'input> {
         frames: &mut Frames<N>,
         work: &mut usize,
     ) -> Result<Self, Error> {
-        // The decoder borrows the caller's exclusive frame storage.
+        // SAFETY: The decoder borrows the caller's exclusive frame storage.
         unsafe { Self::read_with_frames(encoded, encoding, policy, limits, &frames.native(), work) }
     }
 
@@ -349,6 +354,7 @@ impl<'input> SecurityEnvelope<'input> {
         work: &mut usize,
     ) -> Result<Self, Error> {
         let object = SecurityObject::read(encoded, encoding)?;
+        // SAFETY: The caller lends exclusive frames and the CMS span borrows the input object.
         let cms = unsafe {
             ParsedCms::read_with_frames(object.cms, SECURITY_KIND, policy, limits, frames, work)
         }?
@@ -391,6 +397,7 @@ impl<'input> ParsedCms<'input> {
         frames: &mut Frames<N>,
         work: &mut usize,
     ) -> Result<Self, Error> {
+        // SAFETY: The typed frame buffer guarantees the native descriptor's exclusive extent.
         unsafe { Self::read_with_frames(input, kind, policy, limits, &frames.native(), work) }
     }
 
@@ -412,7 +419,7 @@ impl<'input> ParsedCms<'input> {
         }
         let native_policy = policy.native()?;
         let mut raw = MaybeUninit::uninit();
-        // Input and policy are borrowed for the call, and frames and output use separate storage.
+        // SAFETY: Input and policy are borrowed for the call, and frames and output use separate storage.
         let result = unsafe {
             sys::TC_PIV_CMS_read(
                 span(input),
@@ -430,7 +437,7 @@ impl<'input> ParsedCms<'input> {
         read_status(result)?;
         Ok(Self {
             input,
-            // OK guarantees the output is initialized. Its spans borrow input.
+            // SAFETY: OK guarantees the output is initialized. Its spans borrow input.
             raw: unsafe { raw.assume_init() },
         })
     }

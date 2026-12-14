@@ -4,7 +4,7 @@
 #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
 use super::{accepted, CardError};
 use super::{
-    key_proof::{NexgenPadding, NexgenRequest, NexgenRoute, Workspace as ProofWorkspace},
+    key_proof::{NexgenAlgorithm, NexgenRequest, NexgenRoute, Workspace as ProofWorkspace},
     twic_authentication::{finish, unix, validate_retained, CheckedCredential, Trust},
     Link, Transport,
 };
@@ -25,12 +25,12 @@ mod live;
 #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
 pub use live::*;
 
-/// Caller-selected trust sources, content verification policy and proof padding.
+/// Caller-selected trust sources, content verification policy and proof algorithm.
 pub struct Policy<'input> {
     pub card: &'input Context<'input>,
     pub content: &'input Context<'input>,
     pub cms: CmsOptions,
-    pub padding: NexgenPadding,
+    pub algorithm: NexgenAlgorithm,
 }
 
 impl<'input> Policy<'input> {
@@ -101,7 +101,7 @@ impl<T: Transport> Link<'_, T> {
         self.complete_proof(
             verified,
             cancellation,
-            policy.padding,
+            policy.algorithm,
             scratch.proof,
             execution,
             verify,
@@ -112,7 +112,7 @@ impl<T: Transport> Link<'_, T> {
         &mut self,
         checked: CheckedCredential<'input>,
         cancellation: Cancellation<'_, '_, '_, '_>,
-        padding: NexgenPadding,
+        algorithm: NexgenAlgorithm,
         scratch: &mut ProofWorkspace,
         mut execution: Execution<'_, impl Entropy, impl FnMut() -> Result<UtcTime, Error>>,
         mut verify: impl FnMut(
@@ -125,7 +125,7 @@ impl<T: Transport> Link<'_, T> {
             NexgenRequest {
                 certificate: &checked.certificate,
                 route: NexgenRoute::TwicApplication,
-                padding,
+                algorithm,
             },
             execution.entropy,
             scratch,
