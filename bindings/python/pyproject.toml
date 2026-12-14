@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Mistial Dev
+# SPDX-License-Identifier: GPL-2.0-or-later
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tiny-crypto-python"
+version = "3.0.0"
+readme = "README.md"
+description = "Tiny-Crypto-Python for hashing, signature verification and smart card protocols with Tiny-Crypto-C"
+requires-python = ">=3.9"
+license = {text = "GPL-2.0-or-later"}
+
+[project.urls]
+Homepage = "https://tiny-crypto.mistial.dev/"
+Documentation = "https://tiny-crypto.mistial.dev/python/"
+Repository = "https://github.com/mistial-dev/tiny-crypto-c"
+
+[tool.setuptools]
+py-modules = [
+    "_tiny_crypto_session",
+    "tiny_crypto",
+    "tiny_crypto_constants",
+    "tiny_crypto_osdp",
+    "tiny_crypto_scp03",
+    "tiny_crypto_scp11",
+    "tiny_crypto_scp_tdea",
+]
