@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Verify native exports for narrow Rust feature sets."""
+"""Verify generated Rust declarations against native archives and selected operations."""
 
+import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tomllib
@@ -58,13 +60,20 @@ def archive_symbols_from_messages(messages):
         if item["reason"] == "build-script-executed" and "tiny-crypto-c-sys" in item["package_id"]
     ]
     (native,) = native_builds
-    archive = Path(native["out_dir"]) / "lib/libtiny-crypto-c.a"
+    out = Path(native["out_dir"])
+    archive = out / "lib/libtiny-crypto-c.a"
     flags = ["-gU"] if sys.platform == "darwin" else ["-g", "--defined-only"]
     symbols = subprocess.check_output(["nm", *flags, archive], text=True)
-    return {
+    defined = {
         words[-1].removeprefix("_") for words in map(str.split, symbols.splitlines())
         if len(words) >= 3 and words[-2] == "T"
     }
+    # Compare the actual pair produced by this build. An allowlist alone
+    # cannot tell whether a selected C header reached bindgen.
+    # Minimal Rust toolchains leave bindgen's space before the opening parenthesis.
+    declared = set(re.findall(r"\bpub\s+fn\s+(TC_\w+)\s*\(", (out / "bindings.rs").read_text()))
+    assert_symbols(f"{out} Rust sys declarations", declared, public_symbols(defined))
+    return defined
 
 
 def public_symbols(symbols):
@@ -228,12 +237,16 @@ def check_des_mac_generation_archives():
                                {f"{prefix}{entry}" for entry in entries} | common)
 
 
+RSA_SUPPORT = {"TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported", "TC_RSA_workspace_words"}
+RSA_PSS_VERIFY = {
+    "TC_RSA_encode_pss_work", "TC_RSA_public_work", "TC_RSA_verify_pss_work", "TC_RSA_verify_pss_digest",
+}
+
+
 def check_rsa_keygen_archives():
-    keygen_exports = {
-        "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported", "TC_RSA_workspace_words",
+    keygen_exports = RSA_SUPPORT | {
         "TC_RSA_keygen_init", "TC_RSA_keygen_step", "TC_RSA_keygen_step_work", "TC_RSA_keygen_clear",
     }
-    pss_verify_exports = {"TC_RSA_encode_pss_work", "TC_RSA_public_work", "TC_RSA_verify_pss_digest"}
     generation = {"tc_mp_miller_rabin_prepare", "tc_rsa_factors_far_apart"}
     verification = {"tc_rsa_public_operation", "tc_rsa_pss_check"}
     unrelated = {
@@ -247,7 +260,7 @@ def check_rsa_keygen_archives():
             verify = f"rsa{verify_width}-pss-verify-sha256-mgf1-sha256"
             for selected, exports, expected in [
                 ([keygen], keygen_exports, generation),
-                ([keygen, verify], keygen_exports | pss_verify_exports, generation | verification),
+                ([keygen, verify], keygen_exports | RSA_PSS_VERIFY, generation | verification),
             ]:
                 print(", ".join(selected), flush=True)
                 profile.write_text(f"schema = 1\nselect = {json.dumps(selected)}\n")
@@ -256,26 +269,174 @@ def check_rsa_keygen_archives():
                 assert_symbols(selected, symbols & (generation | verification | unrelated), expected)
 
 
-def main():
-    features = "gzip-decode"
-    symbols = archive_symbols(features)
-    assert_symbols(features, public_symbols(symbols),
-                   {"TC_ct_equal", "TC_secure_zero", "TC_GZIP_decode"})
+APDU_CHANNEL = {
+    "TC_APDU_channel_init", "TC_APDU_channel_init_manual", "TC_APDU_channel_clear",
+    "TC_APDU_channel_restrict", "TC_APDU_channel_exchanges_left", "TC_APDU_exchange_begin",
+    "TC_APDU_exchange_resume", "TC_APDU_exchange_abort", "TC_APDU_transceive",
+    "TC_APDU_transceive_proprietary",
+}
 
+
+def check_apdu_archives():
     with TemporaryDirectory(prefix="tc-apdu-archive-") as directory:
         profile = Path(directory) / "tiny-crypto.toml"
         for mode, entries in [
-            ("command", {"TC_APDU_command_size", "TC_APDU_command_encode"}),
+            ("command", {"TC_APDU_command_size", "TC_APDU_command_encode",
+                         "TC_APDU_proprietary_command_encode"}),
             ("response", {"TC_APDU_response_read"}),
             ("status", {"TC_APDU_status_classify"}),
-            ("channel", {"TC_APDU_channel_init", "TC_APDU_channel_clear",
-                         "TC_APDU_channel_exchanges_left", "TC_APDU_channel_restrict",
-                         "TC_APDU_transceive"}),
+            ("channel", APDU_CHANNEL),
         ]:
             selector = f"apdu-{mode}"
             profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')
             assert_symbols(selector, public_symbols(archive_symbols("", profile)),
                            entries | {"TC_ct_equal", "TC_secure_zero"})
+
+
+def check_rsa_operation_archives():
+    features = "rsa2048-raw-public"
+    symbols = archive_symbols(features)
+    assert_symbols(features, public_symbols(symbols),
+                   RSA_SUPPORT | {"TC_RSA_public_work", "TC_RSA_raw_public"})
+    private_arithmetic = {
+        "tc_mp_power_padded", "tc_mp_power_window", "tc_mp_inverse",
+        "tc_mp_gcd", "tc_mp_miller_rabin_prepare", "tc_rsa_factors_far_apart",
+    }
+    if private_arithmetic & symbols:
+        raise SystemExit(f"{features}: archive contains {private_arithmetic & symbols}")
+
+    features = "rsa2048-raw-private"
+    symbols = archive_symbols(features)
+    assert_symbols(features, public_symbols(symbols),
+                   RSA_SUPPORT | {"TC_RSA_private_work", "TC_RSA_raw_private"})
+    for omitted in ("tc_rsa_crt_private_operation", "tc_rsa_crt_derive", "tc_mp_miller_rabin_prepare",
+                    "tc_mp_divide_words", "tc_rsa_pss_encode"):
+        assert omitted not in symbols, (features, omitted)
+
+    for mode, exports in [
+        ("derive-crt", {"TC_RSA_derive_crt"}),
+        ("validate-crt", {"TC_RSA_validate_crt"}),
+        ("validate-key", {"TC_RSA_validation_work", "TC_RSA_validate_private_key", "TC_RSA_exponent_in_fips_range"}),
+    ]:
+        features = f"rsa2048-{mode}"
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), RSA_SUPPORT | exports)
+        if mode != "validate-key":
+            assert "tc_mp_miller_rabin_prepare" not in symbols, features
+        if mode == "validate-crt":
+            assert "tc_mp_inverse" not in symbols, features
+
+    # A static archive retains all selected entry points, including component
+    # work queries that the linker can discard from a particular application.
+    prepared = {"TC_RSA_prepare_public_key", "TC_RSA_prepared_public_key_clear",
+                "TC_RSA_prepared_public_work"}
+    for padding, scheme, digest in [
+        ("pkcs1v15", "v15", "sha256"),
+        ("pss", "pss", "sha256-mgf1-sha256"),
+    ]:
+        common = RSA_SUPPORT | {f"TC_RSA_encode_{scheme}_work"}
+        features = f"rsa2048-{padding}-encode-{digest}"
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), common | {f"TC_RSA_encode_{scheme}_digest"})
+        if any(symbol.startswith("tc_mp_") for symbol in symbols):
+            raise SystemExit(f"{features}: archive contains multiprecision arithmetic")
+        assert "tc_rsa_pss_check" not in symbols, features
+
+        for mode, entry in [
+            ("verify", {f"TC_RSA_verify_{scheme}_work", f"TC_RSA_verify_{scheme}_digest"}),
+            ("verify-prepared", prepared | {
+                f"TC_RSA_verify_{scheme}_prepared_work", f"TC_RSA_verify_{scheme}_prepared",
+            }),
+        ]:
+            features = f"rsa2048-{padding}-{mode}-{digest}"
+            symbols = archive_symbols(features)
+            assert_symbols(features, public_symbols(symbols), common | {"TC_RSA_public_work"} | entry)
+            forbidden = private_arithmetic | {"tc_rsa_pss_encode"}
+            if forbidden & symbols:
+                raise SystemExit(f"{features}: archive contains {forbidden & symbols}")
+
+        for mode, present, absent in [
+            ("sign", "tc_rsa_private_operation_magnitude", "tc_rsa_crt_private_operation"),
+            ("sign-crt", "tc_rsa_crt_private_operation", "tc_rsa_private_operation_magnitude"),
+        ]:
+            features = f"rsa2048-{padding}-{mode}-{digest}"
+            symbols = archive_symbols(features)
+            assert_symbols(features, public_symbols(symbols), common | {
+                "TC_RSA_private_work", f"TC_RSA_sign_{scheme}_work", f"TC_RSA_sign_{scheme}_digest",
+            })
+            assert present in symbols and absent not in symbols, (features, present, absent)
+            assert "tc_rsa_pss_check" not in symbols, features
+            if scheme == "v15":
+                assert "tc_rsa_pss_encode" not in symbols, features
+
+    for mode, operation in [("encrypt", set()), ("decrypt", {"tc_rsa_private_operation_magnitude"}),
+                            ("decrypt-crt", {"tc_rsa_crt_private_operation"})]:
+        features = f"rsa2048-oaep-{mode}-sha256-mgf1-sha256"
+        symbols = archive_symbols(features)
+        common = RSA_SUPPORT | {"TC_RSA_oaep_work"}
+        if mode == "encrypt":
+            assert_symbols(features, public_symbols(symbols),
+                           common | {"TC_RSA_public_work", "TC_RSA_encrypt_oaep_work", "TC_RSA_encrypt_oaep"})
+            assert {"tc_rsa_oaep_encode", "tc_rsa_public_operation"} <= symbols, features
+            assert not (private_arithmetic | {"tc_rsa_oaep_decode"}) & symbols, features
+        else:
+            assert_symbols(features, public_symbols(symbols),
+                           common | {"TC_RSA_private_work", "TC_RSA_decrypt_oaep_work", "TC_RSA_decrypt_oaep"})
+            private_modes = {"tc_rsa_private_operation_magnitude", "tc_rsa_crt_private_operation"}
+            assert private_modes & symbols == operation, features
+            assert "tc_rsa_oaep_decode" in symbols and "tc_rsa_oaep_encode" not in symbols, features
+        assert {"tc_rsa_pss_encode", "tc_rsa_pss_check"}.isdisjoint(symbols), features
+
+
+def check_raw_archives():
+    inventory = Path(__file__).resolve().parents[1] / "bindings/public-api.txt"
+    public = {line.split()[0] for line in inventory.read_text().splitlines()
+              if line.startswith("TC_") and not line.startswith("TC_FFI_")}
+    # Runtime tables bring in the conditional TC_AES_init_sbox entry point.
+    with TemporaryDirectory(prefix="tc-sys-exports-") as directory:
+        profile = Path(directory) / "crypto.toml"
+        profile.write_text('schema = 1\n[tuning]\naes_sbox = "runtime"\n')
+        assert_symbols("full runtime", public_symbols(archive_symbols("full", profile)), public)
+
+    support = {"TC_secure_zero", "TC_ct_equal"}
+    setup = {"TC_AES_init", "TC_AES_ctx_clear", "TC_AES_key_init", "TC_AES_key_ctx_clear"}
+    for family in ("AES", "DES"):
+        selector = f"raw-{family.lower()}-modes"
+        modes = {name for name in public if re.fullmatch(
+            rf"TC_{family}_(init|ctx_clear|set_iv|(ECB|CBC|CFB1|CFB8|CFB64)_(encrypt|decrypt)"
+            r"(_inverse)?|(CTR|OFB)_crypt)", name)}
+        expected = support | modes
+        if family == "AES":
+            expected |= setup
+        assert_symbols(selector, public_symbols(configured_archive_symbols(selector)), expected)
+
+    # Safe CBC streams use separate key and IV storage. Keep the public C
+    # context operations out of archives selected through those adapters.
+    narrow = "aes128-cbc-encrypt,des-cbc-decrypt"
+    assert_symbols(narrow, public_symbols(configured_archive_symbols(narrow)), support | setup)
+    print(f"Checked {len(public)} raw operations, two context builds and narrow CBC")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--family", choices=["apdu", "rsa", "raw"], help="check only this selector family")
+    args = parser.parse_args()
+    if args.family == "rsa":
+        check_rsa_keygen_archives()
+        check_rsa_operation_archives()
+        return
+    if args.family != "apdu":
+        check_raw_archives()
+        if args.family == "raw":
+            return
+    check_apdu_archives()
+    if args.family == "apdu":
+        return
+
+    features = "gzip-decode"
+    symbols = archive_symbols(features)
+    assert_symbols(features, public_symbols(symbols),
+                   {"TC_ct_equal", "TC_secure_zero", "TC_GZIP_decode"})
 
     drbg = {
         "TC_ct_equal", "TC_secure_zero", "TC_DRBG_instantiate", "TC_DRBG_reseed",
@@ -297,140 +458,7 @@ def main():
             raise SystemExit(f"{features}: archive contains {forbidden & symbols}")
 
     check_rsa_keygen_archives()
-
-    features = "rsa2048-raw-public"
-    symbols = archive_symbols(features)
-    assert_symbols(features, public_symbols(symbols), {
-        "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
-        "TC_RSA_public_work", "TC_RSA_workspace_words", "TC_RSA_raw_public",
-    })
-    private_arithmetic = {
-        "tc_mp_power_padded", "tc_mp_power_window", "tc_mp_inverse",
-        "tc_mp_gcd", "tc_mp_miller_rabin_prepare", "tc_rsa_factors_far_apart",
-    }
-    if private_arithmetic & symbols:
-        raise SystemExit(f"{features}: archive contains {private_arithmetic & symbols}")
-
-    features = "rsa2048-raw-private"
-    symbols = archive_symbols(features)
-    assert_symbols(features, public_symbols(symbols), {
-        "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
-        "TC_RSA_private_work", "TC_RSA_workspace_words", "TC_RSA_raw_private",
-    })
-    for omitted in ("tc_rsa_crt_private_operation", "tc_rsa_crt_derive", "tc_mp_miller_rabin_prepare",
-                    "tc_mp_divide_words", "tc_rsa_pss_encode"):
-        assert omitted not in symbols, (features, omitted)
-
-    for mode, exports in [
-        ("derive-crt", {"TC_RSA_derive_crt"}),
-        ("validate-crt", {"TC_RSA_validate_crt"}),
-        ("validate-key", {"TC_RSA_validation_work", "TC_RSA_validate_private_key", "TC_RSA_exponent_in_fips_range"}),
-    ]:
-        features = f"rsa2048-{mode}"
-        symbols = archive_symbols(features)
-        assert_symbols(features, public_symbols(symbols), exports | {
-            "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported", "TC_RSA_workspace_words",
-        })
-        if mode != "validate-key":
-            assert "tc_mp_miller_rabin_prepare" not in symbols, features
-        if mode == "validate-crt":
-            assert "tc_mp_inverse" not in symbols, features
-
-    features = "rsa2048-pkcs1v15-encode-sha256"
-    symbols = archive_symbols(features)
-    assert_symbols(features, public_symbols(symbols), {
-        "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
-        "TC_RSA_workspace_words", "TC_RSA_encode_v15_work", "TC_RSA_encode_v15_digest",
-    })
-    if any(symbol.startswith("tc_mp_") for symbol in symbols):
-        raise SystemExit(f"{features}: archive contains multiprecision arithmetic")
-
-    features = "rsa2048-pss-encode-sha256-mgf1-sha256"
-    symbols = archive_symbols(features)
-    assert_symbols(features, public_symbols(symbols), {
-        "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
-        "TC_RSA_workspace_words", "TC_RSA_encode_pss_work", "TC_RSA_encode_pss_digest",
-    })
-    assert not any(symbol.startswith("tc_mp_") for symbol in symbols), features
-    assert "tc_rsa_pss_check" not in symbols, features
-
-    for mode, entry in [
-        ("verify", {"TC_RSA_verify_pss_digest"}),
-        ("verify-prepared", {
-            "TC_RSA_verify_pss_prepared", "TC_RSA_prepare_public_key",
-            "TC_RSA_prepared_public_key_clear", "TC_RSA_prepared_public_work",
-        }),
-    ]:
-        features = f"rsa2048-pss-{mode}-sha256-mgf1-sha256"
-        symbols = archive_symbols(features)
-        assert_symbols(features, public_symbols(symbols), entry | {
-            "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
-            "TC_RSA_workspace_words", "TC_RSA_encode_pss_work", "TC_RSA_public_work",
-        })
-        assert not private_arithmetic & symbols and "tc_rsa_pss_encode" not in symbols, features
-
-    for mode, present, absent in [
-        ("sign", "tc_rsa_private_operation_magnitude", "tc_rsa_crt_private_operation"),
-        ("sign-crt", "tc_rsa_crt_private_operation", "tc_rsa_private_operation_magnitude"),
-    ]:
-        features = f"rsa2048-pss-{mode}-sha256-mgf1-sha256"
-        symbols = archive_symbols(features)
-        assert_symbols(features, public_symbols(symbols), {
-            "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
-            "TC_RSA_workspace_words", "TC_RSA_private_work",
-            "TC_RSA_encode_pss_work", "TC_RSA_sign_pss_digest",
-        })
-        assert present in symbols and absent not in symbols, (features, present, absent)
-        assert "tc_rsa_pss_check" not in symbols, features
-
-    for mode, operation in [("encrypt", set()), ("decrypt", {"tc_rsa_private_operation_magnitude"}),
-                            ("decrypt-crt", {"tc_rsa_crt_private_operation"})]:
-        features = f"rsa2048-oaep-{mode}-sha256-mgf1-sha256"
-        symbols = archive_symbols(features)
-        common = {"TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
-                  "TC_RSA_workspace_words", "TC_RSA_oaep_work"}
-        if mode == "encrypt":
-            assert_symbols(features, public_symbols(symbols),
-                           common | {"TC_RSA_public_work", "TC_RSA_encrypt_oaep"})
-            assert {"tc_rsa_oaep_encode", "tc_rsa_public_operation"} <= symbols, features
-            assert not (private_arithmetic | {"tc_rsa_oaep_decode"}) & symbols, features
-        else:
-            assert_symbols(features, public_symbols(symbols),
-                           common | {"TC_RSA_private_work", "TC_RSA_decrypt_oaep"})
-            private_modes = {"tc_rsa_private_operation_magnitude", "tc_rsa_crt_private_operation"}
-            assert private_modes & symbols == operation, features
-            assert "tc_rsa_oaep_decode" in symbols and "tc_rsa_oaep_encode" not in symbols, features
-        assert {"tc_rsa_pss_encode", "tc_rsa_pss_check"}.isdisjoint(symbols), features
-
-    for mode, exports in [
-        ("verify", {"TC_RSA_verify_v15_digest"}),
-        ("verify-prepared", {
-            "TC_RSA_verify_v15_prepared", "TC_RSA_prepare_public_key",
-            "TC_RSA_prepared_public_key_clear", "TC_RSA_prepared_public_work",
-        }),
-    ]:
-        features = f"rsa2048-pkcs1v15-{mode}-sha256"
-        symbols = archive_symbols(features)
-        assert_symbols(features, public_symbols(symbols), exports | {
-            "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
-            "TC_RSA_public_work", "TC_RSA_workspace_words", "TC_RSA_encode_v15_work",
-        })
-        if private_arithmetic & symbols:
-            raise SystemExit(f"{features}: archive contains {private_arithmetic & symbols}")
-
-    for mode, present, absent in [
-        ("sign", "tc_rsa_private_operation_magnitude", "tc_rsa_crt_private_operation"),
-        ("sign-crt", "tc_rsa_crt_private_operation", "tc_rsa_private_operation_magnitude"),
-    ]:
-        features = f"rsa2048-pkcs1v15-{mode}-sha256"
-        symbols = archive_symbols(features)
-        assert_symbols(features, public_symbols(symbols), {
-            "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
-            "TC_RSA_workspace_words", "TC_RSA_private_work", "TC_RSA_sign_v15_digest",
-            "TC_RSA_encode_v15_work",
-        })
-        assert present in symbols and absent not in symbols, (features, present, absent)
-        assert "tc_rsa_pss_encode" not in symbols, features
+    check_rsa_operation_archives()
 
     features = "p256-ecdsa-rfc6979-sha256,p384-ecdsa-rfc6979-sha384"
     assert_symbols(

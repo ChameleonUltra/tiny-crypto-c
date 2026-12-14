@@ -68,6 +68,14 @@ def main():
     symbols = subprocess.check_output(
         [args.tool_prefix + "nm", "-g", "--defined-only", inspected_file], text=True,
     )
+    if inspect_archive or args.profile == "gcm-mixed":
+        # Even a single variable remainder can pull software division into
+        # the Cortex-M0 key schedule. Inspect the linked image after GC.
+        linked = subprocess.check_output(
+            [args.tool_prefix + "nm", "--defined-only", args.image], text=True,
+        )
+        if re.search(r"\b(?:__aeabi_uidiv(?:mod)?|__u(?:div|mod)si3)$", linked, re.MULTILINE):
+            raise SystemExit(f"{args.profile} retained a software division helper")
     if inspect_archive:
         expected = {
             "TC_ct_equal", "TC_secure_zero", "TC_AES_ctx_clear", "TC_AES_init",
@@ -125,7 +133,7 @@ def main():
     elif args.profile == "rsa-v15-prepared":
         required = {
             "TC_RSA_prepare_public_key", "TC_RSA_prepared_public_key_clear",
-            "TC_RSA_prepared_public_work", "TC_RSA_verify_v15_prepared", "TC_RSA_public_work",
+            "TC_RSA_verify_v15_prepared_work", "TC_RSA_verify_v15_prepared", "TC_RSA_public_work",
         }
         expected = required | {"TC_ct_equal", "TC_secure_zero"}
         if " T tc_rsa_v15_prepared_probe" not in symbols:

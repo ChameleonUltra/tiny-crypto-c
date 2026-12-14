@@ -1,12 +1,17 @@
 [package]
 name = "tiny-crypto-rust"
-version = "0.1.0"
+version = "3.0.0"
 edition = "2021"
 rust-version = "1.85"
 license = "GPL-2.0-or-later"
-description = "Allocation-free Rust bindings for tiny-crypto-c"
-readme = "../../../docs/rust.md"
+description = "Safe no_std Rust API for heap-free embedded cryptography, PIV and TWIC credentials, and smart card secure channels"
+keywords = ["cryptography", "smartcard", "piv", "twic", "osdp"]
+categories = ["cryptography", "embedded", "no-std"]
+readme = "../README.md"
 repository = "https://github.com/mistial-dev/tiny-crypto-c"
+homepage = "https://tiny-crypto.mistial.dev/"
+documentation = "https://tiny-crypto.mistial.dev/rust/"
+exclude = ["/tests"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -39,16 +44,19 @@ scp11 = ["tiny-crypto-c-sys/scp11"]
 p192-derive-public-key = ["tiny-crypto-c-sys/p192-derive-public-key"]
 p192-validate-public-key = ["tiny-crypto-c-sys/p192-validate-public-key"]
 p192-ecdh = ["tiny-crypto-c-sys/p192-ecdh"]
+p192-point-ops = ["tiny-crypto-c-sys/p192-point-ops"]
 p192-ecdsa-verify-prehashed = ["tiny-crypto-c-sys/p192-ecdsa-verify-prehashed"]
 p192-keygen = ["tiny-crypto-c-sys/p192-keygen"]
 p256-derive-public-key = ["tiny-crypto-c-sys/p256-derive-public-key"]
 p256-validate-public-key = ["tiny-crypto-c-sys/p256-validate-public-key"]
 p256-ecdh = ["tiny-crypto-c-sys/p256-ecdh"]
+p256-point-ops = ["tiny-crypto-c-sys/p256-point-ops"]
 p256-ecdsa-verify-prehashed = ["tiny-crypto-c-sys/p256-ecdsa-verify-prehashed"]
 p256-keygen = ["tiny-crypto-c-sys/p256-keygen"]
 p384-derive-public-key = ["tiny-crypto-c-sys/p384-derive-public-key"]
 p384-validate-public-key = ["tiny-crypto-c-sys/p384-validate-public-key"]
 p384-ecdh = ["tiny-crypto-c-sys/p384-ecdh"]
+p384-point-ops = ["tiny-crypto-c-sys/p384-point-ops"]
 p384-ecdsa-verify-prehashed = ["tiny-crypto-c-sys/p384-ecdsa-verify-prehashed"]
 p384-keygen = ["tiny-crypto-c-sys/p384-keygen"]
 p192-ecdsa-sign-random = ["tiny-crypto-c-sys/p192-ecdsa-sign-random"]
@@ -145,6 +153,14 @@ hmac-sha512-generate = ["tiny-crypto-c-sys/hmac-sha512-generate"]
 hmac-sha512-verify = ["tiny-crypto-c-sys/hmac-sha512-verify"]
 kmac256-generate = ["tiny-crypto-c-sys/kmac256-generate"]
 kmac256-verify = ["tiny-crypto-c-sys/kmac256-verify"]
+chacha20 = ["tiny-crypto-c-sys/chacha20"]
+salsa20 = ["tiny-crypto-c-sys/salsa20"]
+blake2 = ["tiny-crypto-c-sys/blake2"]
+pbkdf2-sha1 = ["tiny-crypto-c-sys/pbkdf2-sha1"]
+pbkdf2-sha224 = ["tiny-crypto-c-sys/pbkdf2-sha224"]
+pbkdf2-sha256 = ["tiny-crypto-c-sys/pbkdf2-sha256"]
+pbkdf2-sha384 = ["tiny-crypto-c-sys/pbkdf2-sha384"]
+pbkdf2-sha512 = ["tiny-crypto-c-sys/pbkdf2-sha512"]
 hkdf-sha1-extract = ["tiny-crypto-c-sys/hkdf-sha1-extract"]
 hkdf-sha1-expand = ["tiny-crypto-c-sys/hkdf-sha1-expand"]
 hkdf-sha1-derive = ["tiny-crypto-c-sys/hkdf-sha1-derive"]
@@ -260,7 +276,7 @@ rsa2048-oaep-decrypt-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-oaep-decry
 rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256"]
 
 [dependencies]
-tiny-crypto-c-sys = { path = "../../..", version = "=0.1.0", default-features = false }
+tiny-crypto-c-sys = { path = "../../..", version = "=3.0.0", default-features = false }
 
 # Vector replays use host files and JSON. Embedded examples need neither.
 [target.'cfg(not(target_os = "none"))'.dev-dependencies]

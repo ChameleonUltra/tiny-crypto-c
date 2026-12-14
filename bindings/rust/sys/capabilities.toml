@@ -500,6 +500,30 @@ switches = ["TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG"]
 cargo = false
 switches = ["TC_ENABLE_PIV_INVENTORY", "TC_PIV_INVENTORY_ENABLE_PIV", "TC_PIV_ENABLE_CATALOG_TABLE", "TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_APDU_ENABLE_CHANNEL", "TC_ENABLE_TLV"]
 
+[capabilities.piv-card-check]
+cargo = false
+switches = ["TC_ENABLE_PIV_CARD_CHECK", "TC_ENABLE_PIV_CATALOG", "TC_ENABLE_GZIP"]
+
+[capabilities.piv-card-certificate-validation]
+cargo = false
+switches = ["TC_ENABLE_PIV_CARD_CERTIFICATE_VALIDATION"]
+
+[capabilities.piv-card-report]
+cargo = false
+switches = ["TC_ENABLE_PIV_CARD_REPORT"]
+
+[capabilities.piv-card-crl-targets]
+cargo = false
+switches = [
+    "TC_ENABLE_PIV_CARD_CRL_TARGETS", "TC_ENABLE_X509_CERTIFICATE",
+    "TC_ENABLE_CMS_SIGNED_DATA_BER", "TC_TLV_ENABLE_BER", "TC_ENABLE_DER", "TC_ENABLE_TLV",
+    "TC_PIV_ENABLE_CBEFF_READ", "TC_PIV_ENABLE_SECURITY", "TC_ENABLE_PIV_CHUID",
+    "TC_PIV_CHUID_ENABLE_PIV", "TC_PIV_CHUID_ENABLE_TWIC_SIGNED",
+    "TC_PIV_ENABLE_CERTIFICATE_DECODE", "TC_PIV_ENABLE_CERTIFICATE_GZIP",
+    "TC_PIV_ENABLE_CERTIFICATE_SLOT", "TC_PIV_ENABLE_CERTIFICATE_SM_SIGNER",
+    "TC_PIV_ENABLE_CERTIFICATE_TWIC",
+]
+
 [capabilities.twic-inventory-legacy]
 cargo = false
 switches = ["TC_ENABLE_PIV_INVENTORY", "TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY", "TC_PIV_ENABLE_TWIC_LEGACY_CATALOG", "TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_APDU_ENABLE_CHANNEL", "TC_ENABLE_TLV", "TC_ENABLE_TWIC"]
@@ -630,6 +654,13 @@ switches = ["TC_ENABLE_APDU", "TC_APDU_ENABLE_CHANNEL", "TC_ENABLE_DER", "TC_ENA
             "TC_ENABLE_TWIC", "TC_ENABLE_TWIC_NEXGEN_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE",
             "TC_ENABLE_KEY_CHALLENGE", "TC_KEY_CHALLENGE_ENABLE_RSA_PSS", "TC_ENABLE_RSA",
             "TC_RSA_ENABLE_2048", "TC_ENABLE_SHA256"]
+
+[capabilities.twic-nexgen-key-proof-ecdsa-p384]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_APDU_ENABLE_CHANNEL", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",
+            "TC_ENABLE_TWIC", "TC_ENABLE_TWIC_NEXGEN_KEY_PROOF", "TC_TWIC_NEXGEN_KEY_PROOF_ECDSA_P384",
+            "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_KEY_CHALLENGE", "TC_KEY_CHALLENGE_ENABLE_ECDSA",
+            "TC_ENABLE_SHA384"]
 
 [capabilities.piv-key-proof-ecdsa-p384]
 cargo = false
@@ -1015,6 +1046,10 @@ cargo = false
 cargo = false
 switches = ["TC_ENABLE_PIV_CHUID_AUTHENTICATION"]
 
+[capabilities.piv-credential-validation]
+cargo = false
+switches = ["TC_ENABLE_CREDENTIAL", "TC_ENABLE_PIV_OBJECTS"]
+
 [capabilities.piv-security-authenticate]
 cargo = false
 switches = ["TC_ENABLE_PIV_SECURITY_AUTHENTICATION"]
@@ -1310,6 +1345,14 @@ switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_T
 [capabilities.cms-verify-content-sha512]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
+
+[capabilities.cms-validation]
+cargo = false
+switches = ["TC_ENABLE_CMS_VALIDATION", "TC_ENABLE_CMS", "TC_ENABLE_X509_REVOCATION", "TC_ENABLE_X509_PATH", "TC_ENABLE_X509", "TC_TLV_ENABLE_BER", "TC_ENABLE_PIV_OIDS"]
+
+[capabilities.validation-workspace]
+cargo = false
+switches = ["TC_ENABLE_VALIDATION_WORKSPACE"]
 
 [capabilities.x509-path-validate]
 cargo = false
@@ -1642,6 +1685,10 @@ ec = { curve = 192, operation = "VALIDATE" }
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
 ec = { curve = 192, operation = "ECDH" }
 
+[capabilities.p192-point-ops]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_POINT_OPS", "TC_EC_ENABLE_P192"]
+ec = { curve = 192, operation = "POINT" }
+
 [capabilities.p192-ecdsa-verify-prehashed]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
 ec = { curve = 192, operation = "VERIFY" }
@@ -1662,6 +1709,10 @@ ec = { curve = 256, operation = "VALIDATE" }
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256"]
 ec = { curve = 256, operation = "ECDH" }
 
+[capabilities.p256-point-ops]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_POINT_OPS", "TC_EC_ENABLE_P256"]
+ec = { curve = 256, operation = "POINT" }
+
 [capabilities.p256-ecdsa-verify-prehashed]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256"]
 ec = { curve = 256, operation = "VERIFY" }
@@ -1681,6 +1732,10 @@ ec = { curve = 384, operation = "VALIDATE" }
 [capabilities.p384-ecdh]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384"]
 ec = { curve = 384, operation = "ECDH" }
+
+[capabilities.p384-point-ops]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_POINT_OPS", "TC_EC_ENABLE_P384"]
+ec = { curve = 384, operation = "POINT" }
 
 [capabilities.p384-ecdsa-verify-prehashed]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384"]
@@ -1704,6 +1759,11 @@ ec = { curve = 521, operation = "VALIDATE" }
 cargo = false
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P521"]
 ec = { curve = 521, operation = "ECDH" }
+
+[capabilities.p521-point-ops]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_POINT_OPS", "TC_EC_ENABLE_P521"]
+ec = { curve = 521, operation = "POINT" }
 
 [capabilities.p521-ecdsa-verify-prehashed]
 cargo = false
@@ -1730,6 +1790,11 @@ cargo = false
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256"]
 ec = { curve = 1256, operation = "ECDH" }
 
+[capabilities.brainpool-p256-point-ops]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_POINT_OPS", "TC_EC_ENABLE_BRAINPOOL_P256"]
+ec = { curve = 1256, operation = "POINT" }
+
 [capabilities.brainpool-p256-ecdsa-verify-prehashed]
 cargo = false
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256"]
@@ -1755,6 +1820,11 @@ cargo = false
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384"]
 ec = { curve = 1384, operation = "ECDH" }
 
+[capabilities.brainpool-p384-point-ops]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_POINT_OPS", "TC_EC_ENABLE_BRAINPOOL_P384"]
+ec = { curve = 1384, operation = "POINT" }
+
 [capabilities.brainpool-p384-ecdsa-verify-prehashed]
 cargo = false
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384"]
@@ -1779,6 +1849,11 @@ ec = { curve = 1512, operation = "VALIDATE" }
 cargo = false
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P512"]
 ec = { curve = 1512, operation = "ECDH" }
+
+[capabilities.brainpool-p512-point-ops]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_POINT_OPS", "TC_EC_ENABLE_BRAINPOOL_P512"]
+ec = { curve = 1512, operation = "POINT" }
 
 [capabilities.brainpool-p512-ecdsa-verify-prehashed]
 cargo = false
@@ -2375,6 +2450,30 @@ switches = ["TC_ENABLE_KMAC256", "TC_KMAC256_GENERATE_STREAM"]
 
 [capabilities.kmac256-verify]
 switches = ["TC_ENABLE_KMAC256", "TC_KMAC256_VERIFY"]
+
+[capabilities.chacha20]
+switches = ["TC_ENABLE_CHACHA20"]
+
+[capabilities.salsa20]
+switches = ["TC_ENABLE_SALSA20"]
+
+[capabilities.blake2]
+switches = ["TC_ENABLE_BLAKE2"]
+
+[capabilities.pbkdf2-sha1]
+switches = ["TC_ENABLE_PBKDF2", "TC_ENABLE_HMAC", "TC_ENABLE_SHA1"]
+
+[capabilities.pbkdf2-sha224]
+switches = ["TC_ENABLE_PBKDF2", "TC_ENABLE_HMAC", "TC_ENABLE_SHA224"]
+
+[capabilities.pbkdf2-sha256]
+switches = ["TC_ENABLE_PBKDF2", "TC_ENABLE_HMAC", "TC_ENABLE_SHA256"]
+
+[capabilities.pbkdf2-sha384]
+switches = ["TC_ENABLE_PBKDF2", "TC_ENABLE_HMAC", "TC_ENABLE_SHA384"]
+
+[capabilities.pbkdf2-sha512]
+switches = ["TC_ENABLE_PBKDF2", "TC_ENABLE_HMAC", "TC_ENABLE_SHA512"]
 
 [capabilities.hkdf-sha1-extract]
 switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_HKDF_SHA1_EXTRACT"]
@@ -3665,10 +3764,34 @@ cargo = false
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
 rsa_use = { width = 4096, operation = "SIGN_V15_CRT_SHA512" }
 
+# Raw C contexts are optional. Safe Rust selects width-specific adapters instead.
+[capabilities.raw-aes-modes]
+cargo = false
+switches = [
+    "TC_ENABLE_AES", "TC_AES_ENABLE_ECB_ENCRYPT", "TC_AES_ENABLE_ECB_DECRYPT",
+    "TC_AES_ENABLE_CBC_ENCRYPT", "TC_AES_ENABLE_CBC_DECRYPT",
+    "TC_AES_ENABLE_CTR", "TC_AES_ENABLE_OFB",
+]
+
+[capabilities.raw-des-modes]
+cargo = false
+switches = [
+    "TC_ENABLE_DES", "TC_DES_ENABLE_TDES",
+    "TC_DES_ENABLE_ECB_ENCRYPT", "TC_DES_ENABLE_ECB_DECRYPT",
+    "TC_DES_ENABLE_CBC_ENCRYPT", "TC_DES_ENABLE_CBC_DECRYPT",
+    "TC_DES_ENABLE_CBC_ENCRYPT_INVERSE", "TC_DES_ENABLE_CBC_DECRYPT_INVERSE",
+    "TC_DES_ENABLE_CFB1_ENCRYPT", "TC_DES_ENABLE_CFB1_DECRYPT",
+    "TC_DES_ENABLE_CFB8_ENCRYPT", "TC_DES_ENABLE_CFB8_DECRYPT",
+    "TC_DES_ENABLE_CFB64_ENCRYPT", "TC_DES_ENABLE_CFB64_DECRYPT",
+    "TC_DES_ENABLE_CTR", "TC_DES_ENABLE_OFB",
+]
+
 [capabilities.full]
 all = true
 
 [rsa_padding]
+# RFC 8017 section 7.1.1: k must accommodate 2*hLen + 2 octets.
+oaep_excluded = [[1024, 512]]
 widths = [1024, 2048, 3072, 4096]
 hashes = [1, 224, 256, 384, 512]
 
