@@ -4,10 +4,12 @@
 //! Readers preserve the signed wire encodings. When verifying a signature,
 //! the application still establishes the signer's identity and trust.
 
-#[cfg(tc_cms_signed_data)]
+#[cfg(any(tc_cms_signed_data, tc_cms_verify_content))]
 use crate::tlv::{Frames, Limits};
 #[cfg(tc_cms_signed_data)]
-use crate::{borrowed_span, optional_borrowed_span, span, status, Error};
+use crate::{borrowed_span, optional_borrowed_span};
+#[cfg(any(tc_cms_signed_data, tc_cms_verify_content))]
+use crate::{span, status, Error};
 #[cfg(tc_cms_signed_data)]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
@@ -52,6 +54,76 @@ pub struct SignedData<'a> {
     pub revocations: Option<&'a [u8]>,
     /// The encoded SignerInfos SET.
     pub signers: &'a [u8],
+}
+
+#[cfg(all(tc_cms_signed_data, tc_cms_signers))]
+impl SignedData<'_> {
+    /// Resolve a signer's digest algorithm and check its membership in
+    /// `digestAlgorithms` (RFC 5652 section 5.1). Requires both reader families.
+    ///
+    /// Unlisted algorithms and bad parameters return `Error::Invalid`.
+    /// An unknown digest returns `Error::Unsupported`. A listed SHA identifier
+    /// can be resolved even when its hash implementation is disabled.
+    pub fn check_digest_algorithm<const DEPTH: usize>(
+        &self,
+        algorithm: AlgorithmIdentifier<'_>,
+        limits: Limits,
+        frames: &mut Frames<DEPTH>,
+        work: &mut usize,
+    ) -> Result<crate::DigestAlgorithm, Error> {
+        // The check reads only the encoded SET. Other fields are nullable
+        // spans and integers, for which all-zero is a valid empty value.
+        let data = sys::TC_CMS_signed_data {
+            digest_algorithms: span(self.digest_algorithms),
+            // SAFETY: The unused C fields admit zero values and null spans.
+            ..unsafe { core::mem::zeroed() }
+        };
+        let mut hash = sys::TC_hash_algorithm_TC_HASH_UNKNOWN;
+        // SAFETY: The algorithm set is borrowed for this call and hash is a separate output.
+        status(unsafe {
+            sys::TC_CMS_digest_algorithms_check(
+                &data,
+                &algorithm.native(),
+                &limits.into(),
+                frames.native(),
+                work,
+                &mut hash,
+            )
+        })?;
+        crate::DigestAlgorithm::from_native(hash)
+    }
+}
+
+/// Hash the value bytes of a complete CMS eContent OCTET STRING (RFC 5652
+/// section 5.4). Pass the original encoding, including any BER chunk headers.
+/// Use the ordinary hash API for detached message bytes.
+///
+/// Select `cms-verify-content-<hash>` and enable BER for constructed content.
+/// Returns the written prefix of `output`. A short output or exhausted budget
+/// returns `Error::Limit`. Errors leave the output unchanged.
+#[cfg(tc_cms_verify_content)]
+pub fn content_digest<'out, const DEPTH: usize>(
+    encoded: &[u8],
+    algorithm: crate::DigestAlgorithm,
+    limits: Limits,
+    frames: &mut Frames<DEPTH>,
+    work: &mut usize,
+    output: &'out mut [u8],
+) -> Result<&'out [u8], Error> {
+    // SAFETY: The digest destination has exclusive capacity separate from content.
+    status(unsafe {
+        sys::TC_CMS_content_digest(
+            span(encoded),
+            algorithm.native(),
+            &limits.into(),
+            frames.native(),
+            work,
+            crate::buffer(output),
+        )
+    })?;
+    output
+        .get(..algorithm.digest_len())
+        .ok_or(Error::NativeFailure)
 }
 
 /// Read a complete DER ContentInfo. `work` is the remaining work budget.
@@ -110,6 +182,7 @@ fn read_signed_data<'a, const N: usize>(
     envelope: sys::TC_CMS_envelope_encoding,
 ) -> Result<SignedData<'a>, Error> {
     let mut output = MaybeUninit::uninit();
+    // SAFETY: The input survives the read and the decoder has separate scratch and output.
     status(unsafe {
         sys::TC_CMS_signed_data_read(
             span(encoded),
@@ -120,6 +193,7 @@ fn read_signed_data<'a, const N: usize>(
             output.as_mut_ptr(),
         )
     })?;
+    // SAFETY: Only a successful read initializes the signed-data descriptor.
     let raw = unsafe { output.assume_init() };
 
     Ok(SignedData {

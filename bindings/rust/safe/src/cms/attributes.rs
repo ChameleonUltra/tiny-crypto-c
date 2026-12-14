@@ -37,6 +37,43 @@ pub struct SignedAttributes<'input> {
     pub signature_input: [&'input [u8]; 2],
 }
 
+impl SignedAttributes<'_> {
+    /// Compare the content-type OID value and full digest with the signed
+    /// attributes (RFC 5652 section 11.2). External digests are accepted.
+    ///
+    /// A mismatch returns `Ok(false)`. An empty expected OID or wrong digest
+    /// length returns `Error::Argument`. Verify the signature and trust separately.
+    pub fn check_content_digest(
+        &self,
+        expected_type_oid: &[u8],
+        algorithm: crate::DigestAlgorithm,
+        digest: &[u8],
+        work: &mut usize,
+    ) -> Result<bool, Error> {
+        // Only these two spans participate. All other fields are nullable
+        // spans or integer fields that admit an empty zero value.
+        let attributes = sys::TC_CMS_signed_attributes {
+            content_type: span(self.content_type_oid),
+            message_digest: span(self.message_digest),
+            // SAFETY: Unused attribute fields contain only integers and nullable pointers.
+            ..unsafe { core::mem::zeroed() }
+        };
+        let mut matched = 0;
+        // SAFETY: The supplied digest and attributes stay readable and matched is separate.
+        status(unsafe {
+            sys::TC_CMS_content_digest_check(
+                &attributes,
+                span(expected_type_oid),
+                algorithm.native(),
+                span(digest),
+                work,
+                &mut matched,
+            )
+        })?;
+        Ok(matched != 0)
+    }
+}
+
 /// Check and interpret one complete implicit `[0]` signedAttrs field.
 ///
 /// Select `cms-attributes-der` or `cms-attributes-ber-definite`. Both require
@@ -55,7 +92,7 @@ pub fn read_signed_attributes<'input, const DEPTH: usize>(
     work: &mut usize,
 ) -> Result<SignedAttributes<'input>, Error> {
     let mut output = MaybeUninit::uninit();
-    // Scratch and output are exclusive, and input stays borrowed through conversion.
+    // SAFETY: Scratch and output are exclusive, and input stays borrowed through conversion.
     status(unsafe {
         sys::TC_CMS_signed_attributes_read(
             span(encoded),
@@ -66,6 +103,7 @@ pub fn read_signed_attributes<'input, const DEPTH: usize>(
             output.as_mut_ptr(),
         )
     })?;
+    // SAFETY: Successful parsing fills the descriptor before any span is inspected.
     let raw = unsafe { output.assume_init() };
     let fascn = if let Some(octets) = optional_span(encoded, raw.fascn_octets)? {
         Some(FascnAttribute {

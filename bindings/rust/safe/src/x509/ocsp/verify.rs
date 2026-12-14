@@ -103,6 +103,7 @@ impl<'a> ResponseToVerify<'a> {
         let source = if self.candidates.is_empty() {
             None
         } else {
+            // SAFETY: The array descriptor outlives use of the resulting source during verification.
             Some(read_native(|out| unsafe {
                 sys::tc_x509_store_array_source(&array, out)
             })?)
@@ -128,7 +129,7 @@ impl<'a> ResponseToVerify<'a> {
             parsing: &parsing,
             signatures: &signatures,
         };
-        // The native call lends its immutable inputs to the verifier and uses
+        // SAFETY: The native call lends its immutable inputs to the verifier and uses
         // the workspace synchronously. The report borrows only response bytes
         // or a source certificate.
         let raw: sys::TC_X509_ocsp_report = read_native(|out| unsafe {

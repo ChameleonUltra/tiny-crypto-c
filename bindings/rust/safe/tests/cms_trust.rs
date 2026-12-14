@@ -332,6 +332,196 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
     index
         .push_der(&issuer_crl, LIMITS, &mut parser, &mut { MAX_WORK })
         .unwrap();
+    #[cfg(tc_capability = "cms-validation")]
+    {
+        use tiny_crypto_rust::validation::{
+            Capacity, Context, Profile, Storage, ValidationCompatibility, Workspace,
+        };
+        let capacity = Capacity::preset(Profile::Desktop).unwrap();
+        let mut arena: Vec<_> = (0..capacity.storage_len().unwrap())
+            .map(|_| Storage::new())
+            .collect();
+        let mut workspace = Workspace::new(&capacity, &mut arena).unwrap();
+        let mut budget = SignatureBudget::new(MAX_WORK);
+        let mut verifier = |input: SignatureInput<'_>,
+                            key: &tiny_crypto_rust::x509::PublicKey<'_>,
+                            work: &mut SignatureBudget| match input {
+            SignatureInput::Message(message) => native.verify_message(message, key, work),
+            SignatureInput::Digest(digest) => native.verify_digest(digest, key, work),
+        };
+        let required = policy(EvidencePolicy::Required, PolicyRequirement::AllowEmpty);
+        macro_rules! context {
+            ($index:expr, $policy:expr) => {{
+                #[cfg(tc_capability = "x509-path-discover")]
+                let result = Context::new(source, $index, $policy, options.verification);
+                #[cfg(not(tc_capability = "x509-path-discover"))]
+                let result = Context::from_source(&source, $index, $policy, options.verification);
+                result
+            }};
+        }
+        let mut incompatible = required;
+        incompatible.revocation.clock_skew_seconds = 1;
+        assert!(matches!(
+            context!(&index, incompatible),
+            Err(Error::Argument)
+        ));
+        let empty = Index::new(&mut []);
+        let strict = context!(&empty, required).unwrap();
+        assert_eq!(
+            strict.validate_cms(request, &mut workspace, &mut budget, &mut verifier),
+            Err(Error::Unavailable)
+        );
+        assert!(matches!(
+            strict.validate_certificate(&signer, &mut workspace, &mut budget, &mut verifier),
+            Err(Error::Unavailable)
+        ));
+        let optional = context!(
+            &empty,
+            Policy {
+                evidence: EvidencePolicy::WhenAvailable,
+                ..required
+            }
+        )
+        .unwrap();
+        assert!(
+            !optional
+                .validate_cms(request, &mut workspace, &mut budget, &mut verifier)
+                .unwrap()
+                .revocation_checked
+        );
+        assert!(
+            !optional
+                .validate_certificate(&signer, &mut workspace, &mut budget, &mut verifier)
+                .unwrap()
+                .revocation_checked
+        );
+        let context = context!(&index, required).unwrap();
+        assert_eq!(context.compatibility(), ValidationCompatibility::default());
+        let selected = ValidationCompatibility {
+            crl_order: OrderPolicy::ThisUpdate,
+            allow_absent_rsa_parameters: true,
+            ..Default::default()
+        };
+        let alternate = context!(&index, required)
+            .unwrap()
+            .with_compatibility(selected)
+            .unwrap();
+        assert_eq!(alternate.compatibility(), selected);
+        assert!(
+            alternate
+                .validate_cms(
+                    request,
+                    &mut workspace,
+                    &mut SignatureBudget::new(MAX_WORK),
+                    &mut verifier
+                )
+                .unwrap()
+                .revocation_checked
+        );
+        let strict_again = alternate.with_compatibility(Default::default()).unwrap();
+        assert_eq!(
+            strict_again.compatibility(),
+            ValidationCompatibility::default()
+        );
+
+        #[cfg(tc_capability = "cms-verify-ber")]
+        {
+            use tiny_crypto_rust::cms::{AttributeEncoding, SignerEncoding};
+            // Change only the outer ContentInfo framing. The signed bytes stay intact.
+            assert_eq!(&request.encoded[..2], &[0x30, 0x82]);
+            let mut envelope = vec![0x30, 0x80];
+            envelope.extend_from_slice(&request.encoded[4..]);
+            envelope.extend_from_slice(&[0, 0]);
+            let ber = SignedDataRequest {
+                encoded: &envelope,
+                ..request
+            };
+            assert_eq!(
+                strict_again.validate_cms(
+                    ber,
+                    &mut workspace,
+                    &mut SignatureBudget::new(MAX_WORK),
+                    &mut verifier
+                ),
+                Err(Error::Invalid)
+            );
+            let combined = ValidationCompatibility {
+                cms_envelope: SignerEncoding::Ber,
+                cms_attributes: AttributeEncoding::BerDefiniteOrder,
+                ..selected
+            };
+            let compatible = strict_again.with_compatibility(combined).unwrap();
+            assert_eq!(compatible.compatibility(), combined);
+            assert!(
+                compatible
+                    .validate_cms(
+                        ber,
+                        &mut workspace,
+                        &mut SignatureBudget::new(MAX_WORK),
+                        &mut verifier
+                    )
+                    .unwrap()
+                    .revocation_checked
+            );
+        }
+        let report = context
+            .validate_certificate(&signer, &mut workspace, &mut budget, &mut verifier)
+            .unwrap();
+        assert!(report.revocation_checked);
+        assert_eq!(report.anchor_index, 1);
+        assert_eq!(report.at, at);
+        assert!(
+            context
+                .validate_cms(request, &mut workspace, &mut budget, &mut verifier)
+                .unwrap()
+                .revocation_checked
+        );
+        assert!(core::ptr::eq(
+            report.certificate.encoded(),
+            signer.as_slice()
+        ));
+        assert!(budget.remaining() < MAX_WORK);
+        assert!(matches!(
+            context.validate_certificate(&[0x30, 0], &mut workspace, &mut budget, &mut verifier),
+            Err(Error::Invalid)
+        ));
+        assert!(matches!(
+            context.validate_certificate(
+                &signer,
+                &mut workspace,
+                &mut SignatureBudget::new(0),
+                &mut verifier
+            ),
+            Err(Error::Limit)
+        ));
+        assert_eq!(
+            context.validate_cms(
+                request,
+                &mut workspace,
+                &mut SignatureBudget::new(0),
+                &mut verifier
+            ),
+            Err(Error::Limit)
+        );
+        let mut bounded = required;
+        bounded.revocation.signer_policy.max_work = 1;
+        let before = budget.remaining();
+        assert!(matches!(
+            context!(&index, bounded).unwrap().validate_certificate(
+                &signer,
+                &mut workspace,
+                &mut budget,
+                &mut verifier
+            ),
+            Err(Error::Limit)
+        ));
+        assert!(before - budget.remaining() <= 1);
+        let bad = context!(&bad_index, required).unwrap();
+        assert_eq!(
+            bad.validate_cms(request, &mut workspace, &mut budget, &mut verifier),
+            Err(Error::Invalid)
+        );
+    }
     let (ran_out_during_coverage, _, _) = authenticate!(
         &index,
         request,

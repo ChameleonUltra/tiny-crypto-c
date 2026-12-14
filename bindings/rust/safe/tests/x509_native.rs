@@ -144,6 +144,13 @@ fn built_in_digest_verifier_uses_the_selected_curve() {
     let outcome = provider.verify_digest(&signed, &key, &mut budget);
     if cfg!(tc_capability = "p256-ecdsa-verify-prehashed") {
         assert_eq!(outcome, Ok(()));
+        // RFC 5480 2.2 compressed form of the same RFC 6979 public key.
+        let mut compressed = point[..33].to_vec();
+        compressed[0] = 0x02 | (point[64] & 1);
+        assert_eq!(
+            provider.verify_digest(&signed, &ec_key(&compressed), &mut budget),
+            Err(Error::Unsupported)
+        );
         digest[0] ^= 1;
         let signed = SignedDigest {
             digest: &digest,

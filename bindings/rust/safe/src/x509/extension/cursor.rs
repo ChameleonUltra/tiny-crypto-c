@@ -25,6 +25,7 @@ pub struct Extensions<'a>(Cursor<'a, sys::TC_TLV_reader>);
 #[cfg(tc_capability = "x509-extension-iterate")]
 impl<'a> Extensions<'a> {
     pub fn new(input: Option<&'a [u8]>, limits: Limits) -> Result<Self, Error> {
+        // SAFETY: The cursor retains the optional extension bytes and copies the supplied limits.
         Cursor::new(input.unwrap_or_default(), |out| unsafe {
             sys::TC_X509_extensions_init(out, crate::optional_span(input), &limits.into())
         })
@@ -66,6 +67,7 @@ pub struct PolicyMappings<'a>(Cursor<'a, sys::TC_TLV_reader>);
 impl<'a> PolicyMappings<'a> {
     /// Open a nonempty PolicyMappings sequence.
     pub fn new(input: &'a [u8], limits: Limits) -> Result<Self, Error> {
+        // SAFETY: The policy cursor keeps the encoded sequence borrowed through iteration.
         Cursor::new(input, |out| unsafe {
             sys::TC_X509_policy_mappings_init(out, crate::span(input), &limits.into())
         })
@@ -114,6 +116,7 @@ impl<'a, 'scratch> Policies<'a, 'scratch> {
         limits: Limits,
         workspace: &'scratch mut OidWorkspace<N>,
     ) -> Result<Self, Error> {
+        // SAFETY: The policy iterator holds both the input and exclusive OID scratch borrow.
         let cursor = Cursor::new(input, |out| unsafe {
             sys::TC_X509_policies_init(
                 out,
@@ -163,6 +166,7 @@ pub struct PolicyQualifiers<'a>(Cursor<'a, sys::TC_TLV_reader>);
 impl<'a> PolicyQualifiers<'a> {
     /// Open a qualifier sequence, or pass None for absent qualifiers.
     pub fn new(input: Option<&'a [u8]>, limits: Limits) -> Result<Self, Error> {
+        // SAFETY: The qualifier cursor retains the sequence when present and copies the limits.
         Cursor::new(input.unwrap_or_default(), |out| unsafe {
             sys::TC_X509_policy_qualifiers_init(out, crate::optional_span(input), &limits.into())
         })

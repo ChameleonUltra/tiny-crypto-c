@@ -30,11 +30,7 @@ pub struct Certificate<'der> {
 }
 
 impl<'der> Certificate<'der> {
-    #[cfg(any(
-        tc_capability = "x509-signature-certificate",
-        tc_piv_cvc_verify,
-        tc_piv_key_proof
-    ))]
+    #[cfg(tc_x509_certificate_native)]
     pub(crate) fn native(&self) -> sys::TC_X509_certificate {
         sys::TC_X509_certificate {
             encoded: span(self.encoded),
@@ -112,6 +108,18 @@ impl<'der> Certificate<'der> {
         self.not_after
     }
 
+    /// Check the inclusive validity interval only. A reversed interval is invalid.
+    #[cfg(all(
+        tc_capability = "x509-time-valid-at",
+        tc_capability = "x509-certificate-read"
+    ))]
+    pub fn valid_at(&self, at: UtcTime) -> Result<bool, Error> {
+        let mut valid = 0;
+        // SAFETY: The certificate and instant stay borrowed while C updates the local flag.
+        crate::status(unsafe { sys::TC_X509_valid_at(&self.native(), &at.native(), &mut valid) })?;
+        Ok(valid != 0)
+    }
+
     pub const fn version(&self) -> u8 {
         self.version
     }
@@ -141,6 +149,7 @@ pub(crate) fn parse<'a, const DEPTH: usize, const EXTENSIONS: usize>(
     let read = sys::TC_X509_read;
     #[cfg(not(any(tc_capability = "x509-certificate-read", tc_piv_key_proof)))]
     let read = sys::tc_x509_read;
+    // SAFETY: The caller lends exclusive frames and OID slots separate from the input DER.
     let result = unsafe {
         read(
             span(der),
@@ -150,6 +159,7 @@ pub(crate) fn parse<'a, const DEPTH: usize, const EXTENSIONS: usize>(
         )
     };
     complete_read_status(result, Error::Invalid)?;
+    // SAFETY: Complete parsing wrote a certificate whose spans borrow der.
     Certificate::from_native(der, unsafe { output.assume_init() })
 }
 

@@ -135,7 +135,17 @@ fn response_checks_record_syntax_and_outer_status() {
         );
     }
     let good = response(&[&single(1, &[0x80, 0])]);
-    for length in 0..good.len() {
+    assert_eq!(
+        read_response(
+            &good[..good.len() - 1],
+            limits(&good),
+            &mut frames,
+            1,
+            &mut 4096
+        ),
+        Err(Error::Truncated)
+    );
+    for length in 0..good.len() - 1 {
         assert!(read_response(&good[..length], limits(&good), &mut frames, 1, &mut 4096).is_err());
     }
     for malformed in [

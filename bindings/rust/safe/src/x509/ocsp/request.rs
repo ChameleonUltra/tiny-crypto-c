@@ -91,7 +91,7 @@ impl Request<'_> {
             serial: span(self.cert_id.serial),
         };
         let mut length = 0;
-        // Output and length are exclusive, and borrowed inputs stay live for the call.
+        // SAFETY: Output and length are exclusive, and borrowed inputs stay live for the call.
         let result = status(unsafe {
             sys::TC_X509_ocsp_request_write(&id, span(self.nonce), buffer(output), &mut length)
         });

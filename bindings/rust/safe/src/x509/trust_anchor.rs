@@ -67,6 +67,7 @@ pub struct TrustAnchor<'a> {
     /// Policy processing flags applied below this anchor.
     pub policy_flags: PolicyFlags,
     /// Maximum non-self-issued intermediates below the anchor.
+    /// Honor any unreplaced `basicConstraints` path length in the extensions.
     pub path_length: Option<usize>,
     /// Whether this anchor is authorized to sign CRLs.
     pub allows_crl_signing: bool,
@@ -209,6 +210,7 @@ impl<'a, 'scratch> TrustAnchors<'a, 'scratch> {
         workspace: &'scratch mut CertificateWorkspace<DEPTH, EXTENSIONS>,
     ) -> Result<Self, Error> {
         let descriptor = workspace.bind_anchor_reader();
+        // SAFETY: The iterator holds the input and exclusive workspace descriptor for its lifetime.
         let cursor = Cursor::new(input, |out| unsafe {
             sys::TC_X509_trust_anchor_list_init(out, span(input), &limits.into(), descriptor)
         })?;
@@ -243,6 +245,7 @@ pub fn from_certificate_der<'a, const DEPTH: usize, const EXTENSIONS: usize>(
 ) -> Result<TrustAnchor<'a>, Error> {
     let limits = limits.into();
     let native_workspace = workspace.native();
+    // SAFETY: The workspace is exclusive and the parsed certificate borrows the input.
     let certificate = read_native(|out| unsafe {
         sys::tc_x509_read(span(input), &limits, &native_workspace, out)
     })
@@ -253,6 +256,7 @@ pub fn from_certificate_der<'a, const DEPTH: usize, const EXTENSIONS: usize>(
             error
         }
     })?;
+    // SAFETY: The certificate remains live while the anchor reader reuses parsing scratch.
     let output = read_native(|out| unsafe {
         sys::TC_X509_store_anchor_from_certificate(&certificate, &limits, &native_workspace, out)
     })?;

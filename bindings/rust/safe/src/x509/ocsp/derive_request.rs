@@ -77,6 +77,7 @@ impl CertificateRequest<'_> {
             parsing: &parsing,
         };
         let mut length = 0;
+        // SAFETY: The output buffer and length are disjoint from the borrowed request fields.
         let result = status(unsafe {
             sys::TC_X509_ocsp_request_encode(
                 &call,

@@ -20,6 +20,7 @@ pub struct DistinguishedName<'a>(Cursor<'a, sys::TC_TLV_reader>);
 #[cfg(tc_capability = "x509-name-distinguished-read")]
 impl<'a> DistinguishedName<'a> {
     pub fn new(input: &'a [u8], limits: Limits) -> Result<Self, Error> {
+        // SAFETY: The cursor borrows the encoded name and copies the parsing limits.
         Cursor::new(input, |out| unsafe {
             sys::TC_X509_name_init(out, span(input), &limits.into())
         })
@@ -54,6 +55,7 @@ impl<'a> RelativeDistinguishedName<'a> {
 
     /// Iterate validated attributes with a fresh element and depth budget.
     pub fn attributes(self, limits: Limits) -> Result<Attributes<'a>, Error> {
+        // SAFETY: The attribute cursor retains the original borrowed RDN bytes.
         Cursor::new(self.0, |out| unsafe {
             sys::TC_X509_rdn_attributes_init(out, span(self.0), &limits.into())
         })
@@ -145,6 +147,7 @@ impl<'a, 'scratch> GeneralNames<'a, 'scratch> {
         limits: Limits,
         frames: &'scratch mut Frames<N>,
     ) -> Result<Self, Error> {
+        // SAFETY: The cursor keeps the GeneralNames sequence alive throughout traversal.
         let cursor = Cursor::new(input, |out| unsafe {
             sys::TC_X509_general_names_init(out, span(input), &limits.into(), frames.native())
         })?;
@@ -161,6 +164,7 @@ impl<'a, 'scratch> GeneralNames<'a, 'scratch> {
         limits: Limits,
         frames: &'scratch mut Frames<N>,
     ) -> Result<Self, Error> {
+        // SAFETY: The cursor borrows the implicit contents and copies the parsing limits.
         let cursor = Cursor::new(input, |out| unsafe {
             sys::TC_X509_general_names_contents_init(
                 out,
@@ -218,6 +222,7 @@ impl<'a, 'scratch> GeneralSubtrees<'a, 'scratch> {
         limits: Limits,
         frames: &'scratch mut Frames<N>,
     ) -> Result<Self, Error> {
+        // SAFETY: The subtree iterator retains its input and owns the initialized reader state.
         let cursor = Cursor::new(input, |out| unsafe {
             sys::TC_X509_general_subtrees_init(out, span(input), &limits.into(), frames.native())
         })?;

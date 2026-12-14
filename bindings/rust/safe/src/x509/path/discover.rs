@@ -144,7 +144,7 @@ pub(crate) unsafe fn discover_with_budget<'a, 'scratch, const N: usize>(
     ),
     verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<(DiscoveredPath<'a, 'scratch>, Option<CapturedAnchor<'a>>), Error> {
-    // The caller supplies the overlay's target-only restrictions and spans.
+    // SAFETY: The caller supplies the overlay's target-only restrictions and spans.
     unsafe {
         discover_prepared(
             target,
@@ -171,7 +171,7 @@ pub(crate) fn discover_impl<'a, 'scratch, const N: usize>(
     budget: Option<&mut SignatureBudget>,
     verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<(DiscoveredPath<'a, 'scratch>, Option<CapturedAnchor<'a>>), Error> {
-    // A no-op overlay preserves the caller's validated Rust options.
+    // SAFETY: A no-op overlay preserves the caller's validated Rust options.
     unsafe {
         discover_prepared(
             target,
@@ -227,6 +227,7 @@ unsafe fn discover_prepared<'a, 'scratch, const N: usize>(
         if _budget.is_some() {
             prepare(&mut native_options, &validation.native, &mut remaining)?;
         }
+        // SAFETY: The target, source and policy stay live, with disjoint search and path storage.
         let report = read_native(|out| unsafe {
             #[cfg(tc_capability = "x509-trust-validate")]
             if _budget.is_some() {
@@ -258,7 +259,7 @@ unsafe fn discover_prepared<'a, 'scratch, const N: usize>(
         budget.remaining -= start.checked_sub(remaining).ok_or(Error::NativeFailure)?;
     }
     let ((report, anchor_count), anchor) = result?;
-    // A successful native report borrows only these workspaces, target,
+    // SAFETY: A successful native report borrows only these workspaces, target,
     // source records and options. All input data lives for 'a.
     unsafe {
         decode_discovered_path(
@@ -297,7 +298,7 @@ pub(crate) unsafe fn decode_discovered_path<'a, 'scratch, const N: usize>(
     if report.path != expected {
         return Err(Error::NativeFailure);
     }
-    // Each initialized TC_bytes is a transparent CertificateDer borrowing
+    // SAFETY: Each initialized TC_bytes is a transparent CertificateDer borrowing
     // the target or a source candidate. The result holds the scratch borrow.
     let path: &[CertificateDer<'a>] =
         unsafe { slice::from_raw_parts(expected.cast(), report.count) };

@@ -47,7 +47,7 @@ impl NativeVerifier {
             rsa: if RSA_WORDS == 0 { ptr::null() } else { &rsa },
             signature_work: self.signature_work,
         };
-        // The provider borrows the descriptor, which outlives the call.
+        // SAFETY: The provider borrows the descriptor, which outlives the call.
         invoke(unsafe { sys::TC_X509_native_provider(&workspace) })
     }
 
@@ -61,6 +61,7 @@ impl NativeVerifier {
     ) -> Result<(), Error> {
         self.with_provider(|provider| {
             let verify = provider.verify.ok_or(Error::Unsupported)?;
+            // SAFETY: The provider context stays live while C reads the borrowed message parts.
             status(unsafe {
                 verify(
                     provider.context,
@@ -85,6 +86,7 @@ impl NativeVerifier {
     ) -> Result<(), Error> {
         self.with_provider(|provider| {
             let verify = provider.verify_digest.ok_or(Error::Unsupported)?;
+            // SAFETY: The digest and issuer stay borrowed through the synchronous provider call.
             status(unsafe {
                 verify(
                     provider.context,

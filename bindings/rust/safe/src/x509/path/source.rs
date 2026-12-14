@@ -158,10 +158,12 @@ impl<'a, 'scratch, S: CertificateSource + ?Sized> SourceCall<'a, 'scratch, S> {
         remaining: *mut usize,
         out: *mut sys::TC_bytes,
     ) -> sys::TC_TLV_result {
-        // The synchronous search lends this adapter, work counter and output.
+        // SAFETY: The synchronous search lends this adapter, work counter and output.
         let call = unsafe { &*context.cast::<Self>() };
         call.read(
+            // SAFETY: The search lends the counter exclusively while waiting for the source.
             unsafe { &mut *remaining },
+            // SAFETY: The candidate slot is writable but may not yet contain a certificate.
             unsafe { &mut *out.cast::<MaybeUninit<_>>() },
             |source, work| {
                 if index >= call.counts[0] {
@@ -178,10 +180,12 @@ impl<'a, 'scratch, S: CertificateSource + ?Sized> SourceCall<'a, 'scratch, S> {
         remaining: *mut usize,
         out: *mut sys::TC_X509_store_anchor,
     ) -> sys::TC_TLV_result {
-        // The synchronous search lends this adapter, work counter and output.
+        // SAFETY: The synchronous search lends this adapter, work counter and output.
         let call = unsafe { &*context.cast::<Self>() };
         call.read(
+            // SAFETY: The counter is lent exclusively to this source invocation.
             unsafe { &mut *remaining },
+            // SAFETY: The source receives separate storage for a possibly uninitialized result.
             unsafe { &mut *out.cast::<MaybeUninit<_>>() },
             |source, work| {
                 if index >= call.counts[1] {
@@ -242,6 +246,7 @@ where
     let native_source = call.native();
     let native_options = options.native(signed_der_provider(&mut verify));
     let native_search = search.native();
+    // SAFETY: The source adapter and validation provider stay live until path building returns.
     let report = read_native(|out| unsafe {
         sys::TC_X509_path_build(
             span(target),
@@ -256,7 +261,7 @@ where
         call.error()
             .map_or(SourcePathError::Path(error), SourcePathError::Source)
     })?;
-    // The report borrows only the workspaces and inputs with lifetime 'a.
+    // SAFETY: The report borrows only the workspaces and inputs with lifetime 'a.
     unsafe {
         decode_discovered_path(
             report,

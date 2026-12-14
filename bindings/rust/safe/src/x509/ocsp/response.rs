@@ -4,7 +4,7 @@
 use crate::optional_borrowed_span;
 use crate::tlv::{Frames, Limits};
 use crate::x509::{AlgorithmIdentifier, UtcTime};
-use crate::{borrowed_span, span, status, Error};
+use crate::{borrowed_span, read_status, span, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
@@ -59,6 +59,7 @@ pub enum Response<'der> {
 /// level. The result borrows `encoded`. You can reuse `frames` after the
 /// call. Verify the signature and responder authorization, match the
 /// certificate, and check freshness before relying on a response.
+/// A truncated outer sequence returns [Error::Truncated].
 ///
 /// ```
 /// use tiny_crypto_rust::{tlv::{Frames, Limits}, x509::ocsp::{read_response, Response, ResponseError}};
@@ -76,8 +77,8 @@ pub fn read_response<'der, const DEPTH: usize>(
     work: &mut usize,
 ) -> Result<Response<'der>, Error> {
     let mut output = MaybeUninit::uninit();
-    // Frames, work, and output each have exclusive storage for this call.
-    status(unsafe {
+    // SAFETY: Frames, work, and output each have exclusive storage for this call.
+    read_status(unsafe {
         sys::TC_X509_ocsp_response_read(
             span(encoded),
             &limits.into(),
@@ -87,6 +88,7 @@ pub fn read_response<'der, const DEPTH: usize>(
             output.as_mut_ptr(),
         )
     })?;
+    // SAFETY: Successful parsing filled the response descriptor and its status code.
     let native = unsafe { output.assume_init() };
     let error = match native.code {
         sys::TC_X509_ocsp_response_code_TC_X509_OCSP_SUCCESSFUL => {

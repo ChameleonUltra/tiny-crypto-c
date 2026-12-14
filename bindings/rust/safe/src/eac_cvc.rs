@@ -120,7 +120,7 @@ impl<'a> PublicKey<'a> {
     #[cfg(tc_capability = "eac-cvc-public-key")]
     pub fn read(encoded: &'a [u8], limits: Limits) -> Result<Self, Error> {
         let mut output = MaybeUninit::uninit();
-        // The native reader initializes its output only on success.
+        // SAFETY: The native reader initializes its output only on success.
         status(unsafe {
             sys::TC_EAC_CVC_public_key_read(
                 crate::span(encoded),
@@ -128,6 +128,7 @@ impl<'a> PublicKey<'a> {
                 output.as_mut_ptr(),
             )
         })?;
+        // SAFETY: The successful read initialized the borrowed descriptor.
         Self::from_native(encoded, unsafe { output.assume_init() })
     }
 }
@@ -207,7 +208,7 @@ impl<'a> Certificate<'a> {
             frames: frames.native(),
         };
         let mut output = MaybeUninit::uninit();
-        // The call borrows the frames during parsing and writes the result on success.
+        // SAFETY: The call borrows the frames during parsing and writes the result on success.
         status(unsafe {
             sys::TC_EAC_CVC_read(
                 crate::span(encoded),
@@ -216,6 +217,7 @@ impl<'a> Certificate<'a> {
                 output.as_mut_ptr(),
             )
         })?;
+        // SAFETY: The complete certificate was written before the reader reported success.
         let cert = unsafe { output.assume_init() };
         let role = match cert.role {
             sys::TC_EAC_role_TC_EAC_TERMINAL => Role::Terminal,
@@ -264,7 +266,7 @@ pub fn check_encoding(
     if signature.is_empty() {
         return Err(Error::Argument);
     }
-    // The width checker uses only the signature and the key fields below.
+    // SAFETY: The width checker uses only the signature and the key fields below.
     // All other fields are C spans or integer fields with a valid zero value.
     let mut cert: sys::TC_EAC_CVC = unsafe { core::mem::zeroed() };
     cert.signature = crate::span(signature);
@@ -277,6 +279,7 @@ pub fn check_encoding(
             domain: Some(*domain),
         })
     });
+    // SAFETY: Both descriptors refer to live key and signature bytes for this check.
     status(unsafe {
         sys::TC_EAC_CVC_check_encoding(
             &cert,
@@ -290,7 +293,7 @@ pub fn check_encoding(
 
 #[cfg(tc_capability = "eac-cvc-check-encoding")]
 fn width_key(key: &Key<'_>) -> sys::TC_EAC_CVC_public_key {
-    // Fields unused by the width checker are zeroed C spans or integers.
+    // SAFETY: Fields unused by the width checker are zeroed C spans or integers.
     let mut raw: sys::TC_EAC_CVC_public_key = unsafe { core::mem::zeroed() };
     match key {
         Key::Rsa {
@@ -345,11 +348,13 @@ impl<'a> Extensions<'a> {
     pub fn new(encoded: Option<&'a [u8]>, limits: Limits) -> Result<Self, Error> {
         let mut reader = MaybeUninit::uninit();
         let input = optional_span(encoded);
+        // SAFETY: The cursor copies its limits and retains only this borrowed input.
         let result =
             unsafe { sys::TC_EAC_CVC_extensions_init(reader.as_mut_ptr(), input, &limits.into()) };
         complete_read_status(result, Error::Invalid)?;
         Ok(Self {
             input: encoded.unwrap_or_default(),
+            // SAFETY: The complete-read check above ensures the cursor was initialized.
             reader: unsafe { reader.assume_init() },
             ended: false,
         })
@@ -365,6 +370,7 @@ impl<'a> Iterator for Extensions<'a> {
             return None;
         }
         let mut extension = MaybeUninit::uninit();
+        // SAFETY: The cursor owns its position and its input outlives this iteration.
         let result =
             unsafe { sys::TC_EAC_CVC_extension_next(&mut self.reader, extension.as_mut_ptr()) };
         if result == sys::TC_result_TC_RESULT_END {
@@ -372,6 +378,7 @@ impl<'a> Iterator for Extensions<'a> {
             return None;
         }
         let item = status(result).and_then(|()| {
+            // SAFETY: After excluding end of input, success supplies a complete extension.
             let extension = unsafe { extension.assume_init() };
             Ok(Extension {
                 oid: borrowed_span(self.input, extension.oid)?,

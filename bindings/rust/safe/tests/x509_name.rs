@@ -113,6 +113,31 @@ fn general_subtrees_keep_optional_distances_and_enforce_der_default() {
 
 #[cfg(any(tc_capability = "x509-name-equal", tc_capability = "x509-name-within"))]
 #[test]
+fn name_comparison_applies_the_rfc4518_space_and_repertoire_rules() {
+    use tiny_crypto_rust::x509::name as x509_name;
+    #[cfg(tc_capability = "x509-name-equal")]
+    let compare = x509_name::equal;
+    #[cfg(not(tc_capability = "x509-name-equal"))]
+    let compare = x509_name::within;
+    let meteg = b"\x30\x0d\x31\x0b\x30\x09\x06\x03\x55\x04\x03\x0c\x02\xd6\xbd";
+    let spaced = b"\x30\x0e\x31\x0c\x30\x0a\x06\x03\x55\x04\x03\x0c\x03 \xd6\xbd";
+    let rupee = b"\x30\x0e\x31\x0c\x30\x0a\x06\x03\x55\x04\x03\x0c\x03\xe2\x82\xb9";
+    let mut lhs = [0; 8];
+    let mut rhs = [0; 8];
+    let mut rdn = [0; 1];
+    let mut workspace = x509_name::NameWorkspace::new(&mut lhs, &mut rhs, &mut rdn).unwrap();
+    assert_eq!(
+        compare(spaced, meteg, LIMITS, &mut workspace, &mut 1000),
+        Ok(true)
+    );
+    assert_eq!(
+        compare(rupee, rupee, LIMITS, &mut workspace, &mut 1000),
+        Err(Error::Invalid)
+    );
+}
+
+#[cfg(any(tc_capability = "x509-name-equal", tc_capability = "x509-name-within"))]
+#[test]
 fn name_comparison_folds_case_with_the_native_workspace_and_budget() {
     use tiny_crypto_rust::x509::name as x509_name;
     #[cfg(tc_capability = "x509-name-equal")]

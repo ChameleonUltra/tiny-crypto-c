@@ -16,8 +16,9 @@ mod array {
     #[repr(transparent)]
     pub struct AnchorRecord<'a>(sys::TC_X509_store_anchor, PhantomData<&'a [u8]>);
 
-    // The descriptor carries only immutable borrows for 'a.
+    // SAFETY: Every anchor pointer borrows immutable DER or policy data for 'a.
     unsafe impl Send for AnchorRecord<'_> {}
+    // SAFETY: Path searches share only read access to the anchor and its spans.
     unsafe impl Sync for AnchorRecord<'_> {}
 
     impl<'a> AnchorRecord<'a> {
@@ -142,7 +143,9 @@ impl<'a> SourceRef<'a> {
                 let make_source = sys::TC_X509_store_array_source;
                 #[cfg(not(tc_capability = "x509-path-discover"))]
                 let make_source = sys::tc_x509_store_array_source;
+                // SAFETY: The array descriptor stays live through the synchronous source invocation.
                 status(unsafe { make_source(&array, native.as_mut_ptr()) })?;
+                // SAFETY: The successful adapter call initialized the native source.
                 Ok((invoke(&unsafe { native.assume_init() })?, None))
             }
             #[cfg(all(

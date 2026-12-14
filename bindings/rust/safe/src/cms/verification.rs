@@ -101,7 +101,7 @@ impl SignerVerification<'_> {
         let policy = self.policy.native()?;
         let limits = self.limits.into();
         let mut signer = MaybeUninit::uninit();
-        // SignerInfo spans borrow self.signer_info and can outlive the frame pass.
+        // SAFETY: SignerInfo spans borrow self.signer_info and can outlive the frame pass.
         status(unsafe {
             sys::tc_cms_signer_info_read_checked(
                 span(self.signer_info),
@@ -112,6 +112,7 @@ impl SignerVerification<'_> {
                 signer.as_mut_ptr(),
             )
         })?;
+        // SAFETY: The checked reader initialized the signer on success.
         let signer = unsafe { signer.assume_init() };
         let key = self.key.native();
         let provider = resolved_digest_provider(&mut verify);
@@ -128,7 +129,7 @@ impl SignerVerification<'_> {
             signature: workspace.signature.as_mut_ptr(),
             signature_capacity: workspace.signature.len(),
         };
-        // C lends the typed digest and signature to the provider synchronously.
+        // SAFETY: C lends the typed digest and signature to the provider synchronously.
         status(unsafe {
             match input {
                 #[cfg(tc_cms_verify_digest)]

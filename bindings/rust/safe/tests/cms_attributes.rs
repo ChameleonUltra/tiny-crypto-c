@@ -236,3 +236,43 @@ fn reads_the_signing_time_and_digest_from_a_piv_chuid_capture() {
     );
     assert_eq!(signers.next(&mut frames, &mut work), Ok(None));
 }
+
+#[test]
+fn external_digest_binds_content_type_and_message() {
+    use tiny_crypto_rust::DigestAlgorithm::Sha256;
+    let expected = [0x42; 32];
+    let digest = attribute(&DIGEST[4..13], &wrap(4, &[&expected]));
+    let encoded = wrap(0xa0, &[CONTENT_TYPE, &digest]);
+    let mut frames = Frames::<12>::new();
+    let mut work = WORK;
+    let attrs = read_signed_attributes(
+        &encoded,
+        AttributePolicy::new(ENCODING),
+        LIMITS,
+        &mut frames,
+        &mut work,
+    )
+    .unwrap();
+    let before = work;
+    assert_eq!(
+        attrs.check_content_digest(DATA_OID, Sha256, &expected[..31], &mut work),
+        Err(Error::Argument)
+    );
+    assert_eq!(work, before);
+    assert_eq!(
+        attrs.check_content_digest(DATA_OID, Sha256, &expected, &mut 0),
+        Err(Error::Limit)
+    );
+    assert_eq!(
+        attrs.check_content_digest(DATA_OID, Sha256, &expected, &mut work),
+        Ok(true)
+    );
+    assert_eq!(
+        attrs.check_content_digest(&[0x2a], Sha256, &expected, &mut work),
+        Ok(false)
+    );
+    assert_eq!(
+        attrs.check_content_digest(DATA_OID, Sha256, &[0; 32], &mut work),
+        Ok(false)
+    );
+}

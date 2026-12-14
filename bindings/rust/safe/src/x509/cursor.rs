@@ -6,6 +6,7 @@ use tiny_crypto_c_sys as sys;
 pub(super) fn read_native<R>(call: impl FnOnce(*mut R) -> sys::TC_TLV_result) -> Result<R, Error> {
     let mut output = MaybeUninit::uninit();
     status(call(output.as_mut_ptr()))?;
+    // SAFETY: Each internal reader fills the entire output before returning success.
     Ok(unsafe { output.assume_init() })
 }
 
@@ -38,11 +39,13 @@ impl<'a, State> Cursor<'a, State> {
             return None;
         }
         let mut output = MaybeUninit::uninit();
+        // SAFETY: The paired reader owns its cursor state and writes to separate output storage.
         let result = unsafe { next(&mut self.native, output.as_mut_ptr()) };
         if result == sys::TC_result_TC_RESULT_END {
             self.ended = true;
             return None;
         }
+        // SAFETY: End was handled above and only a successful read enters this conversion.
         let item = status(result).and_then(|()| view(self.input, unsafe { output.assume_init() }));
         self.ended = item.is_err();
         Some(item)

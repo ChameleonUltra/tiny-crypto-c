@@ -64,7 +64,18 @@ pub type SignedDataPathRequest<'input> = SignedDataRequest<'input, 'input>;
 
 #[cfg(tc_cms_signed_data_path)]
 impl SignedDataRequest<'_, '_> {
-    fn check(self) -> Result<(), Error> {
+    pub(crate) fn native(self) -> sys::TC_CMS_validation_request {
+        sys::TC_CMS_validation_request {
+            encoded: span(self.encoded),
+            signer_index: self.signer_index,
+            expected_type: span(self.expected_content_type_oid),
+            detached_content: MessagePart::native_parts(self.detached_content),
+            detached_count: self.detached_content.len(),
+            signer_certificate: optional_span(self.signer_certificate),
+        }
+    }
+
+    pub(crate) fn check(self) -> Result<(), Error> {
         if self.encoded.is_empty()
             || self.expected_content_type_oid.is_empty()
             || self.signer_certificate.is_some_and(<[u8]>::is_empty)
@@ -184,6 +195,8 @@ unsafe trait Request<'input> {
 }
 
 #[cfg(tc_cms_prehashed_signer_path)]
+// SAFETY: Success fills the path report with borrowed input and source spans.
+// The temporary signer descriptor is consumed during path building.
 unsafe impl<'input> Request<'input> for SignerPathRequest<'input> {
     fn build_path(
         self,
@@ -198,6 +211,7 @@ unsafe impl<'input> Request<'input> for SignerPathRequest<'input> {
             data: workspace.validation.frames.data,
             capacity: workspace.validation.frames.capacity,
         };
+        // SAFETY: The encoded signer outlives the parse and scratch is borrowed exclusively.
         status(unsafe {
             sys::tc_cms_signer_info_read_checked(
                 span(self.signer_info),
@@ -208,6 +222,7 @@ unsafe impl<'input> Request<'input> for SignerPathRequest<'input> {
                 signer.as_mut_ptr(),
             )
         })?;
+        // SAFETY: Only the successful checked reader reaches this descriptor copy.
         let signer = unsafe { signer.assume_init() };
         let native = sys::TC_CMS_signer_path_request {
             signer: &signer,
@@ -216,6 +231,7 @@ unsafe impl<'input> Request<'input> for SignerPathRequest<'input> {
             certificates: optional_span(self.certificates),
             signer_certificate: optional_span(self.signer_certificate),
         };
+        // SAFETY: The request borrows live descriptors and the builder has exclusive workspace.
         status(unsafe {
             sys::TC_CMS_signer_path_build(
                 &native,
@@ -230,6 +246,8 @@ unsafe impl<'input> Request<'input> for SignerPathRequest<'input> {
 }
 
 #[cfg(tc_cms_signed_data_path)]
+// SAFETY: The builder initializes the report on success. It retains certificate
+// and policy bytes for 'input and releases the detached-content descriptors.
 unsafe impl<'input> Request<'input> for SignedDataRequest<'input, '_> {
     fn build_path(
         self,
@@ -239,14 +257,8 @@ unsafe impl<'input> Request<'input> for SignedDataRequest<'input, '_> {
         work: &mut usize,
         report: &mut MaybeUninit<sys::TC_X509_search_report>,
     ) -> Result<(), Error> {
-        let native = sys::TC_CMS_validation_request {
-            encoded: span(self.encoded),
-            signer_index: self.signer_index,
-            expected_type: span(self.expected_content_type_oid),
-            detached_content: MessagePart::native_parts(self.detached_content),
-            detached_count: self.detached_content.len(),
-            signer_certificate: optional_span(self.signer_certificate),
-        };
+        let native = self.native();
+        // SAFETY: The signed data stays borrowed while the builder writes the caller's report.
         status(unsafe {
             sys::TC_CMS_signed_data_path_build(
                 &native,
@@ -327,7 +339,7 @@ fn find_path_with_budget<'input, 'scratch, const PATH: usize, const CANDIDATES: 
     let initial_work = budget.remaining().min(options.path.max_work);
     let mut work = initial_work;
     let native_workspace = sys::TC_CMS_path_workspace {
-        // Copy the descriptor's borrowed pointers. The arena stays exclusively borrowed.
+        // SAFETY: Copy the descriptor's borrowed pointers. The arena stays exclusively borrowed.
         validation: unsafe { ptr::read(&workspace.validation.native) },
         search: workspace.search.native(),
         certificates: workspace.signer.candidates.as_mut_ptr().cast(),
@@ -358,7 +370,7 @@ fn find_path_with_budget<'input, 'scratch, const PATH: usize, const CANDIDATES: 
     let work_used = initial_work.checked_sub(work).ok_or(Error::NativeFailure)?;
     budget.charge(work_used)?;
     let (anchor_count, anchor) = result?;
-    // The native report borrows certificate bytes from request or source and
+    // SAFETY: The native report borrows certificate bytes from request or source and
     // path and policy descriptors from the two caller-owned workspaces.
     let mut path = unsafe {
         decode_discovered_path(

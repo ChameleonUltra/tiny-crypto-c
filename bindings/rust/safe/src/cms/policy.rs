@@ -63,7 +63,7 @@ impl AttributePolicy {
         }
     }
 
-    pub(super) fn native(
+    pub(crate) fn native(
         self,
         envelope: sys::TC_CMS_envelope_encoding,
     ) -> sys::TC_CMS_verification_policy {

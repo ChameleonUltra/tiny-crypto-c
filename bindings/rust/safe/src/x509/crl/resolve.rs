@@ -151,6 +151,27 @@ pub enum OrderPolicy {
     ThisUpdate,
 }
 
+impl DeltaPolicy {
+    pub(crate) fn native(self) -> sys::TC_X509_crl_delta_policy {
+        match self {
+            DeltaPolicy::CompleteOnly => sys::TC_X509_crl_delta_policy_TC_X509_CRL_COMPLETE_ONLY,
+            DeltaPolicy::IfAvailable => {
+                sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_IF_AVAILABLE
+            }
+            DeltaPolicy::Required => sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_REQUIRED,
+        }
+    }
+}
+
+impl OrderPolicy {
+    pub(crate) fn native(self) -> sys::TC_X509_crl_order_policy {
+        match self {
+            OrderPolicy::Number => sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_NUMBER,
+            OrderPolicy::ThisUpdate => sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_THIS_UPDATE,
+        }
+    }
+}
+
 /// Policy for CRL freshness, applicability and signer path validation.
 #[derive(Clone, Copy)]
 pub struct Options<'a> {
@@ -415,23 +436,8 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
                 signer_policy: &signer_policy,
                 anchor_index: self.anchor_index,
                 max_candidate_bytes: options.max_candidate_bytes,
-                delta_policy: match options.delta_policy {
-                    DeltaPolicy::CompleteOnly => {
-                        sys::TC_X509_crl_delta_policy_TC_X509_CRL_COMPLETE_ONLY
-                    }
-                    DeltaPolicy::IfAvailable => {
-                        sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_IF_AVAILABLE
-                    }
-                    DeltaPolicy::Required => {
-                        sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_REQUIRED
-                    }
-                },
-                order_policy: match options.order_policy {
-                    OrderPolicy::Number => sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_NUMBER,
-                    OrderPolicy::ThisUpdate => {
-                        sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_THIS_UPDATE
-                    }
-                },
+                delta_policy: options.delta_policy.native(),
+                order_policy: options.order_policy.native(),
                 time: sys::TC_X509_revocation_time {
                     at: self.at.native(),
                     clock_skew_seconds: options.clock_skew_seconds,
@@ -453,7 +459,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
                 signer_policies: workspace.signer_policies.as_mut_ptr().cast(),
                 signer_policy_capacity: POLICIES,
             };
-            // Only scratch and the budget are writable. All evidence and the callback
+            // SAFETY: Only scratch and the budget are writable. All evidence and the callback
             // stay live through this synchronous call. The report owns its fields.
             read_native(|out| unsafe {
                 #[cfg(tc_capability = "x509-trust-validate")]

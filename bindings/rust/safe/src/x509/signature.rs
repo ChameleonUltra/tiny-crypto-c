@@ -77,9 +77,9 @@ unsafe fn call_verifier<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
     context: *mut c_void,
     remaining: *mut usize,
 ) -> sys::TC_X509_signature_result {
-    // The native call lends its remaining work and invokes one exclusive
-    // closure on the stack. It retains neither pointer after verification.
+    // SAFETY: The stack closure stays exclusively borrowed for this callback.
     let context = unsafe { &mut *context.cast::<F>() };
+    // SAFETY: The validator lends its unique work counter for this invocation.
     with_signature_budget(unsafe { &mut *remaining }, context)
 }
 
@@ -122,6 +122,7 @@ fn message_provider<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
         _: *const sys::TC_X509_public_key,
         work: *mut usize,
     ) -> sys::TC_X509_signature_result {
+        // SAFETY: This provider pairs the live F closure with the validator's counter.
         unsafe { call_verifier::<F>(context, work) }
     }
 
@@ -148,7 +149,9 @@ pub(super) fn digest_provider<
         _: *const sys::TC_X509_public_key,
         work: *mut usize,
     ) -> sys::TC_X509_signature_result {
+        // SAFETY: The paired callback receives exclusive access to the original F.
         let verifier = unsafe { &mut *context.cast::<F>() };
+        // SAFETY: The validator pauses updates to work while this callback runs.
         with_signature_budget(unsafe { &mut *work }, |budget| verifier(digest, budget))
     }
 
@@ -166,6 +169,7 @@ unsafe fn lend(bytes: sys::TC_bytes, _call: &()) -> Result<&[u8], Error> {
     if bytes.data.is_null() || bytes.length > isize::MAX as usize {
         return Err(Error::NativeFailure);
     }
+    // SAFETY: The caller lends one initialized range for the lifetime of _call.
     Ok(unsafe { slice::from_raw_parts(bytes.data, bytes.length) })
 }
 
@@ -183,18 +187,23 @@ unsafe fn lend_signed_der(
     issuer: *const sys::TC_X509_public_key,
     work: *mut usize,
 ) -> sys::TC_X509_signature_result {
+    // SAFETY: The provider owns the work counter until it returns to C.
     with_signature_budget(unsafe { &mut *work }, |budget| {
         if count != 1 {
             return Err(Error::NativeFailure);
         }
         let call = ();
+        // SAFETY: All descriptor spans remain readable until this callback returns.
         let bytes = |part| unsafe { lend(part, &call) };
+        // SAFETY: The count check guarantees a single message descriptor.
         let parts = [MessagePart::new(bytes(unsafe { message.read() })?)];
         let signed = SignedMessage {
             parts: &parts,
+            // SAFETY: The callback receives an initialized DER algorithm descriptor.
             algorithm: AlgorithmIdentifier::from_native_spans(unsafe { algorithm.read() }, bytes)?,
             signature: bytes(signature)?,
         };
+        // SAFETY: The issuer descriptor contains only values and borrowed spans.
         let issuer = unsafe { issuer.read() };
         let issuer = PublicKey::from_native_spans(
             issuer,
@@ -227,7 +236,7 @@ where
     where
         F: FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
     {
-        // Its provider, descriptors and work counter are valid for this call.
+        // SAFETY: Its provider, descriptors and work counter are valid for this call.
         unsafe {
             lend_signed_der(
                 &mut *context.cast::<F>(),
@@ -261,15 +270,19 @@ unsafe fn lend_resolved_digest(
     issuer: *const sys::TC_X509_public_key,
     work: *mut usize,
 ) -> sys::TC_X509_signature_result {
+    // SAFETY: The digest callback has exclusive access to this work counter.
     with_signature_budget(unsafe { &mut *work }, |budget| {
         let call = ();
+        // SAFETY: The native validator keeps all digest and key spans alive through call.
         let bytes = |part| unsafe { lend(part, &call) };
         let signed = SignedDigest {
             digest: bytes(digest)?,
+            // SAFETY: C supplies a resolved signature algorithm for this digest.
             algorithm: DigestSignature::from_native(unsafe { &*algorithm })?,
             signature: bytes(signature)?,
         };
         let issuer = PublicKey::from_native_spans(
+            // SAFETY: The copied key descriptor borrows its issuer bytes for this call.
             unsafe { issuer.read() },
             |algorithm| AlgorithmIdentifier::from_native_spans(algorithm, bytes),
             bytes,
@@ -298,7 +311,7 @@ where
     where
         F: FnMut(&SignedDigest<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
     {
-        // The verifier borrows digest, signature and key bytes for this callback.
+        // SAFETY: The verifier borrows digest, signature and key bytes for this callback.
         unsafe {
             lend_resolved_digest(
                 &mut *context.cast::<F>(),
@@ -360,8 +373,9 @@ where
     where
         F: FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
     {
-        // Native CMS path search calls the two providers synchronously.
+        // SAFETY: Native path operations call both providers synchronously.
         let verifier = unsafe { &mut *context.cast::<F>() };
+        // SAFETY: The validator lends these DER descriptors and exclusive work counter.
         unsafe {
             lend_signed_der(
                 |signed, key, budget| verifier(SignatureInput::Message(signed), key, budget),
@@ -386,7 +400,9 @@ where
     where
         F: FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
     {
+        // SAFETY: Both callbacks use the same F serially during validation.
         let verifier = unsafe { &mut *context.cast::<F>() };
+        // SAFETY: The digest and issuer bytes remain live until control returns to C.
         unsafe {
             lend_resolved_digest(
                 |signed, key, budget| verifier(SignatureInput::Digest(signed), key, budget),
@@ -433,6 +449,7 @@ pub fn verify_message(
 ) -> Result<(), Error> {
     let mut call = |budget: &mut SignatureBudget| verify(message, issuer, budget);
     let provider = message_provider(&mut call);
+    // SAFETY: The parts, issuer and stack closure remain live for synchronous verification.
     status(unsafe {
         sys::TC_X509_signature_verify_message(
             MessagePart::native_parts(message.parts),
@@ -501,11 +518,70 @@ fn verify_parsed_certificate(
     certificate: &Certificate<'_>,
     issuer: &PublicKey<'_>,
     budget: &mut SignatureBudget,
+    verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<(), Error> {
+    with_certificate_provider(
+        certificate,
+        issuer,
+        budget,
+        verify,
+        // SAFETY: The provider and work pointer borrow the enclosing verification call.
+        |provider, work| unsafe {
+            sys::TC_X509_signature_verify(&certificate.native(), &issuer.native(), provider, work)
+        },
+    )
+}
+
+/// Check one issuer link, comparing the name before verifying the original signature.
+///
+/// Supply the issuer's complete DER Name and public key. The verifier must check the
+/// requested algorithm and signature without unwinding. Name comparison and the
+/// verifier share one budget. Trust, CA authorization, time and revocation are separate.
+#[cfg(all(
+    tc_capability = "x509-certificate-read",
+    tc_capability = "x509-signature-certificate",
+    tc_capability = "x509-name-equal"
+))]
+pub fn check_issuer(
+    certificate: &Certificate<'_>,
+    issuer_name: &[u8],
+    issuer: &PublicKey<'_>,
+    limits: Limits,
+    names: &mut super::name::NameWorkspace<'_>,
+    budget: &mut SignatureBudget,
+    verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<(), Error> {
+    with_certificate_provider(
+        certificate,
+        issuer,
+        budget,
+        verify,
+        // SAFETY: The name workspace is exclusive and all issuer spans outlive the call.
+        |provider, work| unsafe {
+            sys::TC_X509_issuer_check(
+                &certificate.native(),
+                crate::span(issuer_name),
+                &issuer.native(),
+                provider,
+                &limits.into(),
+                &names.native(),
+                work,
+            )
+        },
+    )
+}
+
+#[cfg(tc_capability = "x509-signature-certificate")]
+fn with_certificate_provider(
+    certificate: &Certificate<'_>,
+    issuer: &PublicKey<'_>,
+    budget: &mut SignatureBudget,
     mut verify: impl FnMut(
         &SignedMessage<'_>,
         &PublicKey<'_>,
         &mut SignatureBudget,
     ) -> Result<(), Error>,
+    run: impl FnOnce(&sys::TC_X509_signature_provider, &mut usize) -> sys::TC_X509_signature_result,
 ) -> Result<(), Error> {
     let parts = [MessagePart::new(certificate.signed_bytes())];
     let signed = SignedMessage {
@@ -515,14 +591,7 @@ fn verify_parsed_certificate(
     };
     let mut call = |budget: &mut SignatureBudget| verify(&signed, issuer, budget);
     let provider = message_provider(&mut call);
-    status(unsafe {
-        sys::TC_X509_signature_verify(
-            &certificate.native(),
-            &issuer.native(),
-            &provider,
-            &mut budget.remaining,
-        )
-    })
+    status(run(&provider, &mut budget.remaining))
 }
 
 /// Algorithm parameters for a precomputed message digest.
@@ -545,7 +614,7 @@ pub enum DigestSignature {
 #[cfg(tc_x509_digest_input)]
 impl DigestSignature {
     #[cfg(tc_x509_resolved_digest_callback)]
-    fn from_native(algorithm: &sys::TC_signature_algorithm) -> Result<Self, Error> {
+    pub(crate) fn from_native(algorithm: &sys::TC_signature_algorithm) -> Result<Self, Error> {
         let hash = crate::DigestAlgorithm::from_native(algorithm.hash)?;
         match algorithm.scheme {
             sys::TC_signature_scheme_TC_SIGNATURE_ECDSA => Ok(Self::Ecdsa { hash }),
@@ -615,6 +684,7 @@ pub fn verify_digest(
 ) -> Result<(), Error> {
     let mut call = |_: sys::TC_bytes, budget: &mut SignatureBudget| verify(digest, issuer, budget);
     let provider = digest_provider(&mut call);
+    // SAFETY: The digest inputs and provider closure remain live until C returns.
     status(unsafe {
         sys::TC_X509_signature_verify_digest(
             span(digest.digest),

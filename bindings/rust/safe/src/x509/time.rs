@@ -47,6 +47,7 @@ impl UtcTime {
             minute,
             second,
         };
+        // SAFETY: The checker accepts a complete time record by shared reference.
         status(unsafe { sys::tc_x509_time_check(&time.native()) })?;
         Ok(time)
     }
@@ -96,10 +97,8 @@ impl UtcTime {
     #[cfg(any(
         tc_x509_time,
         tc_x509_path,
-        tc_piv_cvc_verify,
-        tc_piv_key_proof,
-        tc_capability = "x509-ocsp-verify",
-        tc_capability = "x509-signature-certificate"
+        tc_x509_certificate_native,
+        tc_capability = "x509-ocsp-verify"
     ))]
     pub(crate) fn native(self) -> sys::TC_X509_time {
         sys::TC_X509_time {
@@ -116,6 +115,7 @@ impl UtcTime {
     #[cfg(tc_capability = "x509-time-unix")]
     pub fn to_unix_seconds(self) -> i64 {
         let mut seconds = 0;
+        // SAFETY: The validated time is borrowed and the result has a separate integer slot.
         status(unsafe { sys::TC_X509_time_to_unix(&self.native(), &mut seconds) })
             .expect("validated UTC time");
         seconds
@@ -130,6 +130,7 @@ impl UtcTime {
     #[cfg(any(tc_capability = "x509-time-valid-at", tc_piv_biometric_authentication))]
     pub(crate) fn is_within_bounds(self, starts_at: Self, ends_at: Self) -> Result<bool, Error> {
         let mut within = 0;
+        // SAFETY: The time window is read synchronously and the verdict is a local output.
         status(unsafe {
             sys::tc_x509_time_window(
                 &self.native(),
@@ -147,6 +148,7 @@ impl UtcTime {
 impl Ord for UtcTime {
     fn cmp(&self, other: &Self) -> core::cmp::Ordering {
         let mut order = 0;
+        // SAFETY: The two UTC values stay readable while C fills the ordering result.
         status(unsafe { sys::TC_X509_time_compare(&self.native(), &other.native(), &mut order) })
             .expect("validated UTC times");
         order.cmp(&0)

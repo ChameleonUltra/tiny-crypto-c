@@ -17,6 +17,20 @@ use tiny_crypto_rust::{
 #[cfg(tc_x509_crl_prepare_memory)]
 use tiny_crypto_rust::{x509::crl_preparation::prepare, DigestAlgorithm};
 
+#[test]
+fn aligned_storage_meets_the_native_requirement() {
+    let required = State::alignment();
+    assert_eq!(required, unsafe {
+        tiny_crypto_c_sys::TC_X509_crl_prepare_alignment()
+    });
+    assert_eq!(core::mem::align_of::<State>() % required, 0);
+    let bytes = unsafe { tiny_crypto_c_sys::TC_X509_crl_prepare_size() };
+    assert_eq!(
+        State::units(),
+        bytes.div_ceil(core::mem::size_of::<State>())
+    );
+}
+
 fn limits() -> PrepareLimits {
     PrepareLimits {
         parsing: LIMITS,

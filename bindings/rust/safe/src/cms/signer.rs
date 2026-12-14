@@ -94,7 +94,7 @@ pub fn read_signer_info<'input, const DEPTH: usize>(
     work: &mut usize,
 ) -> Result<SignerInfo<'input>, Error> {
     let mut output = MaybeUninit::uninit();
-    // Output and scratch are exclusive, and input stays borrowed for the call.
+    // SAFETY: Output and scratch are exclusive, and input stays borrowed for the call.
     status(unsafe {
         sys::TC_CMS_signer_info_read(
             span(encoded),
@@ -105,6 +105,7 @@ pub fn read_signer_info<'input, const DEPTH: usize>(
             output.as_mut_ptr(),
         )
     })?;
+    // SAFETY: The decoder populated the signer descriptor on success.
     SignerInfo::from_native(encoded, unsafe { output.assume_init() })
 }
 
@@ -156,7 +157,7 @@ impl<'input> Signers<'input> {
         work: &mut usize,
     ) -> Result<Self, Error> {
         let mut reader = MaybeUninit::uninit();
-        // The cursor borrows the encoded SET; native copies the parsing limits.
+        // SAFETY: The cursor borrows the encoded SET; native copies the parsing limits.
         status(unsafe {
             sys::TC_CMS_signers_init(
                 span(encoded),
@@ -169,6 +170,7 @@ impl<'input> Signers<'input> {
         })?;
         Ok(Self {
             encoded,
+            // SAFETY: Successful cursor initialization captured the borrowed input range.
             reader: unsafe { reader.assume_init() },
         })
     }
@@ -183,7 +185,7 @@ impl<'input> Signers<'input> {
         work: &mut usize,
     ) -> Result<Option<SignerInfo<'input>>, Error> {
         let mut output = MaybeUninit::uninit();
-        // The cursor keeps its borrowed input alive; scratch and output are exclusive.
+        // SAFETY: The cursor keeps its borrowed input alive; scratch and output are exclusive.
         let result = unsafe {
             sys::TC_CMS_signer_next(&mut self.reader, frames.native(), work, output.as_mut_ptr())
         };
@@ -191,6 +193,7 @@ impl<'input> Signers<'input> {
             return Ok(None);
         }
         status(result)?;
+        // SAFETY: The end result was handled above, so success denotes a complete signer.
         SignerInfo::from_native(self.encoded, unsafe { output.assume_init() }).map(Some)
     }
 }

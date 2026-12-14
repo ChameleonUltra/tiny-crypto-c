@@ -41,6 +41,11 @@ mod crl_extensions;
 #[cfg(tc_capability = "x509-crl-index")]
 #[path = "x509/crl/index.rs"]
 pub mod crl_index;
+#[cfg(tc_x509_crl_target)]
+#[path = "x509/crl/target.rs"]
+mod crl_target;
+#[cfg(tc_x509_crl_target)]
+pub use crl_target::CrlTarget;
 #[cfg(tc_x509_crl_prepare)]
 #[path = "x509/crl/prepare.rs"]
 pub mod crl_preparation;
@@ -185,7 +190,7 @@ pub mod trust_anchor;
     tc_piv_certificate_identity,
     tc_x509_certificate,
     tc_x509_anchor_read,
-    tc_x509_crl_prepare,
+    tc_x509_crl_target,
     tc_capability = "x509-crl-index"
 ))]
 mod workspace;
@@ -193,7 +198,7 @@ mod workspace;
     tc_piv_certificate_identity,
     tc_x509_certificate,
     tc_x509_anchor_read,
-    tc_x509_crl_prepare,
+    tc_x509_crl_target,
     tc_capability = "x509-crl-index"
 ))]
 pub use workspace::CertificateWorkspace;

@@ -78,11 +78,11 @@ impl NamedCurve {
     }
 
     #[cfg(any(
+        tc_x509_certificate_native,
         tc_x509_signature,
         tc_x509_path,
         tc_x509_store_snapshot,
         tc_x509_ocsp_issuer,
-        tc_piv_cvc_verify,
         tc_x509_resolved_digest_callback
     ))]
     fn native(self) -> sys::TC_EC_curve {
@@ -118,7 +118,9 @@ pub struct PublicKey<'a> {
 #[cfg(tc_x509_public_key)]
 pub fn read_public_key(der: &[u8]) -> Result<PublicKey<'_>, Error> {
     let mut output = MaybeUninit::uninit();
+    // SAFETY: The immutable SubjectPublicKeyInfo bytes and output descriptor are disjoint.
     status(unsafe { sys::TC_X509_subject_public_key(span(der), output.as_mut_ptr()) })?;
+    // SAFETY: On success every key field is initialized and its spans borrow der.
     PublicKey::from_native(der, unsafe { output.assume_init() })
 }
 
@@ -171,11 +173,11 @@ impl<'a> PublicKey<'a> {
     }
 
     #[cfg(any(
+        tc_x509_certificate_native,
         tc_x509_signature,
         tc_x509_path,
         tc_x509_store_snapshot,
         tc_x509_ocsp_issuer,
-        tc_piv_cvc_verify,
         tc_x509_resolved_digest_callback
     ))]
     pub(crate) fn native(self) -> sys::TC_X509_public_key {

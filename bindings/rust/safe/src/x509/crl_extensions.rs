@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::{AuthorityKeyIdentifier, OidWorkspace};
 use crate::tlv::{Frames, Limits};
-use crate::{borrowed_span, optional_borrowed_span, span, status, Error};
+use crate::{borrowed_span, optional_borrowed_span, read_status, span, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
@@ -76,6 +76,7 @@ impl CrlExtensions<'_> {
 /// Pass `None` if the CRL omits the extension sequence. Reserve one scratch
 /// slot per extension. Results borrow the DER and release both scratch
 /// buffers at return. The caller applies criticality and scope policy.
+/// A truncated outer sequence returns [Error::Truncated].
 pub fn read_crl_extensions<'der, const DEPTH: usize, const OIDS: usize>(
     encoded: Option<&'der [u8]>,
     limits: Limits,
@@ -93,8 +94,8 @@ pub fn read_crl_extensions<'der, const DEPTH: usize, const OIDS: usize>(
         length: 0,
     };
     let mut output = MaybeUninit::uninit();
-    // C borrows the immutable DER and writes only to exclusive scratch and output.
-    status(unsafe {
+    // SAFETY: C borrows the immutable DER and writes only to exclusive scratch and output.
+    read_status(unsafe {
         sys::TC_X509_crl_extensions_read(
             encoded.map_or(absent, span),
             &limits.into(),
@@ -103,6 +104,7 @@ pub fn read_crl_extensions<'der, const DEPTH: usize, const OIDS: usize>(
             output.as_mut_ptr(),
         )
     })?;
+    // SAFETY: The reader initialized the extension view, including any absent fields.
     let raw = unsafe { output.assume_init() };
     let input = encoded.unwrap_or_default();
     let authority = if raw.present & sys::TC_X509_CRL_EXT_AUTHORITY != 0 {
