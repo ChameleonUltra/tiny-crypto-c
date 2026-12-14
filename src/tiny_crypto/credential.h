@@ -62,7 +62,7 @@ typedef struct {
  *   PIV or PIV_SP800_73_4 CHUID profile. TWIC takes TWIC_SIGNED for the TWIC
  *   application, or PIV_SP800_73_4 for the PIV application of a TWIC card,
  *   whose CHUID keeps the SP 800-73-2 Authentication Key Map (3D).
- *   TWIC NEXGEN requires SHA-256. TWIC Legacy allows SHA-1 and SHA-256.
+ *   TWIC NEXGEN allows SHA-256 and SHA-384. TWIC Legacy allows SHA-1 and SHA-256.
  *   twic_reader_policy is 0 or 1 and applies to the PIV profile only.
  * - card and card_expiration come from the already validated card
  *   certificate. The CHUID expiration date must be on or after the context
@@ -76,6 +76,8 @@ typedef struct {
  *   Path and CRL checks use the context and the selected profile's policy.
  * - Request, card, context objects and their bytes stay stable and disjoint
  *   from the workspace, work and out. out borrows the CHUID and signer bytes.
+ *   The first path certificate slot holds the signer during policy checks.
+ *   Path validation reuses that slot. Keep the original DER stable.
  *
  * Work: one unit per storage comparison, the encoded length, then the CHUID,
  * CMS, identifier, signer policy, path and revocation steps.

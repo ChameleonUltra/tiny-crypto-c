@@ -153,7 +153,7 @@ TC_TEST(encrypt)
 
 int main(int argc, char** argv)
 {
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_AES_SBOX_RUNTIME_TABLES
   /* Initialization failures have the same wiping contract as cipher failures. */
   TC_TWIC_tpk key = {{0}};
   uint8_t buffer[TC_AES_BLOCKLEN * 2], zeros[sizeof buffer] = {0};

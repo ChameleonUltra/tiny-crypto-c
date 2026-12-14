@@ -26,9 +26,10 @@ TC_TLV_result TC_TWIC_uuid_read(TC_bytes encoded, uint64_t* number);
 
 /* Write the NEXGEN UUID of a number in 0..99999999999999 as exactly
  * TC_TWIC_UUID_BYTES bytes. Charges no work.
- * Returns OK with 16 bytes written. ARGUMENT for NULL out, a capacity that
- * wraps the address space or a number above the range, checked before the
- * capacity. LIMIT for a capacity below 16. out changes only on OK. */
+ * Returns OK with 16 bytes written. ARGUMENT for NULL data with nonzero
+ * capacity, a wrapping output range or a number above the maximum. These
+ * checks precede LIMIT for a capacity below 16, including {NULL, 0}.
+ * out changes only on OK. */
 #if TC_FORMAT_SELECTED(TWIC_UUID_WRITE)
 TC_TLV_result TC_TWIC_uuid_write(uint64_t number, TC_buffer out);
 #endif

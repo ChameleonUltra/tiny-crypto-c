@@ -69,11 +69,9 @@ static TC_credential_status security_authenticate(
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
   const TC_TLV_limits* limits = &session->policy.path.parsing;
-  const TC_X509_path_workspace* scratch = tc_credential_scratch(context);
 
   TC_PIV_security_object container;
   TC_PIV_CMS_object object = {0};
-  TC_X509_certificate signer = {0};
   session->policy.verification.attribute_oids = tc_credential_attribute_oids(session->oids);
   parsed = tc_piv_security_read(request->encoded, request->encoding, &container);
   if (parsed == TC_TLV_OK)
@@ -83,11 +81,8 @@ static TC_credential_status security_authenticate(
       !tc_piv_digest_oid_allowed(session->profile, object.signer.digest_algorithm.oid))
     return TC_CREDENTIAL_INVALID;
   if (parsed == TC_TLV_OK)
-    parsed = tc_credential_signer_read(signer_bytes, limits, scratch, work, &signer);
-  if (parsed == TC_TLV_OK)
-    parsed =
-        tc_credential_signer_policy(&signer, session->profile, session->oids,
-                                    request->card_expiration, &session->policy.path, scratch, work);
+    parsed = tc_credential_session_signer(session, context, signer_bytes, session->oids,
+                                          request->card_expiration, work);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
   const TC_CMS_validation_request cms = {container.cms, 0, object.envelope.content_type,

@@ -244,6 +244,28 @@ TC_TEST(authenticate_arguments)
                    ==, TC_CREDENTIAL_ERROR);
   munit_assert_size(work, ==, FIXTURE_WORK);
   munit_assert_true(tc_test_all_value(&map, sizeof map, 0xa5));
+
+  /* The initial signer view uses the first path slot only after preflight. */
+  TC_X509_path_workspace* path = &fixture.workspace.path.validation;
+  TC_X509_certificate* slots = path->certificates;
+  const size_t capacity = path->certificate_capacity;
+  path->certificates = NULL;
+  path->certificate_capacity = 0;
+  munit_assert_int(
+      TC_PIV_security_authenticate(&request, &fixture.context, &lds_workspace, &work, &map), ==,
+      TC_CREDENTIAL_LIMIT);
+  munit_assert_true(tc_test_all_value(&map, sizeof map, 0xa5));
+  work = FIXTURE_WORK;
+  path->certificates = slots;
+  path->certificate_capacity = capacity;
+  const TC_PIV_security_validation_workspace overlap = {(uint8_t*)slots, sizeof *slots};
+  munit_assert_int(TC_PIV_security_authenticate(&request, &fixture.context, &overlap, &work, &map),
+                   ==, TC_CREDENTIAL_ERROR);
+  munit_assert_size(work, ==, FIXTURE_WORK);
+  munit_assert_true(tc_test_all_value(&map, sizeof map, 0xa5));
+  munit_assert_int(
+      TC_PIV_security_authenticate(&request, &fixture.context, &lds_workspace, &work, &map), ==,
+      TC_CREDENTIAL_VALID);
   return MUNIT_OK;
 }
 

@@ -3,8 +3,8 @@
  *
  * Content-signer and card-profile policy shared by the PIV, PIV-I, CIV, and
  * TWIC credential validators. These helpers turn the card profile and signer
- * into path options: the profile content-signing EKU; PIV policy .39; PIV-I
- * policy .20 or .47; caller-selected CIV path policies; and the card-expiration
+ * into path options: the profile content-signing EKU, PIV policy .39, PIV-I
+ * policy .20 or .47, caller-selected CIV path policies, and the card-expiration
  * bound on the signer. TWIC accepts its PIV/TWIC OID pairs from Part 2
  * section 6. Signature and path checks run afterwards in the validators. */
 #include <string.h>
@@ -58,8 +58,7 @@ static TC_TLV_result signer_policies_scan(TC_bytes value, signer_extensions* sca
     return status;
   while ((status = tc_x509_policy_next(&policies, &policy)) == TC_TLV_OK)
     for (size_t i = 0; i < scan->required_policy_count; ++i)
-      if (policy.oid.length == scan->required_policies[i].length &&
-          !memcmp(policy.oid.data, scan->required_policies[i].data, policy.oid.length))
+      if (tc_pki_equal(policy.oid, scan->required_policies[i]))
         scan->policy_found = 1;
   return status == TC_TLV_END ? TC_TLV_OK : status;
 }

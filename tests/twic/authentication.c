@@ -42,6 +42,19 @@ static TC_status cancellation_read(void* context, size_t position, TC_bytes* out
   return TC_OK;
 }
 
+typedef struct {
+  Entropy input;
+  size_t challenge_bytes;
+} AuthenticationEntropy;
+
+static TC_status random_challenge(void* context, uint8_t* output, size_t length)
+{
+  AuthenticationEntropy* entropy = context;
+  if (!entropy->input.calls)
+    entropy->challenge_bytes = length;
+  return random_digest(&entropy->input, output, length);
+}
+
 static void authentication_workflow(EVP_PKEY* key, TC_bytes leaf,
                                     const TC_X509_trust_anchor* anchor,
                                     const TC_X509_path_options* path, const TC_bytes* candidates,
@@ -154,17 +167,19 @@ static void authentication_workflow(EVP_PKEY* key, TC_bytes leaf,
       mutable_leaf[leaf.length - 1] ^= 1;
     ExampleTWICWorkspace scratch;
     memset(&scratch, 0xa5, sizeof scratch);
-    Entropy entropy = {1, 0, 0};
+    AuthenticationEntropy entropy = {{1, 0, 0}, 0};
     size_t work = scenario == NO_WORK ? 0 : WORK_LIMIT;
     const ExampleTWICResult result = example_twic_authenticate(
-        &link, &request, (TC_random_source){random_digest, &entropy}, &scratch, &work);
+        &link, &request, (TC_random_source){random_challenge, &entropy}, &scratch, &work);
     TC_PIV_link_clear(&link);
     if (scenario == BAD_SIGNATURE)
       mutable_leaf[leaf.length - 1] ^= 1;
     munit_assert_int(result, ==, expected[scenario]);
     if (scenario != ACCEPTED && scenario != BAD_PROOF && scenario != SUPERSEDED) {
       munit_assert_size(card.calls, ==, 0);
-      munit_assert_size(entropy.calls, ==, 0);
+      munit_assert_size(entropy.input.calls, ==, 0);
+    } else {
+      munit_assert_size(entropy.challenge_bytes, ==, 127);
     }
     if (scenario != WRONG_PURPOSE) {
       const uint8_t* bytes = (const uint8_t*)&scratch;
@@ -585,16 +600,43 @@ static MunitResult possession(const MunitParameter params[], void* context)
     munit_assert_size(card.calls, ==, 0);
     munit_assert_uint32(work.remaining, ==, WORK_LIMIT);
   }
-  /* A NEXGEN card's keys are RSA-2048 (TWIC Part 2 v5 4.5). */
+  /* NEXGEN card authentication uses RSA-2048 or P-384. */
   request.policy.profile = TC_TWIC_NEXGEN_CARD;
   card.request_length = 0;
   work.remaining = WORK_LIMIT;
-  const int nexgen = key.type == TC_KEY_RSA && key.bits == 2048;
+  const int nexgen = (key.type == TC_KEY_RSA && key.bits == 2048) ||
+                     (key.type == TC_KEY_EC && key.curve == TC_EC_P384);
   munit_assert_int(TC_PIV_key_prove(&link, &request, random, &provider, &scratch, &work), ==,
                    nexgen ? TC_PIV_OK : TC_PIV_UNSUPPORTED);
   if (!nexgen)
     munit_assert_size(card.calls, ==, 0);
   TC_PIV_link_clear(&link);
+  if (key.type == TC_KEY_EC && key.curve == TC_EC_P384 &&
+      reference == TC_PIV_KEY_CARD_AUTHENTICATION && !card.pss) {
+    /* SHA-384 of the 127-byte message 00..7e. This checks the strict NEXGEN
+     * route independently of the signature that the synthetic card returns. */
+    static const uint8_t expected[] = {0xd5, 0xfc, 0xfe, 0x2f, 0xcf, 0x6b, 0x3e, 0xf3, 0x75, 0xed,
+                                       0xe3, 0x7c, 0x81, 0x23, 0xd9, 0xb7, 0x80, 0x65, 0xfe, 0xcc,
+                                       0x1d, 0x55, 0x19, 0x7e, 0x2f, 0x77, 0x21, 0xe6, 0xe9, 0xa9,
+                                       0x3d, 0x0b, 0xa4, 0xd7, 0xfd, 0x15, 0xf9, 0xb9, 0x6d, 0xea,
+                                       0x27, 0x44, 0xdf, 0x24, 0x14, 0x1b, 0xa2, 0xef};
+    card.mode = NORMAL;
+    card.expected_challenge = expected;
+    card.expected_challenge_length = sizeof expected;
+    card.request_length = 0;
+    card_link(&link, &card, TC_PIV_APPLICATION_TWIC, 8);
+    const TC_TWIC_nexgen_proof_request nexgen_request = {
+        &certificate, TC_TWIC_NEXGEN_PROOF_TWIC_APPLICATION, TC_TWIC_NEXGEN_PROOF_ECDSA_P384};
+    Entropy nexgen_entropy = {0};
+    work.remaining = WORK_LIMIT;
+    munit_assert_int(TC_TWIC_nexgen_key_prove(&link, &nexgen_request,
+                                              (TC_random_source){random_digest, &nexgen_entropy},
+                                              &provider, &scratch, &work),
+                     ==, TC_PIV_OK);
+    munit_assert_size(nexgen_entropy.calls, ==, 1);
+    assert_cleared(&scratch);
+    TC_PIV_link_clear(&link);
+  }
   EVP_PKEY_free(generated);
   (void)context;
   return MUNIT_OK;
