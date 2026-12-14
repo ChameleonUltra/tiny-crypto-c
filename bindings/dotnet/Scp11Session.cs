@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
-namespace OpenPhysical.TinyCrypto;
+namespace OpenPhysical.TinyCryptoNet;
 
 /// <summary>The elliptic curve used for SCP11 key agreement.</summary>
 public enum Scp11Curve : uint
@@ -62,6 +62,15 @@ public sealed class Scp11Exception(string operation, int status, Exception cause
 {
     /// <summary>The native FFI result code for the failed operation.</summary>
     public int Status { get; } = status;
+}
+
+/// <summary>The local endpoint for key agreement and messaging.</summary>
+public enum ScpRole : uint
+{
+    /// <summary>The host sends commands.</summary>
+    Host = NativeConstants.ScpRoleHost,
+    /// <summary>The card processes commands.</summary>
+    Card = NativeConstants.ScpRoleCard,
 }
 
 internal static unsafe partial class Scp11Native
@@ -128,11 +137,33 @@ internal static unsafe partial class Scp11Native
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial int TC_FFI_scp11_session_clear(NativeWorkspace* workspace);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial int TC_FFI_scp11_derive_keys(
+        uint curve, uint variant, uint role, NativeBytes staticPrivate, NativeBytes ephemeralPrivate,
+        NativeBytes peerStatic, NativeBytes peerEphemeral, NativeBytes sharedInfo,
+        NativeWorkspace output, uint* work);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial int TC_FFI_scp11_messaging_init(
+        NativeWorkspace* session, uint curve, byte keyVersion, NativeBytes command,
+        uint role, uint mode, NativeBytes material, NativeBytes receipt, Policy* policy);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial nuint TC_FFI_scp11_ec_workspace_size(uint curve);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial nuint TC_FFI_scp11_ec_workspace_alignment(uint curve);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial int TC_FFI_scp11_session_response_ne(NativeWorkspace* workspace,
+        uint clearNe, uint* protectedNe);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -202,7 +233,6 @@ internal static unsafe partial class Scp11Native
     }
 
     private static bool CheckLayouts() =>
-        NativeAbi.CheckByteLayout() &&
         NativeAbi.CheckLayout<AuthCommandRequest>(2, nameof(AuthCommandRequest.Curve),
             nameof(AuthCommandRequest.Variant), nameof(AuthCommandRequest.KeyVersion),
             nameof(AuthCommandRequest.KeyUsage), nameof(AuthCommandRequest.KeyLength),
@@ -276,12 +306,58 @@ public sealed class Scp11HostHandshake
 /// </remarks>
 public sealed unsafe class Scp11Session : IDisposable
 {
-    private const int Unsupported = 3;
-    private const int Invalid = 4;
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int NativeAuthorize(void* context, byte cla, byte ins, byte p1, byte p2,
         byte* data, nuint length);
+
+    /// <summary>Writes five equal-width AES keys in receipt, ENC, MAC, RMAC, DEK order.
+    /// Leave unused keys empty. Clear the destination after use.</summary>
+    public static void DeriveKeys(Scp11Curve curve, Scp11Variant variant, ScpRole role,
+        ReadOnlySpan<byte> staticPrivate, ReadOnlySpan<byte> ephemeralPrivate,
+        ReadOnlySpan<byte> peerStatic, ReadOnlySpan<byte> peerEphemeral, ReadOnlySpan<byte> sharedInfo,
+        Span<byte> output, ref uint work)
+    {
+        Scp11Native.CheckAbi();
+        fixed (byte* local = staticPrivate, ephemeral = ephemeralPrivate, peer = peerStatic,
+                     remote = peerEphemeral, info = sharedInfo, target = output)
+        fixed (uint* budget = &work)
+        {
+            int status = Scp11Native.TC_FFI_scp11_derive_keys((uint)curve, (uint)variant, (uint)role,
+                new(local, staticPrivate.Length), new(ephemeral, ephemeralPrivate.Length),
+                new(peer, peerStatic.Length), new(remote, peerEphemeral.Length),
+                new(info, sharedInfo.Length), new() { Data = target, Capacity = (nuint)output.Length }, budget);
+            if (status != FfiStatus.Ok)
+                throw new Scp11Exception("Derive SCP11 keys", status);
+        }
+    }
+
+    /// <summary>Starts messaging with confirmed keys and the authenticated receipt for this command.
+    /// The session retains its own keys and authorization delegate. Dispose after use.</summary>
+    public static Scp11Session BeginMessaging(Scp11Curve curve, byte keyVersion, ReadOnlySpan<byte> command,
+        ScpRole role, ReadOnlySpan<byte> material, ReadOnlySpan<byte> receipt,
+        Scp11Authorize authorize = null, uint mode = 8)
+    {
+        Scp11Native.CheckAbi();
+        if (material.Length is not (80 or 120 or 160))
+            throw new ArgumentException("Expected five equal-width AES keys.", nameof(material));
+        var session = new Scp11Session((nuint)(material.Length / 5), authorize);
+        try
+        {
+            var active = session.state.GetWorkspace();
+            fixed (byte* body = command, keys = material, proof = receipt)
+                session.state.Check(Scp11Native.TC_FFI_scp11_messaging_init(
+                    &active, (uint)curve, keyVersion, new(body, command.Length), (uint)role, mode,
+                    new(keys, material.Length), new(proof, receipt.Length),
+                    session.policy == null ? null : session.policy.Descriptor), "Initialize SCP11 messaging");
+            return session;
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+    }
 
     private sealed class PolicyStorage : SafeHandleZeroOrMinusOneIsInvalid, ISecureChannelPolicy
     {
@@ -295,12 +371,12 @@ public sealed unsafe class Scp11Session : IDisposable
                 try
                 {
                     return authorize(new(cla, ins, p1, p2),
-                        new ReadOnlySpan<byte>(data, checked((int)length))) ? 0 : Invalid;
+                        new ReadOnlySpan<byte>(data, checked((int)length))) ? FfiStatus.Ok : FfiStatus.Invalid;
                 }
                 catch (Exception error)
                 {
                     failure = error;
-                    return Invalid;
+                    return FfiStatus.Invalid;
                 }
             };
             nint address = Marshal.GetFunctionPointerForDelegate(callback);
@@ -334,8 +410,13 @@ public sealed unsafe class Scp11Session : IDisposable
         nuint size = Scp11Native.TC_FFI_scp11_session_size(keyLength);
         nuint alignment = Scp11Native.TC_FFI_scp11_session_alignment(keyLength);
         if (size == 0 || alignment == 0)
-            throw new Scp11Exception("SCP11 session storage", Unsupported);
-        var storage = new NativeWorkspaceStorage(size, alignment);
+            throw new Scp11Exception("SCP11 session storage", FfiStatus.Unsupported);
+        var storage = NativeWorkspaceStorage.CreateSession(size, alignment,
+            Scp11Native.TC_FFI_scp11_session_clear, static status =>
+            {
+                if (status != FfiStatus.Ok)
+                    throw new Scp11Exception("SCP11 session initialization", status);
+            });
         try
         {
             if (authorize != null)
@@ -395,7 +476,7 @@ public sealed unsafe class Scp11Session : IDisposable
                 EphemeralPublic = new(point, ephemeralPoint.Length),
             };
             int status = Scp11Native.TC_FFI_scp11_auth_command(&request, null, &written);
-            if (status != 0)
+            if (status != FfiStatus.Ok)
                 throw new Scp11Exception("SCP11 authentication command size", status);
             buffer = new byte[checked((int)written)];
             fixed (byte* output = buffer)
@@ -403,7 +484,7 @@ public sealed unsafe class Scp11Session : IDisposable
                 NativeWorkspace prepared = new() { Data = output, Capacity = (nuint)buffer.Length };
                 status = Scp11Native.TC_FFI_scp11_auth_command(&request, &prepared, &written);
             }
-            if (status != 0)
+            if (status != FfiStatus.Ok)
                 throw new Scp11Exception("SCP11 authentication command", status);
         }
         return new Scp11HostHandshake(curve, parameters, buffer);
@@ -414,11 +495,11 @@ public sealed unsafe class Scp11Session : IDisposable
         nuint size = Scp11Native.TC_FFI_scp11_ec_workspace_size((uint)curve);
         nuint alignment = Scp11Native.TC_FFI_scp11_ec_workspace_alignment((uint)curve);
         if (size == 0 || alignment == 0)
-            throw new Scp11Exception("SCP11 EC workspace", Unsupported);
+            throw new Scp11Exception("SCP11 EC workspace", FfiStatus.Unsupported);
         return new NativeWorkspaceStorage(size, alignment);
     }
 
-    private static (nuint KeyLength, int ScratchBytes, int ReplyBytes) HandshakeRequirements(
+    private static (nuint KeyLength, nuint ScratchBytes, int ReplyBytes) HandshakeRequirements(
         Scp11Curve curve, byte keyVersion, uint mode, ReadOnlySpan<byte> command,
         ReadOnlySpan<byte> sinOrGroup, ReadOnlySpan<byte> sdin)
     {
@@ -436,9 +517,9 @@ public sealed unsafe class Scp11Session : IDisposable
             nuint keyLength, scratchBytes, replyBytes;
             int status = Scp11Native.TC_FFI_scp11_handshake_requirements(
                 &configuration, &wire, &keyLength, &scratchBytes, &replyBytes);
-            if (status != 0)
+            if (status != FfiStatus.Ok)
                 throw new Scp11Exception("SCP11 handshake requirements", status);
-            return (keyLength, checked((int)scratchBytes), checked((int)replyBytes));
+            return (keyLength, scratchBytes, checked((int)replyBytes));
         }
     }
 
@@ -454,10 +535,10 @@ public sealed unsafe class Scp11Session : IDisposable
         try
         {
             NativeWorkspace active = session.state.GetWorkspace(), elliptic = ec.View();
-            Span<byte> scratch = stackalloc byte[sizes.ScratchBytes];
+            using var scratch = new NativeWorkspaceStorage(sizes.ScratchBytes, 1);
             int status;
             fixed (byte* sent = command, received = response, trusted = trustedCard, stat = staticPrivate,
-                         ephemeral = ephemeralPrivate, sin = sinOrGroup, domain = sdin, temporary = scratch)
+                         ephemeral = ephemeralPrivate, sin = sinOrGroup, domain = sdin)
             {
                 Scp11Native.Configuration configuration = new()
                 {
@@ -477,7 +558,7 @@ public sealed unsafe class Scp11Session : IDisposable
                     StaticPrivate = new(stat, staticPrivate.Length),
                     EphemeralPrivate = new(ephemeral, ephemeralPrivate.Length),
                 };
-                NativeWorkspace workspace = new() { Data = temporary, Capacity = (nuint)scratch.Length };
+                NativeWorkspace workspace = scratch.View();
                 status = Scp11Native.TC_FFI_scp11_host_confirm(
                     &active, &elliptic, &configuration, &request, &workspace);
             }
@@ -546,12 +627,12 @@ public sealed unsafe class Scp11Session : IDisposable
         try
         {
             NativeWorkspace active = session.state.GetWorkspace(), elliptic = ec.View();
-            Span<byte> scratch = stackalloc byte[sizes.ScratchBytes];
+            using var scratch = new NativeWorkspaceStorage(sizes.ScratchBytes, 1);
             nuint count;
             int status;
             fixed (byte* received = command, trusted = trustedHost, stat = staticPrivate,
                          ephemeral = ephemeralPrivate, point = publicPoint, sin = sinOrGroup,
-                         domain = sdin, temporary = scratch, output = response)
+                         domain = sdin, output = response)
             {
                 Scp11Native.Configuration configuration = new()
                 {
@@ -570,7 +651,7 @@ public sealed unsafe class Scp11Session : IDisposable
                     EphemeralPrivate = new(ephemeral, ephemeralPrivate.Length),
                     CardPublic = new(point, publicPoint.Length),
                 };
-                NativeWorkspace workspace = new() { Data = temporary, Capacity = (nuint)scratch.Length };
+                NativeWorkspace workspace = scratch.View();
                 NativeWorkspace reply = new() { Data = output, Capacity = (nuint)response.Length };
                 status = Scp11Native.TC_FFI_scp11_card_reply(
                     &active, &elliptic, &configuration, &request,
@@ -596,6 +677,10 @@ public sealed unsafe class Scp11Session : IDisposable
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     /// <exception cref="Scp11Exception">The native operation failed.</exception>
     public void Abort() => state.Control(Scp11Native.TC_FFI_scp11_session_abort, "SCP11 abort");
+
+    /// <summary>After protecting a command, get the short APDU response limit including protection.
+    /// Check the clear limit separately after verifying the response.</summary>
+    public int ResponseNe(int clearNe) => state.ResponseNe(clearNe, Scp11Native.TC_FFI_scp11_session_response_ne);
 
     /// <summary>Wipe the native session buffer and release its storage.</summary>
     /// <remarks>
