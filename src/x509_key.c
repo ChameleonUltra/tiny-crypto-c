@@ -71,7 +71,7 @@ static TC_TLV_result dsa(TC_X509_public_key* key)
   /* The fixed schema bounds the parameter parse. */
   const TC_TLV_limits schema = {parameters.length, parameters.length, DSS_PARMS_ELEMENTS,
                                 DSS_PARMS_DEPTH};
-  if (tc_pki_value_open(&reader, parameters, 0x30, &schema, 0) != TC_TLV_OK ||
+  if (tc_pki_value_open(&reader, parameters, TC_ASN1_SEQUENCE, &schema, 0) != TC_TLV_OK ||
       integer(&reader, &value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   result = bit_count(value, &key->bits);

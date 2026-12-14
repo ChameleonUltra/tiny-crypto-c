@@ -86,7 +86,7 @@ TC_TLV_result tc_pki_tree_attribute(TC_TLV_reader* reader, const tc_pki_tree_wor
   result = tc_pki_tree_next(&next, workspace, &attribute);
   if (result != TC_TLV_OK)
     return result;
-  if (!tc_tlv_tag_is(&attribute, 0x30))
+  if (!tc_tlv_tag_is(&attribute, TC_ASN1_SEQUENCE))
     return TC_TLV_INVALID;
   result = tc_tlv_reader_init(&fields, attribute.value, reader->profile, &reader->limits);
   if (result != TC_TLV_OK)
@@ -138,12 +138,12 @@ TC_TLV_result tc_pki_tree_name(TC_bytes input, TC_TLV_profile profile, const TC_
   TC_TLV_result result;
   if (profile != TC_TLV_DER && profile != TC_TLV_BER)
     return TC_TLV_ARGUMENT;
-  result = tc_pki_tree_open(input, 0x30, profile, limits, workspace, &rdns);
+  result = tc_pki_tree_open(input, TC_ASN1_SEQUENCE, profile, limits, workspace, &rdns);
   if (result != TC_TLV_OK)
     return result;
   while (!tc_pki_end(&rdns)) {
     TC_bytes previous = {NULL, 0};
-    result = tc_pki_tree_field(&rdns, 0x31, workspace, &rdn);
+    result = tc_pki_tree_field(&rdns, TC_ASN1_SET, workspace, &rdn);
     if (result != TC_TLV_OK)
       return result;
     if (!rdn.value.length)
@@ -257,15 +257,19 @@ static TC_TLV_result prepare_point(void* context, uint32_t point)
 
 static TC_TLV_result prepare(const TC_X509_name_attribute* attribute, TC_TLV_profile profile,
                              uint32_t* buffer, size_t capacity, size_t* written, size_t* work,
-                             const TC_TLV_limits* bounds, const tc_pki_tree_workspace* tree)
+                             const TC_TLV_limits* bounds, const tc_pki_tree_workspace* tree,
+                             int* exact)
 {
   const TC_TLV_limits limits = {SIZE_MAX, SIZE_MAX, 1, 1};
   TC_TLV_element value;
   TC_TLV_result result;
   int rule = matching_rule(attribute->oid);
   size_t i;
+  /* Reserve the exact fallback for unknown rules or string types. A disabled
+   * preparation must propagate UNSUPPORTED even for byte-identical values. */
+  *exact = 1;
   if (!rule)
-    return TC_TLV_UNSUPPORTED;
+    return TC_TLV_OK;
 #if TC_X509_NAME_NEEDS_TREE_COMPARE
   result = tree ? tc_pki_tree_read(attribute->value, profile, bounds, tree, &value)
                 : tc_tlv_read_definite(attribute->value, profile, &limits, &value);
@@ -277,14 +281,18 @@ static TC_TLV_result prepare(const TC_X509_name_attribute* attribute, TC_TLV_pro
   if (result != TC_TLV_OK)
     return result;
   if (value.header.tag_length != 1)
-    return TC_TLV_UNSUPPORTED;
+    return TC_TLV_OK;
+  const unsigned tag = value.header.tag[0] & ~0x20u;
+  if (rule == 1 && tag != 0x0c && tag != 0x13 && tag != 0x1c && tag != 0x1e)
+    return TC_TLV_OK;
+  *exact = 0;
   if (value.header.constructed) {
 #if TC_ENABLE_X509 || TC_X509_NAME_NEEDS_BER_COMPARE
     name_preparation state = {rule, buffer, capacity, 0, work};
     size_t bytes;
     if (!tree)
       return TC_TLV_INVALID;
-    result = tc_pki_string_walk(attribute->value, value.header.tag[0] & ~0x20u, profile, bounds,
+    result = tc_pki_string_walk(attribute->value, tag, profile, bounds,
                                 &(tc_pki_tree_workspace){tree->frames, tree->capacity, work},
                                 prepare_point, &state, &bytes);
     if (result != TC_TLV_OK)
@@ -297,12 +305,8 @@ static TC_TLV_result prepare(const TC_X509_name_attribute* attribute, TC_TLV_pro
     return TC_TLV_INVALID;
 #endif
   }
-  if (rule == 1) {
-    const unsigned tag = value.header.tag[0];
-    if (tag != 0x0c && tag != 0x13 && tag != 0x1c && tag != 0x1e)
-      return TC_TLV_UNSUPPORTED;
+  if (rule == 1)
     return tc_unicode_prepare(tag, value.value, buffer, capacity, written, work);
-  }
   if (value.header.tag[0] != 0x16)
     return TC_TLV_INVALID;
   if (value.value.length > capacity)
@@ -352,22 +356,18 @@ static TC_TLV_result attribute_compare(const name_compare* compare,
   size_t* work = compare->work;
   size_t second_length = 0;
   TC_TLV_result result;
-  if (!left->state) {
-    result = matching_rule(first->oid) ? prepare(first, compare->left_profile, workspace->left,
-                                                 workspace->scalar_capacity, &left->length, work,
-                                                 compare->limits, compare->tree)
-                                       : TC_TLV_UNSUPPORTED;
-    if (result != TC_TLV_OK && result != TC_TLV_UNSUPPORTED)
-      return result;
-    left->state = result == TC_TLV_OK ? 1 : 2;
-  }
   int exact = left->state == 2;
+  if (!left->state) {
+    result = prepare(first, compare->left_profile, workspace->left, workspace->scalar_capacity,
+                     &left->length, work, compare->limits, compare->tree, &exact);
+    if (result != TC_TLV_OK)
+      return result;
+    left->state = exact ? 2 : 1;
+  }
   if (!exact) {
     result = prepare(second, compare->right_profile, workspace->right, workspace->scalar_capacity,
-                     &second_length, work, compare->limits, compare->tree);
-    if (result == TC_TLV_UNSUPPORTED)
-      exact = 1;
-    else if (result != TC_TLV_OK)
+                     &second_length, work, compare->limits, compare->tree, &exact);
+    if (result != TC_TLV_OK)
       return result;
   }
   if (exact) {
@@ -465,7 +465,7 @@ static TC_TLV_result open_name(TC_bytes input, TC_TLV_profile profile, const TC_
     result = tc_pki_tree_name(input, profile, limits, tree);
     if (result != TC_TLV_OK)
       return result;
-    return tc_pki_tree_open(input, 0x30, profile, limits, tree, reader);
+    return tc_pki_tree_open(input, TC_ASN1_SEQUENCE, profile, limits, tree, reader);
   }
 #else
   (void)profile;
@@ -484,7 +484,7 @@ static TC_TLV_result next_rdn(TC_TLV_reader* reader, const tc_pki_tree_workspace
     result = tc_pki_tree_next(reader, tree, &element);
     if (result != TC_TLV_OK)
       return result;
-    if (!tc_tlv_tag_is(&element, 0x31) || !element.value.length)
+    if (!tc_tlv_tag_is(&element, TC_ASN1_SET) || !element.value.length)
       return TC_TLV_INVALID;
     *out = element.value;
     return TC_TLV_OK;

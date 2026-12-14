@@ -10,6 +10,7 @@
 #include "pki_storage_internal.h"
 #include "hash_dispatch_internal.h"
 #include "pki_budget_internal.h"
+#include <string.h>
 
 /* Abstract work units for two scalar multiplies and inversions. */
 enum { TC_PKI_ECDSA_WORK_PER_BIT = 64 };
@@ -28,6 +29,19 @@ typedef struct {
 } digest_check;
 
 #if TC_EC_VERIFY_MASK
+/* Convert a parsed ECDSA pair to two fixed-width, big-endian scalars. */
+static int ecdsa_to_fixed(TC_bytes encoded, uint8_t* output, size_t width)
+{
+  TC_DER_signature_pair pair;
+  if (tc_der_ecdsa_signature(encoded, &pair) != TC_TLV_OK || pair.r.length > width ||
+      pair.s.length > width)
+    return 0;
+  memset(output, 0, 2 * width);
+  memcpy(output + width - pair.r.length, pair.r.data, pair.r.length);
+  memcpy(output + 2 * width - pair.s.length, pair.s.data, pair.s.length);
+  return 1;
+}
+
 static TC_X509_signature_result verify_ecdsa(const digest_check* check)
 {
   uint8_t raw[2 * TC_EC_MAX_BYTES];
@@ -36,12 +50,15 @@ static TC_X509_signature_result verify_ecdsa(const digest_check* check)
   TC_work_budget budget = {TC_EC_operation_work(key->curve, TC_EC_OPERATION_VERIFY)};
   if (!width || !budget.remaining)
     return TC_X509_SIGNATURE_UNSUPPORTED;
+  /* RFC 5480 2.2 permits compressed points. Native EC uses uncompressed points. */
+  if (key->key.length == width + 1 && (key->key.data[0] == 0x02 || key->key.data[0] == 0x03))
+    return TC_X509_SIGNATURE_UNSUPPORTED;
   if (!check->ec)
     return TC_X509_SIGNATURE_ERROR;
   /* Reserve fixed public work for two scalar multiplies and inversions. */
   if (check->max_work < width * 8 * TC_PKI_ECDSA_WORK_PER_BIT)
     return TC_X509_SIGNATURE_LIMIT;
-  if (!tc_der_ecdsa_to_fixed(check->signature, raw, width))
+  if (!ecdsa_to_fixed(check->signature, raw, width))
     return TC_X509_SIGNATURE_INVALID;
   /* The PKI budget above covers the EC operation's own units. */
   const TC_EC_result verified = TC_ECDSA_verify_digest(
@@ -68,7 +85,11 @@ static TC_X509_signature_result verify_rsa(const digest_check* check)
   const TC_signature_algorithm* algorithm = check->algorithm;
   TC_RSA_public_key public_key = {check->key->modulus, check->key->exponent};
   TC_RSA_result result;
+#if SIZE_MAX > UINT32_MAX
   TC_work_budget budget = {check->max_work > UINT32_MAX ? UINT32_MAX : (uint32_t)check->max_work};
+#else
+  TC_work_budget budget = {(uint32_t)check->max_work};
+#endif
   if (algorithm->scheme == TC_SIGNATURE_RSA_V15) {
 #if TC_RSA_VERIFY_V15_MASK
     const TC_RSA_v15_options options = {algorithm->hash};
@@ -79,8 +100,13 @@ static TC_X509_signature_result verify_rsa(const digest_check* check)
 #endif
   } else {
 #if TC_X509_NATIVE_RSA_PSS
+#if SIZE_MAX < UINT32_MAX
+    /* RFC 8017 9.1.2 requires the full salt length when checking emLen. */
+    if (algorithm->salt_length > SIZE_MAX)
+      return TC_X509_SIGNATURE_INVALID;
+#endif
     const TC_RSA_pss_options options = {algorithm->hash, algorithm->mgf_hash,
-                                        algorithm->salt_length};
+                                        (size_t)algorithm->salt_length};
     result = TC_RSA_verify_pss_digest(&public_key, &options, check->digest, check->signature,
                                       check->rsa, &budget);
 #else

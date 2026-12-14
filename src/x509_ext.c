@@ -60,7 +60,7 @@ TC_TLV_result tc_x509_authority_key_identifier_read(TC_bytes value, const TC_TLV
   size_t previous = 0;
   if (!out)
     return TC_TLV_ARGUMENT;
-  result = tc_pki_value_open(&reader, value, 0x30, limits, 1);
+  result = tc_pki_value_open(&reader, value, TC_ASN1_SEQUENCE, limits, 1);
   if (result != TC_TLV_OK)
     return result;
   while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
@@ -100,15 +100,15 @@ TC_TLV_result TC_X509_authority_key_identifier_read(TC_bytes value, const TC_TLV
 }
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(ITERATE) || TC_X509_EXT_SELECTED(POLICY_QUALIFIERS) ||  \
-    TC_X509_NEEDS_ANCHOR_CONTROLS || TC_PIV_CVC_NEEDS_VERIFY || TC_PIV_NEEDS_KEY_PROOF ||          \
-    TC_PIV_NEEDS_CERTIFICATE_IDENTITY
+#if TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK || TC_X509_EXT_SELECTED(ITERATE) ||                     \
+    TC_X509_EXT_SELECTED(POLICY_QUALIFIERS) || TC_X509_NEEDS_ANCHOR_CONTROLS ||                    \
+    TC_PIV_CVC_NEEDS_VERIFY || TC_PIV_NEEDS_KEY_PROOF || TC_PIV_NEEDS_CERTIFICATE_IDENTITY
 TC_TLV_result tc_x509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
                                       const TC_TLV_limits* limits)
 {
   if (!encoded.data && !encoded.length)
     return tc_tlv_reader_init(reader, (TC_bytes){NULL, 0}, TC_TLV_DER, limits);
-  return tc_pki_value_open(reader, encoded, 0x30, limits, 0);
+  return tc_pki_value_open(reader, encoded, TC_ASN1_SEQUENCE, limits, 0);
 }
 #endif
 
@@ -124,7 +124,7 @@ TC_TLV_result TC_X509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
 TC_TLV_result tc_x509_policy_mappings_init(TC_TLV_reader* reader, TC_bytes value,
                                            const TC_TLV_limits* limits)
 {
-  return tc_pki_value_open(reader, value, 0x30, limits, 0);
+  return tc_pki_value_open(reader, value, TC_ASN1_SEQUENCE, limits, 0);
 }
 #endif
 
@@ -148,7 +148,7 @@ TC_TLV_result tc_x509_name_constraints_read(TC_bytes value, const TC_TLV_limits*
   size_t previous = 0;
   if (!out)
     return TC_TLV_ARGUMENT;
-  result = tc_pki_value_open(&reader, value, 0x30, limits, 0);
+  result = tc_pki_value_open(&reader, value, TC_ASN1_SEQUENCE, limits, 0);
   if (result != TC_TLV_OK)
     return result;
   while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
@@ -191,7 +191,7 @@ static TC_TLV_result next_sequence(const TC_TLV_reader* reader, TC_TLV_reader* n
   result = tc_tlv_next(next, element);
   if (result != TC_TLV_OK)
     return result;
-  if (!tc_tlv_tag_is(element, 0x30) || !element->header.constructed)
+  if (!tc_tlv_tag_is(element, TC_ASN1_SEQUENCE) || !element->header.constructed)
     return TC_TLV_INVALID;
   return tc_pki_child_open(fields, next, element->value);
 }
@@ -310,7 +310,7 @@ TC_TLV_result tc_x509_policies_init(TC_X509_policy_reader* reader, TC_bytes valu
       !tc_internal_ranges_disjoint(reader, sizeof *reader, seen, capacity * sizeof *seen) ||
       !tc_internal_ranges_disjoint(value.data, value.length, reader, sizeof *reader))
     return TC_TLV_ARGUMENT;
-  result = tc_pki_value_open(&parsed.reader, value, 0x30, limits, 0);
+  result = tc_pki_value_open(&parsed.reader, value, TC_ASN1_SEQUENCE, limits, 0);
   if (result != TC_TLV_OK)
     return result;
   parsed.seen = seen;
@@ -348,8 +348,8 @@ TC_TLV_result tc_x509_policy_information_next(TC_TLV_reader* reader, TC_X509_pol
   result = tc_tlv_next(&fields, &element);
   if (result == TC_TLV_OK) {
     /* policyQualifiers SEQUENCE SIZE (1..MAX) OF PolicyQualifierInfo. */
-    if (!tc_tlv_tag_is(&element, 0x30) || !element.header.constructed || !element.value.length ||
-        !tc_pki_end(&fields))
+    if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE) || !element.header.constructed ||
+        !element.value.length || !tc_pki_end(&fields))
       return TC_TLV_INVALID;
     policy.qualifiers = element.encoded;
   } else if (result != TC_TLV_END)
@@ -471,7 +471,7 @@ TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits
     return TC_TLV_ARGUMENT;
   /* RFC 5280 section 4.2.1.9: cA BOOLEAN DEFAULT FALSE, pathLenConstraint.
    * pathLenConstraint requires cA. */
-  result = tc_pki_value_open(&reader, value, 0x30, limits, 1);
+  result = tc_pki_value_open(&reader, value, TC_ASN1_SEQUENCE, limits, 1);
   if (result != TC_TLV_OK)
     return result;
   result = tc_tlv_next(&reader, &element);
@@ -556,7 +556,7 @@ TC_TLV_result tc_x509_extended_key_usage_read(TC_bytes value, const TC_TLV_limit
       !tc_internal_ranges_disjoint(oids, capacity * sizeof *oids, count, sizeof *count))
     return TC_TLV_ARGUMENT;
   /* RFC 5280 section 4.2.1.12: SEQUENCE SIZE (1..MAX) OF KeyPurposeId. */
-  result = tc_pki_value_open(&reader, value, 0x30, limits, 0);
+  result = tc_pki_value_open(&reader, value, TC_ASN1_SEQUENCE, limits, 0);
   if (result != TC_TLV_OK)
     return result;
   start = reader;
@@ -602,7 +602,7 @@ TC_TLV_result tc_x509_policy_constraints_read(TC_bytes value, const TC_TLV_limit
   size_t previous = 0;
   if (!out)
     return TC_TLV_ARGUMENT;
-  result = tc_pki_value_open(&reader, value, 0x30, limits, 0);
+  result = tc_pki_value_open(&reader, value, TC_ASN1_SEQUENCE, limits, 0);
   if (result != TC_TLV_OK)
     return result;
   while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {

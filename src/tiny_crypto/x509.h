@@ -94,6 +94,11 @@ typedef struct {
  * their OIDs. Validate signatures, paths, revocation and time before
  * accepting the certificate.
  *
+ * The serial span keeps the DER INTEGER content, including any sign octet.
+ * serial_negative reports its sign. RFC 5280 section 4.1.2.2 requires issuers
+ * to use positive serials of at most 20 octets. The reader also represents
+ * legacy zero, negative and longer serials.
+ *
  * limits->max_elements counts every element parsed, including the DER
  * inside each extension value. workspace->frames needs one frame per
  * constructed nesting level and workspace->extension_oids one slot per
@@ -273,6 +278,8 @@ typedef struct {
  * RDN sequence. name_within reports whether subtree is a leading prefix of
  * name, the directoryName constraint rule of RFC 5280 section 4.2.1.10.
  * Standard X.520 case-ignore attributes and userId use RFC 4518 preparation.
+ * With TC_X509_NAME_UNICODE=0, preparing a non-ASCII directory string
+ * returns UNSUPPORTED even when both encoded values are identical.
  * domainComponent and emailAddress (RFC 2985 section 5.2.1) use ASCII
  * case-insensitive comparison. Values without a supported preparation, such
  * as TeletexString or an attribute type with no known matching rule, match
@@ -289,8 +296,8 @@ typedef struct {
  *                     arrays NULL with a capacity, or overlap.
  * TC_TLV_INVALID      a malformed Name.
  * TC_TLV_LIMIT        a limits bound, the workspace or work ran out.
- * TC_TLV_UNSUPPORTED  the names differ only in values without a supported
- *                     preparation.
+ * TC_TLV_UNSUPPORTED  comparison requires disabled Unicode preparation or
+ *                     the names differ only in values with unknown matching rules.
  *
  * Work: traversed bytes, prepared scalars and compared values. Workspace and
  * work may change on failure. matched changes only on OK. */
@@ -305,7 +312,15 @@ TC_TLV_result TC_X509_name_within(TC_bytes name, TC_bytes subtree, const TC_TLV_
                                   int* matched);
 #endif
 #endif
-#if TC_ENABLE_X509
+/* Standalone checks require the matching certificate and name operations.
+ * Full X.509 builds also use them when the public readers are disabled. */
+#define TC_X509_EXPOSE_ISSUER_CHECK                                                                \
+  (TC_ENABLE_X509 || (TC_X509_EXPOSE_CERTIFICATE_READ && TC_X509_NAME_SELECTED(EQUAL) &&           \
+                      TC_X509_SIG_SELECTED(CERTIFICATE)))
+#define TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK                                                     \
+  (TC_ENABLE_X509 || (TC_X509_EXPOSE_CERTIFICATE_READ && TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)))
+
+#if TC_X509_EXPOSE_ISSUER_CHECK
 /* Check one issuer link: certificate->issuer equals issuer_name under
  * TC_X509_name_equal, then TC_X509_signature_verify with issuer_key (RFC
  * 5280 section 6.1.3 steps (a)(1) and (a)(4)). issuer_name and issuer_key
@@ -494,7 +509,7 @@ TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,
                                              const TC_X509_constraint_workspace* workspace,
                                              size_t* work, int* permitted);
 #endif
-#if TC_ENABLE_X509
+#if TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK
 /* Apply one issuer's constraints to a certificate returned by TC_X509_read
  * (RFC 5280 section 4.2.1.10). Checks the nonempty subject DN and every
  * subjectAltName. Without that extension, subject emailAddress attributes

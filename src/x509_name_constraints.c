@@ -9,7 +9,7 @@
 #include "x509_signature_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_X509_NAME_NEEDS_MATCH
+#if TC_X509_NAME_NEEDS_MATCH || TC_X509_EXPOSE_ISSUER_CHECK
 #include "internal.h"
 #include "pki_internal.h"
 #include "pki_tree_internal.h"
@@ -20,6 +20,7 @@
 #include "unicode_internal.h"
 #include "string_internal.h"
 
+#if TC_X509_NAME_NEEDS_MATCH
 static int hex_value(uint8_t c)
 {
   c = tc_ascii_fold(c);
@@ -533,8 +534,9 @@ TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
   return general_name_within(name, subtree, limits, workspace, work, matched);
 }
 #endif
+#endif
 
-#if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK) || TC_X509_NEEDS_PATH
+#if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK) || TC_X509_NEEDS_PATH || TC_X509_EXPOSE_ISSUER_CHECK
 static TC_TLV_result constraint_storage(const TC_bytes* inputs, size_t input_count,
                                         const TC_TLV_limits* limits,
                                         const TC_X509_constraint_workspace* workspace, size_t* work,
@@ -591,8 +593,9 @@ static TC_TLV_result constraint_storage(const TC_bytes* inputs, size_t input_cou
   }
   return TC_TLV_OK;
 }
+#endif
 
-#if TC_ENABLE_X509 || TC_X509_NEEDS_PATH
+#if TC_X509_EXPOSE_ISSUER_CHECK || TC_X509_NEEDS_PATH
 TC_X509_signature_result tc_x509_issuer_check(const TC_X509_certificate* certificate,
                                               TC_bytes issuer_name,
                                               const TC_X509_public_key* issuer_key,
@@ -639,7 +642,7 @@ TC_X509_signature_result tc_x509_issuer_check(const TC_X509_certificate* certifi
 }
 #endif
 
-#if TC_ENABLE_X509
+#if TC_X509_EXPOSE_ISSUER_CHECK
 TC_X509_signature_result TC_X509_issuer_check(const TC_X509_certificate* certificate,
                                               TC_bytes issuer_name,
                                               const TC_X509_public_key* issuer_key,
@@ -652,6 +655,7 @@ TC_X509_signature_result TC_X509_issuer_check(const TC_X509_certificate* certifi
 }
 #endif
 
+#if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK) || TC_X509_NEEDS_PATH
 static TC_TLV_result name_constraints_check(const TC_X509_general_name* name,
                                             const TC_X509_name_constraints* constraints,
                                             const TC_TLV_limits* limits,
@@ -734,7 +738,7 @@ TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,
 #endif
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_NEEDS_PATH
+#if TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK || TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* certificate,
                                                   TC_bytes san,
                                                   const TC_X509_name_constraints* constraints,
@@ -825,7 +829,7 @@ TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* cer
   return TC_TLV_OK;
 }
 
-#if TC_ENABLE_X509
+#if TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK
 TC_TLV_result TC_X509_certificate_names_check(const TC_X509_certificate* certificate,
                                               const TC_X509_name_constraints* constraints,
                                               const TC_TLV_limits* limits,

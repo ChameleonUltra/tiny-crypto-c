@@ -5,6 +5,7 @@
     TC_CMS_NEEDS_ATTRIBUTES || TC_PIV_ENABLE_CBEFF_METADATA ||                                     \
     (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS)
 #include "x509_time_internal.h"
+#include "calendar_internal.h"
 #include "pki_internal.h"
 #include "internal.h"
 

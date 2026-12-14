@@ -48,7 +48,8 @@ extern "C" {
  * normalized fields. certificate_extensions holds the anchor
  * certificate's own extensions. A path control there whose normalized field
  * is empty makes validation return UNSUPPORTED, unless replaced_controls marks
- * it as replaced. Build records from certificates with
+ * it as replaced. An unreplaced basicConstraints pathLen bounds path_len.
+ * Build records from certificates with
  * TC_X509_store_anchor_from_certificate, or from a TrustAnchorList with
  * TC_X509_trust_anchor_next. */
 typedef struct {
