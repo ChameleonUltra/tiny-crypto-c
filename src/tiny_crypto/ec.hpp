@@ -35,6 +35,34 @@ TC_CPP_NODISCARD inline uint32_t ec_operation_work(ec_curve curve,
   return ::TC_EC_operation_work(curve, operation);
 }
 #endif
+#if TC_EC_POINT_MASK
+TC_CPP_NODISCARD inline ec_result ec_point_add(ec_curve curve, bytes left, bytes right,
+                                               buffer output, ec_workspace& workspace,
+                                               TC_work_budget& work) noexcept
+{
+  return ::TC_EC_point_add(curve, left, right, output, &workspace, &work);
+}
+template <size_t N>
+TC_CPP_NODISCARD inline ec_result ec_point_add(ec_curve curve, bytes left, bytes right,
+                                               uint8_t (&output)[N], ec_workspace& workspace,
+                                               TC_work_budget& work) noexcept
+{
+  return ec_point_add(curve, left, right, buffer{output, N}, workspace, work);
+}
+TC_CPP_NODISCARD inline ec_result ec_point_multiply(ec_curve curve, bytes scalar, bytes base,
+                                                    buffer output, ec_workspace& workspace,
+                                                    TC_work_budget& work) noexcept
+{
+  return ::TC_EC_point_multiply(curve, scalar, base, output, &workspace, &work);
+}
+template <size_t N>
+TC_CPP_NODISCARD inline ec_result ec_point_multiply(ec_curve curve, bytes scalar, bytes base,
+                                                    uint8_t (&output)[N], ec_workspace& workspace,
+                                                    TC_work_budget& work) noexcept
+{
+  return ec_point_multiply(curve, scalar, base, buffer{output, N}, workspace, work);
+}
+#endif
 #if TC_EC_PUBLIC_MASK
 TC_CPP_NODISCARD inline ec_result ec_public_key(ec_curve curve, bytes private_key,
                                                 buffer public_key, ec_workspace& workspace,

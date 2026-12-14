@@ -174,6 +174,7 @@ TC_TEST(rfc6979_vectors)
   munit_assert_int(ferror(file), ==, 0);
   munit_assert_int(fclose(file), ==, 0);
   munit_assert_size(count, ==, 40);
+  tc_test_report_records(count);
   return MUNIT_OK;
 }
 
@@ -275,11 +276,10 @@ static MunitTest tests[] = {
 static const MunitSuite suite = {"/ec/rfc6979", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
 int main(int argc, char** argv)
 {
-  if (argc >= 3 && strcmp(argv[1], "--rfc6979-vectors") == 0) {
+  if (argc == 3 && strcmp(argv[1], "--rfc6979-vectors") == 0) {
     rfc6979_vector_path = argv[2];
-    for (int i = 3; i < argc; ++i)
-      argv[i - 2] = argv[i];
-    argc -= 2;
+    argv[1] = "/ec/rfc6979/vectors";
+    argc = 2;
   }
   return munit_suite_main(&suite, NULL, argc, argv);
 }

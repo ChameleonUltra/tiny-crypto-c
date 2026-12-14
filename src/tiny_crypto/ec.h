@@ -4,7 +4,7 @@
  * public-key derivation and validation, ECDH and ECDSA.
  * Standards: FIPS 186-5, SP 800-186, SP 800-56A Rev. 3, SEC 1.
  * Configuration: TC_ENABLE_EC, TC_EC_ENABLE_KEYGEN, TC_EC_ENABLE_USE and TC_EC_ENABLE_* curves
- * and TC_EC_SMALL.
+ * with TC_EC_SMALL and TC_EC_ENABLE_POINT_OPS.
  * Limitations: uncompressed SEC 1 points only. P-192 is off by default.
  * Contracts: docs/api.md, including its TC_work_budget units. Guide: docs/ec.md. */
 #ifndef TINY_CRYPTO_EC_H_
@@ -102,7 +102,9 @@ typedef enum {
   TC_EC_OPERATION_SIGN,     /* one nonce attempt, including self-verification */
   TC_EC_OPERATION_GENERATE, /* one scalar attempt */
   TC_EC_OPERATION_SIGN_RANDOM,
-  TC_EC_OPERATION_SIGN_RFC6979
+  TC_EC_OPERATION_SIGN_RFC6979,
+  TC_EC_OPERATION_POINT_ADD,
+  TC_EC_OPERATION_POINT_MULTIPLY
 } TC_EC_operation;
 
 typedef struct {
@@ -113,7 +115,7 @@ typedef struct {
 #if TC_EC_PUBLIC_OPERATIONS
 /* Work units for one operation, or one attempt of a randomized operation, on
  * curve. A scalar multiplication or a modular inversion costs one unit per
- * curve bit; point validation and each random request cost one unit. Zero for
+ * curve bit. Point validation and each random request cost one unit. Zero for
  * an unsupported curve or an unknown or disabled operation. An operation checks its full cost
  * before it starts and returns LIMIT, with work unchanged, when the budget is
  * short. */
@@ -136,6 +138,31 @@ size_t TC_EC_coordinate_bytes(TC_EC_curve curve);
  * that check, the charged work stays consumed whatever the result. */
 
 #if TC_ENABLE_EC
+#if TC_EC_POINT_MASK
+/* Full affine point operations on the enabled cofactor-one curves. The
+ * output is a finite SEC 1 uncompressed point (1 + 2w bytes). Inputs may
+ * overlap each other. Both operations reject infinity, including a sum of
+ * inverse points, with TC_EC_INVALID and leave the output unchanged.
+ *
+ * TC_EC_ARGUMENT     NULL pointer, invalid span or overlapping writable storage.
+ * TC_EC_UNSUPPORTED  unknown or disabled curve.
+ * TC_EC_INVALID      wrong width or point prefix, or after the work charge,
+ *                    invalid point, scalar outside [1,n-1] or infinite result.
+ * TC_EC_LIMIT        short output or insufficient work.
+ *
+ * Curve, operation, widths and encoding prefixes are public. The arithmetic
+ * uses a fixed schedule for point coordinates and scalar bits, including
+ * equal points. The returned validity and whether output is written are
+ * observable. Assess generated code and hardware timing on each target. */
+/* Sum left + right. TC_EC_OPERATION_POINT_ADD costs curve bits + 2. */
+TC_EC_result TC_EC_point_add(TC_EC_curve curve, TC_bytes left, TC_bytes right, TC_buffer output,
+                             TC_EC_workspace* workspace, TC_work_budget* work);
+/* Product scalar * base. TC_EC_OPERATION_POINT_MULTIPLY costs 2 * curve bits + 1. */
+TC_EC_result TC_EC_point_multiply(TC_EC_curve curve, TC_bytes scalar, TC_bytes base,
+                                  TC_buffer output, TC_EC_workspace* workspace,
+                                  TC_work_budget* work);
+#endif
+
 #if TC_EC_PUBLIC_MASK
 /* Derive the SEC 1 public key Q = dG for private scalar d (SEC 1 section
  * 3.2.1). public_key.capacity is at least 1 + 2w, and exactly 1 + 2w bytes are

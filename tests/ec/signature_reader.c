@@ -2,6 +2,7 @@
 #include <tiny_crypto/ec.h>
 #include <tiny_crypto/der.h>
 #include "munit.h"
+#include "vector_curve.h"
 #include "test_util.h"
 #include "cavp.h"
 #include <stdio.h>
@@ -31,9 +32,7 @@ TC_TEST(vectors)
       token = strtok(NULL, " \t\r\n");
     }
     munit_assert_size(columns, ==, 6);
-    unsigned bits = (unsigned)strtoul(fields[0], NULL, 10);
-    munit_assert_true(bits == 192 || bits == 256 || bits == 384);
-    TC_EC_curve curve = bits == 192 ? TC_EC_P192 : bits == 256 ? TC_EC_P256 : TC_EC_P384;
+    const TC_EC_curve curve = vector_curve(fields[0]);
     size_t key_len = tc_test_hex(fields[1], key, sizeof key);
     size_t digest_len = tc_test_hex(fields[2], digest, sizeof digest);
     size_t signature_len =
@@ -43,13 +42,13 @@ TC_TEST(vectors)
     if (strcmp(fields[3], "-"))
       munit_assert_size(signature_len * 2, ==, strlen(fields[3]));
     munit_assert_true(!strcmp(fields[4], "valid") || !strcmp(fields[4], "invalid"));
-    uint8_t raw[96];
+    uint8_t raw[2 * TC_EC_MAX_BYTES];
     const uint8_t* signature_bytes = signature;
     TC_EC_result result = TC_EC_ARGUMENT;
     int decoded = 1;
     if (der) {
       TC_DER_signature_pair pair;
-      size_t width = bits / 8;
+      const size_t width = TC_EC_coordinate_bytes(curve);
       decoded = TC_DER_ecdsa_signature((TC_bytes){signature, signature_len}, &pair) == TC_TLV_OK;
       if (decoded)
         decoded = pair.r.length <= width && pair.s.length <= width;
@@ -68,13 +67,15 @@ TC_TEST(vectors)
           TC_ECDSA_verify_digest(curve, (TC_bytes){key, key_len}, (TC_bytes){digest, digest_len},
                                  (TC_bytes){signature_bytes, signature_len}, &workspace, &work);
     }
+    if (decoded && result != TC_EC_OK && result != TC_EC_INVALID)
+      munit_errorf("ECDSA vector %s: unexpected status %d", fields[5], result);
     if ((result == TC_EC_OK) != !strcmp(fields[4], "valid"))
       munit_errorf("ECDSA vector %s: status %d, expected %s", fields[5], result, fields[4]);
     ++count;
   }
   munit_assert_int(ferror(file), ==, 0);
   munit_assert_int(fclose(file), ==, 0);
-  munit_assert_size(count, >, 0);
+  tc_test_report_records(count);
   return MUNIT_OK;
 }
 int main(int argc, char** argv)
