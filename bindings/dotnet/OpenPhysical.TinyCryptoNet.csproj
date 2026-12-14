@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>3.0.0</Version>
+    <TargetFramework>net8.0</TargetFramework>
+    <Title>OpenPhysical.TinyCryptoNet</Title>
+    <Authors>Mistial Dev</Authors>
+    <Description>Tiny-Crypto for .NET 8 with span-based AES and SHA-2, X.509 and CMS validation, PIV and TWIC formats, GlobalPlatform SCP and OSDP Secure Channel. Requires the matching native library.</Description>
+    <PackageTags>cryptography tiny-crypto tiny-crypto-c AES SHA-2 ECDSA RSA X509 CMS PIV TWIC smart-card GlobalPlatform SCP03 SCP11 OSDP</PackageTags>
+    <PackageProjectUrl>https://tiny-crypto.mistial.dev/dotnet/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/mistial-dev/tiny-crypto-c.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>GPL-2.0-or-later</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

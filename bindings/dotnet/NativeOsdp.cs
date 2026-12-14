@@ -4,31 +4,18 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace OpenPhysical.TinyCrypto;
+namespace OpenPhysical.TinyCryptoNet;
 
 internal static unsafe partial class NativeOsdp
 {
     internal static NativeWorkspaceStorage CreateStorage()
     {
         NativeAbi.CheckAbi();
-        if (!NativeAbi.CheckByteLayout())
-            throw new PlatformNotSupportedException("Incompatible native byte-span layout.");
         nuint size = TC_FFI_osdp_sc_session_size();
         nuint alignment = TC_FFI_osdp_sc_session_alignment();
         if (size == 0 || alignment == 0)
             throw new NotSupportedException("The native library does not enable OSDP Secure Channel.");
-        var storage = new NativeWorkspaceStorage(size, alignment < (nuint)IntPtr.Size ? (nuint)IntPtr.Size : alignment);
-        try
-        {
-            var workspace = storage.View();
-            Check(TC_FFI_osdp_sc_clear(&workspace));
-            return storage;
-        }
-        catch
-        {
-            storage.Dispose();
-            throw;
-        }
+        return NativeWorkspaceStorage.CreateSession(size, alignment, TC_FFI_osdp_sc_clear, Check);
     }
 
     internal static int CiphertextSize(int plaintext)
@@ -191,13 +178,11 @@ internal static unsafe partial class NativeOsdp
     {
         switch (result)
         {
-            case 0: return;
-            case 1: throw new ArgumentException("Invalid OSDP cryptographic inputs or overlapping buffers.");
-            case 2: throw new OsdpBufferTooSmallException();
-            case 3: throw new NotSupportedException("The native library does not enable OSDP Secure Channel.");
-            case 6: throw new InvalidOperationException("The OSDP session is in the wrong phase for this operation.");
-            case 7: throw new OsdpAuthenticationException();
-            default: throw new InvalidOperationException($"Native OSDP operation failed ({result}).");
+            case FfiStatus.Ok: return;
+            case FfiStatus.Limit: throw new OsdpBufferTooSmallException();
+            case FfiStatus.State: throw new InvalidOperationException("The OSDP session is in the wrong phase for this operation.");
+            case FfiStatus.Auth: throw new OsdpAuthenticationException();
+            default: throw FfiStatus.Failure(result, "OSDP");
         }
     }
 

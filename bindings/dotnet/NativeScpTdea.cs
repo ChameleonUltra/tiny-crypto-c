@@ -4,7 +4,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace OpenPhysical.TinyCrypto;
+namespace OpenPhysical.TinyCryptoNet;
 
 internal static unsafe partial class NativeScpTdea
 {
@@ -33,7 +33,6 @@ internal static unsafe partial class NativeScpTdea
     }
 
     private static readonly Lazy<bool> LayoutsMatch = new(() =>
-        NativeAbi.CheckByteLayout() &&
         NativeAbi.CheckLayout<Configuration>(9, nameof(Configuration.Protocol),
             nameof(Configuration.Role), nameof(Configuration.Implementation),
             nameof(Configuration.Encryption), nameof(Configuration.Mac), nameof(Configuration.DataEncryption)) &&
@@ -48,21 +47,30 @@ internal static unsafe partial class NativeScpTdea
         return TC_FFI_scp_tdea_session_size(protocol) != 0;
     }
 
+    internal static bool SupportsImplementation(ScpTdeaProtocol protocol, byte implementation)
+    {
+        NativeAbi.CheckAbi();
+        return TC_FFI_scp_tdea_implementation_check(protocol, implementation) == FfiStatus.Ok;
+    }
+
     private static NativeWorkspaceStorage Allocate(ScpTdeaProtocol protocol)
     {
         nuint size = TC_FFI_scp_tdea_session_size(protocol);
         nuint alignment = TC_FFI_scp_tdea_session_alignment(protocol);
         if (size == 0 || alignment == 0)
             throw new NotSupportedException($"The native library does not enable {protocol}.");
-        return new NativeWorkspaceStorage(size, alignment);
+        return NativeWorkspaceStorage.CreateSession(size, alignment,
+            TC_FFI_scp_tdea_session_clear, static status =>
+            {
+                if (status != FfiStatus.Ok)
+                    throw new ScpTdeaException("Clear TDEA session storage", status);
+            });
     }
 
     internal static void DeriveScp02CardChallenge(ReadOnlySpan<byte> commandMacKey,
         ReadOnlySpan<byte> applicationAid, Span<byte> output)
     {
         NativeAbi.CheckAbi();
-        if (!NativeAbi.CheckByteLayout())
-            throw new PlatformNotSupportedException("Incompatible native buffer layout.");
 
         using var storage = Allocate(ScpTdeaProtocol.Scp02);
         var workspace = storage.View();
@@ -77,7 +85,7 @@ internal static unsafe partial class NativeScpTdea
     }
 
     internal static NativeWorkspaceStorage Initialize(ScpTdeaConfiguration config,
-        ScpTdeaChallenges challenges, bool card)
+        ScpTdeaChallenges challenges, bool card, bool keysOnly = false)
     {
         NativeAbi.CheckAbi();
         if (!LayoutsMatch.Value)
@@ -86,7 +94,6 @@ internal static unsafe partial class NativeScpTdea
         try
         {
             var workspace = storage.View();
-            Complete(storage, TC_FFI_scp_tdea_session_clear(&workspace), "Clear TDEA session storage");
             fixed (byte* encryption = config.Encryption)
             fixed (byte* mac = config.Mac)
             fixed (byte* dataEncryption = config.DataEncryption)
@@ -111,8 +118,12 @@ internal static unsafe partial class NativeScpTdea
                     SequenceCounter = new NativeBytes(sequenceCounter, challenges.SequenceCounter.Length),
                     ApplicationAid = new NativeBytes(applicationAid, challenges.ApplicationAid.Length),
                 };
-                Complete(storage, TC_FFI_scp_tdea_session_init(&workspace, &nativeConfig, &nativeChallenges),
-                    "Initialize TDEA session");
+                if (keysOnly)
+                    Complete(storage, TC_FFI_scp_tdea_derive_keys(&workspace, &nativeConfig, &nativeChallenges),
+                        "Derive TDEA session keys");
+                else
+                    Complete(storage, TC_FFI_scp_tdea_session_init(&workspace, &nativeConfig, &nativeChallenges),
+                        "Initialize TDEA session");
             }
             return storage;
         }
@@ -159,6 +170,39 @@ internal static unsafe partial class NativeScpTdea
             Complete(storage, TC_FFI_scp_tdea_card_external_accept(&workspace, &nativeCommand),
                 "Accept EXTERNAL AUTHENTICATE");
         }
+    }
+
+    internal static void Proof(NativeWorkspaceStorage storage, ScpProof sender,
+        ScpTdeaChallenges challenges, ReadOnlySpan<byte> received, Span<byte> output)
+    {
+        var workspace = storage.View();
+        fixed (byte* host = challenges.Host)
+        fixed (byte* card = challenges.Card)
+        fixed (byte* counter = challenges.SequenceCounter)
+        fixed (byte* aid = challenges.ApplicationAid)
+        fixed (byte* proof = received)
+        fixed (byte* destination = output)
+        {
+            var input = new Challenges
+            {
+                Host = new NativeBytes(host, challenges.Host.Length),
+                Card = new NativeBytes(card, challenges.Card.Length),
+                SequenceCounter = new NativeBytes(counter, challenges.SequenceCounter.Length),
+                ApplicationAid = new NativeBytes(aid, challenges.ApplicationAid.Length),
+            };
+            if (output.IsEmpty)
+                Complete(storage, TC_FFI_scp_tdea_verify_cryptogram(&workspace, sender, &input,
+                    new NativeBytes(proof, received.Length)), "Verify TDEA cryptogram");
+            else
+                Complete(storage, TC_FFI_scp_tdea_cryptogram(&workspace, sender, &input,
+                    Buffer(destination, output.Length)), "Generate TDEA cryptogram");
+        }
+    }
+
+    internal static void Abort(NativeWorkspaceStorage storage)
+    {
+        var workspace = storage.View();
+        Complete(storage, TC_FFI_scp_tdea_session_abort(&workspace), "Abort secure channel");
     }
 
     internal static void FinishExternalAuthenticate(NativeWorkspaceStorage storage, ushort statusWord)
@@ -285,9 +329,13 @@ internal static unsafe partial class NativeScpTdea
     private static void Complete(NativeWorkspaceStorage storage, int status, string operation)
     {
         GC.KeepAlive(storage);
-        if (status != 0)
+        if (status != FfiStatus.Ok)
             throw new ScpTdeaException(operation, status);
     }
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static partial int TC_FFI_scp_tdea_implementation_check(ScpTdeaProtocol protocol, byte implementation);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -299,7 +347,26 @@ internal static unsafe partial class NativeScpTdea
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static partial int TC_FFI_scp_tdea_session_abort(NativeWorkspace* workspace);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static partial int TC_FFI_scp_tdea_session_clear(NativeWorkspace* workspace);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static partial int TC_FFI_scp_tdea_derive_keys(
+        NativeWorkspace* workspace, Configuration* configuration, Challenges* challenges);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static partial int TC_FFI_scp_tdea_cryptogram(
+        NativeWorkspace* workspace, ScpProof sender, Challenges* challenges, NativeWorkspace output);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static partial int TC_FFI_scp_tdea_verify_cryptogram(
+        NativeWorkspace* workspace, ScpProof sender, Challenges* challenges, NativeBytes proof);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
