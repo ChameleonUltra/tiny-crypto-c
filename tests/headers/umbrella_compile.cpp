@@ -59,16 +59,16 @@ static TC_PIV_card_identifiers tc_header_card_identifiers;
 #error "The C++ umbrella must expose the PIV command wrapper"
 #endif
 
-#if defined(TC_TEST_HEADER_AAMVA) && !defined(TINY_CRYPTO_AAMVA_H_)
-#error "The C++ umbrella must expose the AAMVA C API"
+#if defined(TC_TEST_HEADER_AAMVA) && !defined(TINY_CRYPTO_AAMVA_HPP_)
+#error "The C++ umbrella must expose the AAMVA wrappers"
 #endif
 
-#if defined(TC_TEST_HEADER_FASCN) && !defined(TINY_CRYPTO_FASCN_H_)
-#error "The C++ umbrella must expose the FASC-N C API"
+#if defined(TC_TEST_HEADER_FASCN) && !defined(TINY_CRYPTO_FASCN_HPP_)
+#error "The C++ umbrella must expose the FASC-N wrappers"
 #endif
 
-#if defined(TC_TEST_HEADER_TWIC_UUID) && !defined(TINY_CRYPTO_TWIC_UUID_H_)
-#error "The C++ umbrella must expose the TWIC UUID C API"
+#if defined(TC_TEST_HEADER_TWIC_UUID) && !defined(TINY_CRYPTO_TWIC_HPP_)
+#error "The C++ umbrella must expose the TWIC UUID wrapper"
 #endif
 
 #if defined(TC_TEST_HEADER_X509_PATH) &&                                                           \
@@ -88,13 +88,20 @@ static TC_PIV_card_identifiers tc_header_card_identifiers;
 #if defined(TC_TEST_HEADER_CMS) && !defined(TINY_CRYPTO_CMS_H_)
 #error "The C++ umbrella must expose the CMS C API"
 #endif
-#if defined(TC_TEST_HEADER_PIV_OIDS) && !defined(TINY_CRYPTO_PIV_OID_H_)
-#error "The C++ umbrella must expose the PIV/TWIC identifier C API"
+#if defined(TC_TEST_HEADER_PIV_OIDS) && !defined(TINY_CRYPTO_PIV_CARD_HPP_)
+#error "The C++ umbrella must expose the PIV/TWIC identifier wrapper"
 #endif
 #if defined(TC_TEST_HEADER_CMS) &&                                                                 \
     (defined(TINY_CRYPTO_CMS_VALIDATION_H_) || defined(TINY_CRYPTO_X509_PATH_H_) ||                \
      defined(TINY_CRYPTO_X509_REVOCATION_H_))
 #error "The base CMS profile must not expose path or revocation APIs"
+#endif
+#if defined(TC_TEST_HEADER_CMS_READERS)
+using CmsDigestAlgorithmCheck = decltype(&tiny_crypto::cms::Reader::check_digest_algorithm);
+using CmsContentDigestCheck = decltype(&tiny_crypto::cms::check_content_digest);
+#endif
+#if defined(TC_TEST_HEADER_CMS_CONTENT)
+using CmsContentDigest = decltype(&tiny_crypto::cms::content_digest);
 #endif
 #if defined(TC_TEST_HEADER_CMS_VALIDATION) && !defined(TINY_CRYPTO_CMS_VALIDATION_H_)
 #error "The C++ umbrella must expose the CMS validation C API"
@@ -109,7 +116,7 @@ static TC_PIV_card_identifiers tc_header_card_identifiers;
 #if !defined(TINY_CRYPTO_TWIC_TPK_H_)
 #error "The C++ umbrella must expose the TWIC TPK C API"
 #endif
-static TC_TWIC_tpk tc_header_tpk;
+static tiny_crypto::twic::privacy_key tc_header_tpk;
 #endif
 
 #if defined(TC_TEST_HEADER_PIV_CVC) && !defined(TINY_CRYPTO_PIV_CVC_H_)
@@ -154,8 +161,9 @@ static TC_TWIC_tpk tc_header_tpk;
 #error "The C++ umbrella must expose the PIV card check wrapper"
 #endif
 
-#if defined(TC_TEST_HEADER_TWIC_CCL) && !defined(TINY_CRYPTO_TWIC_CCL_H_)
-#error "The C++ umbrella must expose the enabled TWIC CCL C API"
+#if defined(TC_TEST_HEADER_TWIC_CCL) &&                                                            \
+    (!defined(TINY_CRYPTO_TWIC_CCL_H_) || !defined(TINY_CRYPTO_TWIC_CCL_HPP_))
+#error "The C++ umbrella must expose the TWIC CCL wrapper"
 #endif
 
 void tiny_crypto_cpp_umbrella_compile()

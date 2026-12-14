@@ -128,6 +128,10 @@ static TC_TWIC_tpk tc_header_tpk;
 #error "The C umbrella must expose the PIV virtual contact interface header"
 #endif
 
+#if defined(TC_TEST_HEADER_PIV_VCI) && defined(TINY_CRYPTO_PIV_SM_AUTHENTICATE_H_)
+#error "Raw secure messaging with the CVC reader must leave response authentication disabled"
+#endif
+
 #if defined(TC_TEST_HEADER_PIV_CATALOG) && !defined(TINY_CRYPTO_PIV_CATALOG_H_)
 #error "The C umbrella must expose the PIV catalog header"
 #endif

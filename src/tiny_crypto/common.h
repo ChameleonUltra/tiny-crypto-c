@@ -14,15 +14,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Native header version. Feature selection and the host ABI are independent. */
+#define TC_VERSION_MAJOR 3
+#define TC_VERSION_MINOR 0
+#define TC_VERSION_PATCH 0
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* One result type is shared by every public status-returning operation.
- * Modules expose descriptive compatibility names, such as TC_RSA_INVALID and
- * TC_TLV_MORE, for these values. Domain state, such as a card status word or
- * a revocation decision, remains a separate enum. */
+/* Modules share TC_result through names such as TC_RSA_INVALID and TC_TLV_MORE.
+ * Keep card status words and revocation decisions separate from operation results. */
 typedef enum {
+  TC_RESULT_AUTH = -8,  /* Peer authentication failed and cleared the session. */
+  TC_RESULT_STATE = -7, /* Operation requested in the wrong phase. */
   TC_RESULT_ERROR = -6,
   TC_RESULT_IO = -5,
   TC_RESULT_ARGUMENT = -4,
@@ -44,6 +49,12 @@ typedef enum {
   TC_RESULT_SINK_ERROR,
   TC_RESULT_SOURCE_ERROR
 } TC_result;
+
+/* C99 and C++ clients must match the library's enum ABI. A direct-source
+ * project can pin the target width in its shared TC_USER_CONFIG header. */
+#ifdef TC_EXPECTED_RESULT_BYTES
+typedef char tc_result_width_mismatch[(sizeof(TC_result) == TC_EXPECTED_RESULT_BYTES) ? 1 : -1];
+#endif
 
 /* Symmetric, hash, MAC and KDF APIs use the shared result type with compact
  * names. A failed authentication or comparison is INVALID. */

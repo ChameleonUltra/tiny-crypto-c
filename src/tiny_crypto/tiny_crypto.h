@@ -25,7 +25,7 @@
 #endif
 #if TC_PIV_SM_CORE
 #include <tiny_crypto/piv_sm.h>
-#if TC_ENABLE_PIV_SM && TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
+#if TC_PIV_SM_NEEDS_AUTHENTICATE
 #include <tiny_crypto/piv_sm_authenticate.h>
 #endif
 #endif
@@ -57,7 +57,8 @@
 #if TC_PIV_NEEDS_KEY_PROOF
 #include <tiny_crypto/piv_key_proof.h>
 #endif
-#if TC_ENABLE_PIV_CARD_CHECK
+#if TC_PIV_NEEDS_CARD_REPORT || TC_PIV_NEEDS_CARD_CRL_TARGETS ||                                   \
+    TC_PIV_NEEDS_CARD_CERTIFICATE_VALIDATION
 #include <tiny_crypto/piv_card_check.h>
 #endif
 #if TC_ENABLE_AAMVA
@@ -117,7 +118,7 @@
 #if TC_CMS_NEEDS_SIGNER_PATH
 #include <tiny_crypto/cms_validation.h>
 #endif
-#if TC_ENABLE_CMS_VALIDATION
+#if TC_VALIDATION_NEEDS_WORKSPACE
 #include <tiny_crypto/validation.h>
 #endif
 #if TC_ENABLE_FASCN
@@ -197,6 +198,15 @@
 #endif
 #if TC_ENABLE_AN10922
 #include <tiny_crypto/an10922.h>
+#endif
+#if TC_ENABLE_CHACHA20 || TC_ENABLE_SALSA20
+#include <tiny_crypto/stream.h>
+#endif
+#if TC_ENABLE_BLAKE2
+#include <tiny_crypto/blake2.h>
+#endif
+#if TC_ENABLE_PBKDF2
+#include <tiny_crypto/pbkdf2.h>
 #endif
 #if TC_ENABLE_HKDF
 #include <tiny_crypto/hkdf.h>
