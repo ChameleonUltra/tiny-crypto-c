@@ -30,6 +30,12 @@ def expand(text):
 
 
 class Oracle:
+    @classmethod
+    def from_files(cls, rfc3454, rfc4518):
+        return cls(
+            read_reference(rfc3454, "eb722fa698fb7e8823b835d9fd263e4cdb8f1c7b0d234edf7f0e3bd2ccbb2c79"),
+            read_reference(rfc4518, "a12b9a04e49cf778f7a26e59d32a2bda02d6d4ab4d4151b6a8cc9db21070a068"))
+
     def __init__(self, stringprep, ldap):
         def table(name):
             return stringprep.split(f"----- Start Table {name} -----", 1)[1].split(
@@ -102,6 +108,9 @@ class Oracle:
     def cases(self):
         points = self.boundaries | self.marks | set(self.folding) | self.removed | self.spaces
         points.update(c for c in range(0x110000) if unicodedata.ucd_3_2_0.decomposition(chr(c)))
+        # Python versions differ on whether decomposition() expands Hangul.
+        # Select all 11,172 algorithmic syllables before sampling other forms.
+        points.update(range(0xac00, 0xd7a4))
         for c in sorted(points):
             yield 0x0c, chr(c).encode("utf-8", errors="surrogatepass")
         for c in range(256):
@@ -128,10 +137,10 @@ def main():
     parser.add_argument("--rfc4518", required=True, type=Path)
     parser.add_argument("--reader", required=True, type=Path)
     args = parser.parse_args()
-    oracle = Oracle(
-        read_reference(args.rfc3454, "eb722fa698fb7e8823b835d9fd263e4cdb8f1c7b0d234edf7f0e3bd2ccbb2c79"),
-        read_reference(args.rfc4518, "a12b9a04e49cf778f7a26e59d32a2bda02d6d4ab4d4151b6a8cc9db21070a068"))
+    oracle = Oracle.from_files(args.rfc3454, args.rfc4518)
     cases = list(oracle.cases())
+    if len(cases) != 27023:
+        raise AssertionError(f"Unexpected Unicode preparation count: {len(cases)}")
     passed, rejected = 0, 0
     with tempfile.TemporaryDirectory(prefix="tiny-crypto-unicode-") as directory:
         path = Path(directory) / "preparation.txt"

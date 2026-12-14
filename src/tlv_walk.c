@@ -75,6 +75,74 @@ static const uint8_t* header_bytes(const TC_TLV_stream* s, const uint8_t* data, 
   return used <= p ? data + p - used : s->header;
 }
 
+/* The caller checked depth, frame capacity and the enclosing bound. */
+static void push_frame(TC_TLV_stream* s, const TC_TLV_header* h, size_t ceiling)
+{
+#if TC_TLV_ENABLE_BER
+  const uint8_t resource_bound = (uint8_t)(boundary_error(s) == TC_TLV_LIMIT);
+#else
+  (void)ceiling;
+#endif
+  TC_TLV_frame* frame = &s->frames[s->depth++];
+  frame->start = s->offset;
+  frame->indefinite = h->indefinite;
+#if TC_TLV_ENABLE_BER
+  if (h->indefinite) {
+    /* Include room for EOC while bounding the actual content separately. */
+    size_t available = ceiling - s->offset;
+    frame->end = 0;
+    frame->bound = ceiling;
+    frame->resource_bound = resource_bound;
+    if (available > 2 && s->limits.max_value < available - 2) {
+      frame->bound = s->offset + s->limits.max_value + 2;
+      frame->resource_bound = 1;
+    }
+  } else
+#endif
+  {
+    frame->end = s->offset + h->length;
+    frame->bound = frame->end;
+    frame->resource_bound = 0;
+  }
+}
+
+/* Read a contiguous header directly. Retain only split headers and the
+ * BER end-of-contents marker. MORE consumes one byte, END closes a frame. */
+static TC_TLV_result read_header(TC_TLV_stream* s, const uint8_t* data, size_t length,
+                                 size_t* position, size_t ceiling, TC_TLV_header* header)
+{
+  if (!s->used && data[*position] != 0) {
+    const size_t available = length - *position;
+    const size_t limit = available < sizeof s->header ? available : sizeof s->header;
+    if (tc_tlv_header_parse(data + *position, limit, s->profile, s->limits.max_value, header) ==
+            TC_TLV_OK &&
+        header->header_length <= ceiling - s->offset) {
+      *position += header->header_length;
+      s->offset += header->header_length;
+      s->used = (uint8_t)header->header_length;
+      return TC_TLV_OK;
+    }
+  }
+  if (s->used == sizeof s->header)
+    return TC_TLV_LIMIT;
+  s->header[s->used++] = data[(*position)++];
+  ++s->offset;
+#if TC_TLV_ENABLE_BER
+  if (s->header[0] == 0) {
+    if (s->profile != TC_TLV_BER || !s->depth || !s->frames[s->depth - 1].indefinite)
+      return TC_TLV_INVALID;
+    if (s->used == 1)
+      return TC_TLV_MORE;
+    if (s->header[1] != 0)
+      return TC_TLV_INVALID;
+    if (s->offset - 2 - s->frames[s->depth - 1].start > s->limits.max_value)
+      return TC_TLV_LIMIT;
+    return TC_TLV_END;
+  }
+#endif
+  return tc_tlv_header_parse(s->header, s->used, s->profile, s->limits.max_value, header);
+}
+
 static TC_TLV_result feed(TC_TLV_stream* s, const uint8_t* data, size_t length, TC_TLV_visit visit,
                           void* user)
 {
@@ -117,35 +185,11 @@ static TC_TLV_result feed(TC_TLV_stream* s, const uint8_t* data, size_t length, 
       ++s->offset;
       continue;
     }
-    /* Fast path for contiguous headers: parse directly from data instead of
-     * copying and re-parsing one byte at a time. */
-    if (!s->used && data[p] != 0) {
-      const size_t avail = length - p;
-      const size_t max_hdr = avail < sizeof s->header ? avail : sizeof s->header;
-      result = tc_tlv_header_parse(data + p, max_hdr, s->profile, s->limits.max_value, &h);
-      if (result == TC_TLV_OK && h.header_length <= ceiling - s->offset) {
-        p += h.header_length;
-        s->offset += h.header_length;
-        s->used = (uint8_t)h.header_length;
-        goto parsed_header;
-      }
-    }
-    if (s->used == sizeof s->header)
-      return fail(s, TC_TLV_LIMIT);
-    s->header[s->used++] = data[p++];
-    ++s->offset;
+    result = read_header(s, data, length, &p, ceiling, &h);
+    if (result == TC_TLV_MORE)
+      continue;
 #if TC_TLV_ENABLE_BER
-    /* EOC is framing and is legal only at the top
-     * of an indefinite frame. Primitive contents never reach this branch. */
-    if (s->header[0] == 0) {
-      if (s->profile != TC_TLV_BER || !s->depth || !s->frames[s->depth - 1].indefinite)
-        return fail(s, TC_TLV_INVALID);
-      if (s->used == 1)
-        continue;
-      if (s->header[1] != 0)
-        return fail(s, TC_TLV_INVALID);
-      if (s->offset - 2 - s->frames[s->depth - 1].start > s->limits.max_value)
-        return fail(s, TC_TLV_LIMIT);
+    if (result == TC_TLV_END) {
       --s->depth;
       s->used = 0;
       emit(visit, user, TC_TLV_CLOSE, s->offset - 2, s->depth, NULL, header_bytes(s, data, p, 2),
@@ -154,15 +198,8 @@ static TC_TLV_result feed(TC_TLV_stream* s, const uint8_t* data, size_t length, 
       continue;
     }
 #endif
-    /* Accumulate only the header; values are delivered from the input chunk. */
-    /* Stream init validated the profile and limits, and s->used <= s->offset
-     * <= max_input, so only framing is checked per byte. */
-    result = tc_tlv_header_parse(s->header, s->used, s->profile, s->limits.max_value, &h);
-    if (result == TC_TLV_MORE)
-      continue;
     if (result != TC_TLV_OK)
       return fail(s, result);
-  parsed_header:
     if (s->elements >= s->limits.max_elements)
       return fail(s, TC_TLV_LIMIT);
     if (h.length > ceiling - s->offset)
@@ -175,30 +212,7 @@ static TC_TLV_result feed(TC_TLV_stream* s, const uint8_t* data, size_t length, 
          s->used);
     s->used = 0;
     if (h.constructed) {
-#if TC_TLV_ENABLE_BER
-      uint8_t resource_bound = (uint8_t)(boundary_error(s) == TC_TLV_LIMIT);
-#endif
-      TC_TLV_frame* frame = &s->frames[s->depth++];
-      frame->start = s->offset;
-      frame->indefinite = h.indefinite;
-#if TC_TLV_ENABLE_BER
-      if (h.indefinite) {
-        /* Include room for EOC while bounding the actual content separately. */
-        size_t available = ceiling - s->offset;
-        frame->end = 0;
-        frame->bound = ceiling;
-        frame->resource_bound = resource_bound;
-        if (available > 2 && s->limits.max_value < available - 2) {
-          frame->bound = s->offset + s->limits.max_value + 2;
-          frame->resource_bound = 1;
-        }
-      } else
-#endif
-      {
-        frame->end = s->offset + h.length;
-        frame->bound = frame->end;
-        frame->resource_bound = 0;
-      }
+      push_frame(s, &h, ceiling);
       close_definite(s, visit, user);
     } else if (h.length) {
       s->remaining = h.length;

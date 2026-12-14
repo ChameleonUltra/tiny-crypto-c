@@ -85,6 +85,45 @@ TC_TEST(incremental)
   return MUNIT_OK;
 }
 
+/* Exercise the public registers against independently generated wire checksums
+ * on binary input, both in one call and across an uneven last chunk. */
+TC_TEST(binary_corpus)
+{
+  static const struct {
+    size_t length;
+    uint32_t ieee;
+    uint16_t a;
+    uint16_t b;
+  } answers[] = {
+#include "binary.inc"
+  };
+  uint8_t data[4097];
+  for (size_t i = 0; i < sizeof data; ++i)
+    data[i] = (uint8_t)i;
+  munit_assert_size(sizeof answers / sizeof answers[0], ==, 34);
+  for (size_t i = 0; i < sizeof answers / sizeof answers[0]; ++i) {
+    const size_t length = answers[i].length;
+    munit_assert_size(length, <=, sizeof data);
+    munit_assert_uint32(~crc32_of(data, length), ==, answers[i].ieee);
+    munit_assert_uint16(crc16_of(TC_CRC16_ISO14443A_INIT, data, length), ==, answers[i].a);
+    munit_assert_uint16((uint16_t)~crc16_of(TC_CRC16_ISO14443B_INIT, data, length), ==,
+                        answers[i].b);
+    uint32_t ieee = TC_CRC32_INIT;
+    uint16_t a = TC_CRC16_ISO14443A_INIT, b = TC_CRC16_ISO14443B_INIT;
+    for (size_t offset = 0; offset < length; offset += 31) {
+      const size_t remaining = length - offset;
+      const TC_bytes chunk = {data + offset, remaining < 31 ? remaining : 31};
+      munit_assert_int(TC_CRC32_update(&ieee, chunk), ==, TC_OK);
+      munit_assert_int(TC_CRC16_update(&a, chunk), ==, TC_OK);
+      munit_assert_int(TC_CRC16_update(&b, chunk), ==, TC_OK);
+    }
+    munit_assert_uint32(~ieee, ==, answers[i].ieee);
+    munit_assert_uint16(a, ==, answers[i].a);
+    munit_assert_uint16((uint16_t)~b, ==, answers[i].b);
+  }
+  return MUNIT_OK;
+}
+
 /* An empty span, with or without a pointer, leaves the register alone. */
 TC_TEST(empty_input)
 {
@@ -123,6 +162,7 @@ int main(int argc, char** argv)
       {"/crc_a", crc_a, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/crc_b", crc_b, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/incremental", incremental, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/binary-corpus", binary_corpus, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/empty_input", empty_input, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/arguments", arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};

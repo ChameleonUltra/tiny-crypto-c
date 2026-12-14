@@ -89,6 +89,23 @@ TC_TEST(decode)
   return MUNIT_OK;
 }
 
+TC_TEST(dynamic_distance_alphabet)
+{
+  /* The RFC 1951 section 3.2.7 block emits A and assigns only distance code 0. */
+  static const uint8_t member[] = {
+#include "dynamic_32_distances.inc"
+  };
+  uint8_t output[1];
+  TC_GZIP_workspace workspace;
+  size_t work = 4096, length = SIZE_MAX;
+  munit_assert_int(TC_GZIP_decode((TC_bytes){member, sizeof member}, &workspace, &work,
+                                  (TC_buffer){output, sizeof output}, &length),
+                   ==, TC_GZIP_OK);
+  munit_assert_size(length, ==, 1);
+  munit_assert_uint8(output[0], ==, 'A');
+  return MUNIT_OK;
+}
+
 TC_TEST(spare_capacity)
 {
   /* docs/gzip.md: success leaves bytes beyond the decoded length unchanged.
@@ -117,6 +134,8 @@ int main(int argc, char** argv)
   MunitTest tests[] = {
       {"/result-order", result_order, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/decode", decode, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/dynamic-distance-alphabet", dynamic_distance_alphabet, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/spare-capacity", spare_capacity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/gzip", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};

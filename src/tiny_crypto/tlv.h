@@ -123,12 +123,12 @@ typedef struct {
  * reader unchanged. */
 TC_TLV_result TC_TLV_reader_init(TC_TLV_reader* reader, TC_bytes input, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits);
-/* Start a reader over the template of an element read from parent. The child
- * inherits the parent's profile and limits, starts its own element count and
- * rejects padding. Its template is complete, so a truncated nested element
- * returns INVALID. The element value must lie inside the parent input.
- * Returns ARGUMENT for NULL pointers or an element outside the parent, and
- * leaves child unchanged on failure. child may reuse the parent's storage. */
+/* Start a reader over a definite constructed element from the parent's input.
+ * The child inherits the profile and limits, starts its own element count and
+ * rejects padding. A truncated nested element returns INVALID. An empty
+ * template is valid. NULL pointers, primitive or indefinite elements, and
+ * elements outside the parent input return ARGUMENT. Failure leaves child
+ * unchanged. child may reuse the parent's storage. */
 TC_TLV_result TC_TLV_reader_child(TC_TLV_reader* child, const TC_TLV_reader* parent,
                                   const TC_TLV_element* element);
 /* Read the next sibling. END means no more siblings and moves the reader

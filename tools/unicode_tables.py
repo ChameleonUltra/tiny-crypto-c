@@ -68,6 +68,10 @@ class NormalizationData:
                 if parts in self.compositions:
                     raise ValueError("ambiguous canonical composition")
                 self.compositions[parts] = point
+        # RFC 4518 Appendix A defines the marks used for insignificant spaces.
+        # Its list differs from the Unicode 3.2 general categories at these points.
+        self.marks.discard(0x05bd)
+        self.marks.update((0x094e, 0x094f))
         self.allowed.difference_update({0x340, 0x341, 0x200e, 0x200f, 0xfffd},
                                        range(0x202a, 0x202f), range(0x206a, 0x2070))
         self.folding = {}

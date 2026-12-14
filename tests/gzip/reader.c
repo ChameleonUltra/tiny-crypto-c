@@ -57,8 +57,7 @@ TC_TEST(vectors)
     munit_assert_uint(output[expected_length], ==, 0x5a);
     ++records;
   }
-  munit_assert_size(records, >, 0);
-  printf("%lu GZIP vectors checked\n", (unsigned long)records);
+  tc_test_report_records(records);
   return MUNIT_OK;
 }
 int main(int argc, char** argv)

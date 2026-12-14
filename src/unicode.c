@@ -6,6 +6,34 @@
 #include "internal.h"
 #include "string_internal.h"
 
+static TC_TLV_result storage_arguments(const void* input, size_t bytes, uint32_t* storage,
+                                       size_t capacity, size_t* written, size_t* work)
+{
+  if ((!input && bytes) || (!storage && capacity) || !written || !work ||
+      capacity > SIZE_MAX / sizeof(*storage))
+    return TC_TLV_ARGUMENT;
+  if (!tc_internal_ranges_disjoint(input, bytes, storage, capacity * sizeof(*storage)) ||
+      !tc_internal_ranges_disjoint(input, bytes, written, sizeof(*written)) ||
+      !tc_internal_ranges_disjoint(input, bytes, work, sizeof(*work)) ||
+      !tc_internal_ranges_disjoint(storage, capacity * sizeof(*storage), written,
+                                   sizeof(*written)) ||
+      !tc_internal_ranges_disjoint(storage, capacity * sizeof(*storage), work, sizeof(*work)) ||
+      !tc_internal_ranges_disjoint(written, sizeof(*written), work, sizeof(*work)))
+    return TC_TLV_ARGUMENT;
+  return TC_TLV_OK;
+}
+
+static size_t map_ascii(uint32_t point, uint32_t* mapped)
+{
+  if (point >= 9 && point <= 13)
+    point = 0x20;
+  if (point < 0x20 || point == 0x7f)
+    return 0;
+  *mapped = tc_ascii_fold((uint8_t)point);
+  return 1;
+}
+
+#if TC_X509_NAME_UNICODE
 #if defined(__AVR__) && TC_AVR_PROGMEM
 #include <avr/pgmspace.h>
 #define TC_UNICODE_STORAGE PROGMEM
@@ -26,9 +54,6 @@
 #endif
 #include "unicode_data.inc"
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
-
-static TC_TLV_result storage_arguments(const void* input, size_t bytes, uint32_t* storage,
-                                       size_t capacity, size_t* written, size_t* work);
 
 /* Separate searches keep flash addresses visible to AVR's far-read macros. */
 #define SEARCH_U16(name, table)                                                                    \
@@ -99,28 +124,24 @@ int tc_unicode_mark(uint32_t point)
 
 size_t tc_unicode_map(uint32_t point, uint32_t mapped[4])
 {
+  if (point < 0x80u)
+    return map_ascii(point, mapped);
   size_t index, count = 0, offset, units, i = 0;
   uint16_t span;
-  if ((point >= 9 && point <= 13) || point == 0x85 || point == 0x20 || point == 0xa0 ||
-      point == 0x1680 || (point >= 0x2000 && point <= 0x200a) || point == 0x2028 ||
-      point == 0x2029 || point == 0x202f || point == 0x205f || point == 0x3000) {
+  if (point == 0x85 || point == 0xa0 || point == 0x1680 || (point >= 0x2000 && point <= 0x200a) ||
+      point == 0x2028 || point == 0x2029 || point == 0x202f || point == 0x205f || point == 0x3000) {
     mapped[0] = 0x20;
     return 1;
   }
   /* RFC 4518 erratum 860 corrects the variation-selector range to FE00-FE0F. */
-  if (point < 0x20 || (point >= 0x7f && point <= 0x9f) || point == 0xad || point == 0x34f ||
-      point == 0x6dd || point == 0x70f || point == 0x1806 || (point >= 0x180b && point <= 0x180e) ||
+  if (point <= 0x9f || point == 0xad || point == 0x34f || point == 0x6dd || point == 0x70f ||
+      point == 0x1806 || (point >= 0x180b && point <= 0x180e) ||
       (point >= 0x200b && point <= 0x200f) || (point >= 0x202a && point <= 0x202e) ||
       (point >= 0x2060 && point <= 0x2063) || (point >= 0x206a && point <= 0x206f) ||
       (point >= 0xfe00 && point <= 0xfe0f) || point == 0xfeff ||
       (point >= 0xfff9 && point <= 0xfffc) || (point >= 0x1d173 && point <= 0x1d17a) ||
       point == 0xe0001 || (point >= 0xe0020 && point <= 0xe007f))
     return 0;
-  /* ASCII fast path: printable ASCII folds only A..Z -> a..z. */
-  if (point < 0x7fu) {
-    mapped[0] = (point >= 'A' && point <= 'Z') ? point + 32u : point;
-    return 1;
-  }
   if (point <= 0xffffu) {
     index = folding_index_bmp((uint16_t)point);
     if (index == COUNT(tc_unicode_folding_keys_bmp) ||
@@ -153,6 +174,18 @@ size_t tc_unicode_map(uint32_t point, uint32_t mapped[4])
   }
   return count;
 }
+#else
+static int tc_unicode_allowed(uint32_t point)
+{
+  return point >= 0x20 && point < 0x7f;
+}
+
+static int tc_unicode_mark(uint32_t point)
+{
+  (void)point;
+  return 0;
+}
+#endif
 
 TC_TLV_result tc_unicode_finish_name(uint32_t* buffer, size_t length, size_t capacity,
                                      size_t* written, size_t* work)
@@ -214,6 +247,7 @@ TC_TLV_result tc_unicode_finish_name(uint32_t* buffer, size_t length, size_t cap
   return TC_TLV_OK;
 }
 
+#if TC_X509_NAME_UNICODE
 static unsigned combining_class(uint32_t point)
 {
   /* Smallest nonzero canonical combining class in Unicode 3.2 is U+0300. */
@@ -280,23 +314,6 @@ static TC_TLV_result append(uint32_t point, uint32_t* storage, size_t capacity, 
   }
   storage[offset] = point;
   ++*length;
-  return TC_TLV_OK;
-}
-
-static TC_TLV_result storage_arguments(const void* input, size_t bytes, uint32_t* storage,
-                                       size_t capacity, size_t* written, size_t* work)
-{
-  if ((!input && bytes) || (!storage && capacity) || !written || !work ||
-      capacity > SIZE_MAX / sizeof(*storage))
-    return TC_TLV_ARGUMENT;
-  if (!tc_internal_ranges_disjoint(input, bytes, storage, capacity * sizeof(*storage)) ||
-      !tc_internal_ranges_disjoint(input, bytes, written, sizeof(*written)) ||
-      !tc_internal_ranges_disjoint(input, bytes, work, sizeof(*work)) ||
-      !tc_internal_ranges_disjoint(storage, capacity * sizeof(*storage), written,
-                                   sizeof(*written)) ||
-      !tc_internal_ranges_disjoint(storage, capacity * sizeof(*storage), work, sizeof(*work)) ||
-      !tc_internal_ranges_disjoint(written, sizeof(*written), work, sizeof(*work)))
-    return TC_TLV_ARGUMENT;
   return TC_TLV_OK;
 }
 
@@ -403,6 +420,8 @@ TC_TLV_result tc_unicode_nfkc(const uint32_t* input, size_t length, uint32_t* st
   return recompose(storage, used, written, work);
 }
 
+#endif
+
 TC_TLV_result tc_unicode_prepare(unsigned tag, TC_bytes input, uint32_t* storage, size_t capacity,
                                  size_t* written, size_t* work)
 {
@@ -433,6 +452,18 @@ TC_TLV_result tc_unicode_prepare(unsigned tag, TC_bytes input, uint32_t* storage
 TC_TLV_result tc_unicode_prepare_point(uint32_t point, uint32_t* storage, size_t capacity,
                                        size_t* used, size_t* work)
 {
+#if !TC_X509_NAME_UNICODE
+  if (point >= 0x80)
+    return TC_TLV_UNSUPPORTED;
+  if (!map_ascii(point, &point))
+    return TC_TLV_OK;
+  /* Charge decomposition and append just as in the Unicode path. */
+  if (*work < 2 || *used == capacity)
+    return TC_TLV_LIMIT;
+  *work -= 2;
+  storage[(*used)++] = point;
+  return TC_TLV_OK;
+#else
   uint32_t mapped[4];
   const size_t count = tc_unicode_map(point, mapped);
   size_t i;
@@ -442,18 +473,21 @@ TC_TLV_result tc_unicode_prepare_point(uint32_t point, uint32_t* storage, size_t
       return result;
   }
   return TC_TLV_OK;
+#endif
 }
 
 TC_TLV_result tc_unicode_prepare_finish(uint32_t* storage, size_t used, size_t capacity,
                                         size_t* written, size_t* work)
 {
-  size_t normalized, prepared;
-  TC_TLV_result result = recompose(storage, used, &normalized, work);
+#if TC_X509_NAME_UNICODE
+  TC_TLV_result result = recompose(storage, used, &used, work);
   if (result != TC_TLV_OK)
     return result;
-  result = tc_unicode_finish_name(storage, normalized, capacity, &prepared, work);
-  if (result == TC_TLV_OK)
-    *written = prepared;
-  return result;
+#else
+  if (*work < used)
+    return TC_TLV_LIMIT;
+  *work -= used;
+#endif
+  return tc_unicode_finish_name(storage, used, capacity, written, work);
 }
 #endif

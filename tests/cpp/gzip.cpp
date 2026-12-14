@@ -7,6 +7,19 @@
 static_assert(sizeof(tiny_crypto::GZIPDecoder) == sizeof(TC_GZIP_workspace),
               "The decoder retains one workspace");
 
+TEST_CASE("GZIP dynamic distance alphabet accepts unused reserved entries")
+{
+  const uint8_t compressed[] = {
+#include "../gzip/dynamic_32_distances.inc"
+  };
+  tiny_crypto::GZIPDecoder decoder;
+  uint8_t output[1];
+  size_t work = 4096, length = SIZE_MAX;
+  REQUIRE(decoder.decode(compressed, work, output, length) == TC_GZIP_OK);
+  CHECK(length == 1);
+  CHECK(output[0] == 'A');
+}
+
 TEST_CASE("GZIP decoder reuse, limits and arguments")
 {
   const uint8_t compressed[] = {0x1f, 0x8b, 8,    0,    0,    0,    0,    0, 2,

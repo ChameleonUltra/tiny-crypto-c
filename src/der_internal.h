@@ -4,7 +4,6 @@
 #define TC_DER_INTERNAL_H_
 
 #include <tiny_crypto/der.h>
-#include <string.h>
 
 #define TC_DER_SELECTED(op) (TC_DER_OPERATIONS & TC_DER_OP_##op)
 #define TC_DER_NEEDS_RSA_KEY                                                                       \
@@ -34,18 +33,5 @@ TC_TLV_result tc_der_private_key_info(TC_bytes encoded, TC_DER_private_key* out)
 TC_TLV_result tc_der_rsa_public(TC_bytes encoded, TC_DER_rsa_public_key* out);
 TC_TLV_result tc_der_rsa_private(TC_bytes encoded, TC_DER_rsa_private_key* out);
 TC_TLV_result tc_der_ecdsa_signature(TC_bytes encoded, TC_DER_signature_pair* out);
-
-/* Convert a parsed ECDSA pair to two fixed-width, big-endian scalars. */
-static inline int tc_der_ecdsa_to_fixed(TC_bytes encoded, uint8_t* output, size_t width)
-{
-  TC_DER_signature_pair pair;
-  if (tc_der_ecdsa_signature(encoded, &pair) != TC_TLV_OK || pair.r.length > width ||
-      pair.s.length > width)
-    return 0;
-  memset(output, 0, 2 * width);
-  memcpy(output + width - pair.r.length, pair.r.data, pair.r.length);
-  memcpy(output + 2 * width - pair.s.length, pair.s.data, pair.s.length);
-  return 1;
-}
 
 #endif

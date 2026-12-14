@@ -5,7 +5,7 @@
  * and 7.2 (CRC_A and CRC_B), MIFARE DESFire command checksums.
  * Configuration: TC_ENABLE_CRC.
  * Limitations: a CRC detects transmission errors. It offers no protection
- * against deliberate modification; use a MAC for that.
+ * against deliberate modification. Use a MAC for that.
  * Work: every function charges no work budget.
  * Contracts: docs/api.md. Guide: docs/crc.md. */
 #ifndef TINY_CRYPTO_CRC_H_
@@ -17,7 +17,7 @@
 extern "C" {
 #endif
 
-/* Initial register values. CRC-32 and CRC_B complement the final register;
+/* Initial register values. CRC-32 and CRC_B complement the final register.
  * CRC_A and the DESFire CRC-32 use the register as it stands. */
 #define TC_CRC32_INIT UINT32_C(0xffffffff)
 #define TC_CRC16_ISO14443A_INIT UINT16_C(0x6363)

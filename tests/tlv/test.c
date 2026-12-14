@@ -80,6 +80,8 @@ TC_TEST(headers)
   munit_assert(TC_TLV_header_read((TC_bytes){sequence, 2}, TC_TLV_DER, &small, &h) == TC_TLV_LIMIT);
   munit_assert(memcmp(&h, &old, sizeof h) == 0);
   munit_assert(TC_TLV_header_read((TC_bytes){NULL, 1}, TC_TLV_DER, &limits, &h) == TC_TLV_ARGUMENT);
+  munit_assert(TC_TLV_header_read((TC_bytes){sequence, 2}, (TC_TLV_profile)-1, &limits, &h) ==
+               TC_TLV_ARGUMENT);
   munit_assert(TC_TLV_header_read((TC_bytes){sequence, 2}, (TC_TLV_profile)99, &limits, &h) ==
                TC_TLV_ARGUMENT);
   munit_assert(TC_TLV_header_read((TC_bytes){sequence, 2}, TC_TLV_DER, NULL, &h) ==
@@ -183,7 +185,7 @@ TC_TEST(cursor)
 TC_TEST(child_reader)
 {
   static const uint8_t padded[] = {0, 0x30, 3, 0, 4, 0, 0xff};
-  static const uint8_t nested[] = {0x30, 4, 4, 0, 4, 0};
+  static const uint8_t nested[] = {0x30, 4, 0x30, 0, 4, 0};
   static const uint8_t other[] = {0x30, 0};
   TC_TLV_reader root, child, saved;
   TC_TLV_element sequence, e, old;
@@ -242,6 +244,35 @@ TC_TEST(child_reader)
   munit_assert(TC_TLV_reader_child(&child, NULL, &e) == TC_TLV_ARGUMENT);
   munit_assert(TC_TLV_reader_child(&child, &root, NULL) == TC_TLV_ARGUMENT);
   munit_assert(memcmp(&child, &saved, sizeof child) == 0);
+  munit_assert(TC_TLV_reader_child(&root, &root, &e) == TC_TLV_OK);
+  munit_assert(TC_TLV_next(&root, &e) == TC_TLV_END);
+
+  /* Only a definite constructed element from this input can open a child. */
+  static const uint8_t siblings[] = {0x30, 0, 4, 2, 2, 0};
+  TC_TLV_reader foreign;
+  munit_assert(TC_TLV_reader_init(&root, (TC_bytes){siblings, sizeof siblings}, TC_TLV_DER,
+                                  &limits) == TC_TLV_OK);
+  munit_assert(TC_TLV_reader_init(&foreign, (TC_bytes){other, sizeof other}, TC_TLV_DER, &limits) ==
+               TC_TLV_OK);
+  munit_assert(TC_TLV_next(&foreign, &e) == TC_TLV_OK);
+  munit_assert(TC_TLV_reader_child(&child, &root, &e) == TC_TLV_ARGUMENT);
+  munit_assert(TC_TLV_next(&root, &e) == TC_TLV_OK);
+  munit_assert(TC_TLV_reader_child(&child, &root, &e) == TC_TLV_OK);
+  munit_assert(TC_TLV_next(&child, &e) == TC_TLV_END);
+  saved = child;
+  munit_assert(TC_TLV_next(&root, &e) == TC_TLV_OK);
+  munit_assert(TC_TLV_reader_child(&child, &root, &e) == TC_TLV_ARGUMENT);
+  munit_assert(memcmp(&child, &saved, sizeof child) == 0);
+#if TC_TLV_ENABLE_BER
+  static const uint8_t indefinite[] = {0x30, 0x80, 0, 0};
+  TC_TLV_frame frame;
+  const TC_bytes encoded = {indefinite, sizeof indefinite};
+  munit_assert(TC_TLV_reader_init(&root, encoded, TC_TLV_BER, &limits) == TC_TLV_OK);
+  munit_assert(TC_TLV_read_tree(encoded, TC_TLV_BER, &limits, (TC_TLV_frames){&frame, 1}, &e) ==
+               TC_TLV_OK);
+  munit_assert(TC_TLV_reader_child(&child, &root, &e) == TC_TLV_ARGUMENT);
+  munit_assert(memcmp(&child, &saved, sizeof child) == 0);
+#endif
   return MUNIT_OK;
 }
 
