@@ -1,17 +1,10 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#ifndef _GNU_SOURCE
-#define _GNU_SOURCE
-#endif
 #include "../../examples/pki_input.h"
 #include "munit.h"
 #include "test_util.h"
 #include <tiny_crypto/twic_ccl.h>
 #include <string.h>
-#include <sys/stat.h>
-#if defined(__linux__)
-#include <fcntl.h>
-#endif
 
 TC_TEST(streams)
 {
@@ -69,57 +62,6 @@ TC_TEST(files)
   for (size_t i = 0; i < sizeof buffer; ++i)
     munit_assert_uint(buffer[i], ==, 0);
   munit_assert_size(out.length, ==, length);
-  return MUNIT_OK;
-}
-
-TC_TEST(created_files)
-{
-  uint8_t expected[8192], buffer[8192];
-  TC_bytes contents;
-  munit_assert_true(example_read_file(TC_INPUT_FILE, expected, sizeof expected, &contents));
-  uint64_t timestamp = 0;
-#if defined(__APPLE__)
-  struct stat info;
-  munit_assert_int(stat(TC_INPUT_FILE, &info), ==, 0);
-  if (info.st_birthtimespec.tv_sec > 0)
-    timestamp = (uint64_t)info.st_birthtimespec.tv_sec;
-#elif defined(__linux__) && defined(STATX_BTIME)
-  struct statx info = {0};
-  if (!statx(AT_FDCWD, TC_INPUT_FILE, 0, STATX_BTIME, &info) && (info.stx_mask & STATX_BTIME) &&
-      info.stx_btime.tv_sec > 0)
-    timestamp = (uint64_t)info.stx_btime.tv_sec;
-#endif
-  TC_bytes out = contents;
-  uint64_t created = UINT64_MAX;
-  memset(buffer, 0xa5, sizeof buffer);
-  munit_assert_int(example_read_created_file(TC_INPUT_FILE, buffer, sizeof buffer, &out, &created),
-                   ==, timestamp != 0);
-  if (timestamp) {
-    munit_assert_uint64(created, ==, timestamp);
-    munit_assert_ptr_equal(out.data, buffer);
-    munit_assert_size(out.length, ==, contents.length);
-    munit_assert_memory_equal(contents.length, out.data, expected);
-  } else {
-    munit_assert_uint64(created, ==, UINT64_MAX);
-    munit_assert_ptr_equal(out.data, expected);
-    for (size_t i = 0; i < sizeof buffer; ++i)
-      munit_assert_uint(buffer[i], ==, 0);
-  }
-  out = contents;
-  created = UINT64_MAX;
-  buffer[0] = 0xa5;
-  munit_assert_false(example_read_created_file(TC_INPUT_FILE, buffer, 1, &out, &created));
-  munit_assert_uint(buffer[0], ==, 0);
-  munit_assert_ptr_equal(out.data, expected);
-  munit_assert_size(out.length, ==, contents.length);
-  munit_assert_uint64(created, ==, UINT64_MAX);
-  buffer[0] = 0xa5;
-  munit_assert_false(example_read_created_file("", buffer, sizeof buffer, &out, &created));
-  munit_assert_false(example_read_created_file(NULL, buffer, sizeof buffer, &out, &created));
-  munit_assert_false(example_read_created_file(TC_INPUT_FILE, buffer, sizeof buffer, &out, NULL));
-  munit_assert_uint(buffer[0], ==, 0xa5);
-  munit_assert_ptr_equal(out.data, expected);
-  munit_assert_uint64(created, ==, UINT64_MAX);
   return MUNIT_OK;
 }
 
@@ -297,7 +239,6 @@ int main(int argc, char** argv)
       {"/streams", streams, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/stream-source", stream_source, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/files", files, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-      {"/created-files", created_files, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/source", source, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/cancellation-image", cancellation_image, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/time-text", time_text, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

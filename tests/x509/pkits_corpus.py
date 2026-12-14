@@ -8,7 +8,8 @@ pkits_cases.PKITS_EE_CASES. Any missing, added, or disagreeing case fails.
 import argparse
 import os
 from pathlib import Path
-import subprocess
+
+from path_corpus import run_path_reader
 
 from pkits_cases import PKITS_EE_CASES
 
@@ -142,14 +143,10 @@ def run_case(reader, pkits, ee, candidates, crls, delta, path_status, rev_status
         environment[f"TC_X509_POLICY_{index}"] = f"{POLICY_OID_PREFIX}{policy:02x}"
     if delta:
         environment["TC_X509_DELTA"] = "1"
-    completed = subprocess.run([str(reader), "/x509/path-corpus/case"], env=environment,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False)
-    if completed.returncode:
-        detail = completed.stderr.decode(errors="replace").strip().splitlines()
-        raise AssertionError(
-            f"PKITS {ee} (flags={flags}, policies={policies}): "
-            f"{detail[0] if detail else completed.returncode}"
-        )
+    try:
+        run_path_reader(reader, environment)
+    except AssertionError as error:
+        raise AssertionError(f"PKITS {ee} (flags={flags}, policies={policies}): {error}") from error
 
 
 def main():

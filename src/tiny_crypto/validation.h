@@ -4,7 +4,8 @@
  * validation: capacity presets, workspace sizing and the composed CMS and
  * certificate checks.
  * Standards: RFC 5280 section 6, RFC 5652.
- * Configuration: TC_ENABLE_CMS_VALIDATION.
+ * Configuration: TC_ENABLE_CMS_VALIDATION includes the workspace operations.
+ * TC_ENABLE_VALIDATION_WORKSPACE selects only those operations.
  * Limitations: revocation uses CRL evidence. The application selects
  * whether that evidence is required (TC_validation_revocation).
  * Contracts: docs/api.md, including its size_t work units.
@@ -48,7 +49,7 @@ typedef struct {
   TC_CMS_credential_workspace credential;
 } TC_validation_workspace;
 
-#if TC_ENABLE_CMS_VALIDATION
+#if TC_VALIDATION_NEEDS_WORKSPACE
 /* Write the capacity preset of profile to out. Presets select storage
  * capacities only. Algorithms and trust policy are configured separately.
  * Charges no work. Returns OK, or ARGUMENT for a NULL out or an unknown
@@ -95,7 +96,7 @@ typedef struct {
  * evidence still applies, and the members it covers count as lacking
  * evidence unless it lists them. A covering CRL with a failed signature and a
  * dependency cycle still fail under both values. An unsupported CRL is skipped
- * when another current CRL covers the member; otherwise it fails as
+ * when another current CRL covers the member. Otherwise it fails as
  * UNSUPPORTED. Validators that accept OCSP use an accepted response as
  * evidence for the certificate it covers.
  * - REQUIRED (zero): a member without evidence returns
@@ -109,6 +110,16 @@ typedef enum {
   TC_VALIDATION_REVOCATION_REQUIRED,
   TC_VALIDATION_REVOCATION_WHEN_AVAILABLE
 } TC_validation_revocation;
+
+/* Combine only the exceptions required by this caller. The flags describe
+ * CRL ordering and CMS encoding, independently of evidence and trust. */
+typedef enum {
+  TC_COMPAT_STRICT = 0,
+  TC_COMPAT_CRL_THIS_UPDATE = 1,
+  TC_COMPAT_CMS_BER_ENVELOPE = 2,
+  TC_COMPAT_CMS_BER_ATTRIBUTES = 4,
+  TC_COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
+} TC_validation_compatibility;
 
 typedef struct {
   TC_X509_time at;
@@ -141,6 +152,14 @@ typedef struct {
 } TC_validation_context;
 
 #if TC_ENABLE_CMS_VALIDATION
+/* Set all four compatibility choices before binding the context. STRICT
+ * requires numbered CRLs, a DER CMS envelope and signed attributes, and
+ * NULL rsaEncryption parameters. Zero initialization selects these same
+ * choices. Other policy fields are preserved.
+ * Unknown bits or NULL return ARGUMENT without changing the options. */
+TC_result TC_validation_options_set_compatibility(TC_validation_options* options,
+                                                  uint32_t compatibility);
+
 /* Bind trust sources, options and workspace for later validation calls. The
  * context borrows all three. Keep them alive and unchanged while the context
  * is in use. out must be disjoint from trust, both sources, options,

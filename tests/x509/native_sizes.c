@@ -79,7 +79,36 @@ TC_TEST(missing_workspace)
   return MUNIT_OK;
 }
 
+TC_TEST(compressed_ec_key)
+{
+  const uint8_t ec_public_key[] = {0x2a, 0x86, 0x48, 0xce, 0x3d, 2, 1};
+  const uint8_t signature[] = {0x30, 6, 2, 1, 1, 2, 1, 1};
+  const uint8_t digest[32] = {0};
+  uint8_t point[33] = {0};
+  TC_X509_public_key key = {0};
+  key.type = TC_KEY_EC;
+  key.curve = TC_EC_P256;
+  key.algorithm.oid = (TC_bytes){ec_public_key, sizeof ec_public_key};
+  key.key = (TC_bytes){point, sizeof point};
+  TC_signature_algorithm algorithm = {0};
+  algorithm.scheme = TC_SIGNATURE_ECDSA;
+  algorithm.hash = TC_HASH_SHA256;
+  TC_ECDSA_workspace ec;
+  TC_X509_native_workspace scratch = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  const TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
+  for (uint8_t prefix = 2; prefix <= 4; ++prefix) {
+    point[0] = prefix;
+    size_t work = 1000000;
+    munit_assert_int(TC_X509_signature_verify_digest((TC_bytes){digest, sizeof digest}, &algorithm,
+                                                     (TC_bytes){signature, sizeof signature}, &key,
+                                                     &provider, &work),
+                     ==, prefix == 4 ? TC_X509_SIGNATURE_INVALID : TC_X509_SIGNATURE_UNSUPPORTED);
+  }
+  return MUNIT_OK;
+}
+
 static MunitTest tests[] = {
+    {"/compressed-ec-key", compressed_ec_key, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/missing-workspace", missing_workspace, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/unsupported-rsa-sizes", unsupported_rsa_sizes, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};

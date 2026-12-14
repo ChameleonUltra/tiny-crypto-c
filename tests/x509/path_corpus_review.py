@@ -33,6 +33,8 @@ ANCHOR_RULE = ("RFC 5280 section 6.1.1(d) takes only the trust anchor name and k
                "Fields of the anchor certificate are outside path validation.")
 UNSUPPORTED_ML_DSA = "ML-DSA (RFC 9881) signatures are unsupported."
 
+LARGE_CHAIN_LIMIT = ("limit", "The full 100-candidate search reaches a validation limit.")
+
 # FAILURE cases that end with a status other than TC_X509_PATH_INVALID:
 # (path status, reason).
 LIMBO_FAILURE_STATUS = {
@@ -43,10 +45,10 @@ LIMBO_FAILURE_STATUS = {
     "pathological::nc-dos-1": ("limit", "Name constraint processing exhausts its limits."),
     "pathological::nc-dos-2": ("limit", "Name constraint processing exhausts its limits."),
     "pathological::nc-dos-3": ("limit", "Name constraint processing exhausts its limits."),
-    "pathological::pathological-chain-same-subject-distinct-key":
-        ("limit", "Candidate search exhausts max_certificates."),
-    "pathological::pathological-chain-same-subject-same-key":
-        ("limit", "Candidate search exhausts max_certificates."),
+    "pathological::pathological-chain-distinct-subject-distinct-key": LARGE_CHAIN_LIMIT,
+    "pathological::pathological-chain-distinct-subject-same-key": LARGE_CHAIN_LIMIT,
+    "pathological::pathological-chain-same-subject-distinct-key": LARGE_CHAIN_LIMIT,
+    "pathological::pathological-chain-same-subject-same-key": LARGE_CHAIN_LIMIT,
     "cve::cve-2025-61727": ("unsupported", "Wildcard dNSName checks under name constraints "
                             "are unsupported."),
     "cve::cve-2025-61727-nc-permits-variant":
@@ -128,12 +130,12 @@ LIMBO_DEVIATIONS = {
     "rfc5280::root-non-critical-basic-constraints": ("valid", ANCHOR_RULE),
 }
 
-HOSTNAME = ("Server name matching is an application step outside path validation. "
-            "The expected peer name is absent from the target subjectAltName.")
-WEBPKI = "CA/Browser Forum Baseline Requirements profile rule outside RFC 5280 path validation."
+HOSTNAME = ("valid", "The upstream rejection also requires service identity matching "
+            "(RFC 9525 section 1).")
+WEBPKI = ("valid", "The upstream rejection also requires a Web PKI profile rule.")
 
-# Cases outside the library's scope: reason.
-LIMBO_SKIPS = {
+# Path-only expectations. Preserve the upstream endpoint rejection separately.
+LIMBO_PATH_ONLY = {
     **dict.fromkeys((
         "rfc5280::ca-as-leaf-wrong-san",
         "rfc5280::san::ip-in-dns",
@@ -216,8 +218,9 @@ PKITS_CASES = {
 SYNTHETIC_CASES = {
     "path_violations/akid_mismatch/leaf.pem": {
         "openssl": "error 20 at 0 depth lookup: unable to get local issuer certificate",
-        "status": "invalid",
-        "reason": "The altered TBS no longer matches the intermediate's signature.",
+        "status": "valid",
+        "reason": "The issuer signature is valid. RFC 5280 section 4.2.1.2 permits validation "
+                  "without matching the authority and subject key identifiers.",
     },
     "path_violations/eku_ca_restricts/leaf.pem": {
         "openssl": "error 26 at 1 depth lookup: unsuitable certificate purpose",

@@ -2,23 +2,26 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Run reviewed x509-limbo, NIST PKITS and synthetic path validation cases.
 
-Every case in the pinned corpora has one reviewed classification: it runs with
-the upstream verdict, runs with a recorded deviation, or is skipped with a
-reason. A corpus change, an unclassified case or a stale table entry fails.
+Every pinned case exercises the native path builder. Track application-level
+rejections separately from path validity and reviewed deviations.
 """
 import argparse
 import base64
+from collections import Counter
 from datetime import datetime, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import subprocess
+import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from munit_runner import run_reader
+
 from path_corpus_review import (LIMBO_DEVIATIONS, LIMBO_FAILURE_STATUS, LIMBO_REVOCATION_CASES,
-                                LIMBO_SKIPS, PKITS_CASES, SYNTHETIC_CASES)
+                                LIMBO_PATH_ONLY, PKITS_CASES, SYNTHETIC_CASES)
 
 
 LIMBO_SHA256 = {
@@ -26,13 +29,9 @@ LIMBO_SHA256 = {
     "limbo-bettertls-sample.json":
         "4738b8d467c721cc8d348d8146e6220c574641bf9dff4139c9caefa7102f6806",
 }
-SYNTHETIC_MANIFEST_SHA256 = "1523379d357eb45dfc9050d151f426f47c80834adf77a76e392d359095c5b2f4"
-MAX_CERTIFICATES = 16
-MAX_CRLS = 16
+SYNTHETIC_MANIFEST_SHA256 = "6fe86074f175f636b264c9beba629cb688b2c428f2d98366cf43943708eefec5"
+MAX_PATH_CERTIFICATES = 16
 DEFAULT_VALIDATION_TIME = "2024-01-01T00:00:00+00:00"
-# Inside every synthetic path_violations validity window except the ones a
-# scenario deliberately puts out of range.
-SYNTHETIC_VALIDATION_TIME = "2027-01-01T00:00:00+00:00"
 # extendedKeyUsage purposes as DER OID contents.
 PURPOSES = {"serverAuth": "2b06010505070301", "clientAuth": "2b06010505070302"}
 # TC_KEY_USAGE_* bits for x509-limbo key usage names.
@@ -52,6 +51,37 @@ def der(pem, label):
     return base64.b64decode(re.sub(r"\s", "", match.group(1)), validate=True)
 
 
+def run_path_reader(reader, environment):
+    """Pass the full input counts independently of the native path depth."""
+    for group in ("CANDIDATE", "ANCHOR", "CRL", "POLICY"):
+        prefix = f"TC_X509_{group}_"
+        count = sum(name.startswith(prefix) and name[len(prefix):].isdigit()
+                    for name in environment)
+        environment[prefix + "COUNT"] = str(count)
+    run_reader([reader, "/x509/path-corpus/case"], environment, echo=False)
+
+
+def check_candidate_rejections(reader):
+    """The reader must reject missing and excess inputs before opening the target."""
+    inputs = {name: value for name, value in os.environ.items()
+              if not name.startswith("TC_X509_")}
+    inputs.update(TC_X509_TARGET="unused", TC_X509_EXPECT_PATH="limit",
+                  TC_X509_POLICY_COUNT="0", TC_X509_CANDIDATE_COUNT="100")
+    inputs.update({f"TC_X509_CANDIDATE_{i}": "unused" for i in range(100)})
+    missing = inputs.copy()
+    del missing["TC_X509_CANDIDATE_43"]
+    extra = dict(inputs, TC_X509_CANDIDATE_100="unused", TC_X509_CANDIDATE_COUNT="101")
+    for case, reason in ((missing, "expected 100 entries, found 43"),
+                         (extra, "exceeds capacity 100")):
+        try:
+            run_reader([reader, "/x509/path-corpus/case"], case, echo=False)
+        except AssertionError as error:
+            if f"TC_X509_CANDIDATE {reason}" not in str(error):
+                raise
+        else:
+            raise AssertionError(f"Reader accepted a broken candidate list: {reason}")
+
+
 def run_values(reader, values, expected, validation_time, settings=None):
     """Run one native case. expected is (path status, revocation status or None)."""
     environment = {name: value for name, value in os.environ.items()
@@ -69,11 +99,10 @@ def run_values(reader, values, expected, validation_time, settings=None):
         environment["TC_X509_AT"] = parsed_time.strftime("%Y%m%d%H%M%S")
         if expected[1]:
             environment["TC_X509_EXPECT_REVOCATION"] = expected[1]
-        completed = subprocess.run([str(reader), "/x509/path-corpus/case"], env=environment,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False)
-    if completed.returncode:
-        detail = completed.stderr.decode(errors="replace").strip().splitlines()
-        raise CaseFailure(detail[0] if detail else f"exit status {completed.returncode}")
+        try:
+            run_path_reader(reader, environment)
+        except AssertionError as error:
+            raise CaseFailure(str(error)) from error
 
 
 def limbo_settings(case):
@@ -83,7 +112,7 @@ def limbo_settings(case):
         # The library bound counts the target and every intermediate, up to
         # the reader capacity.
         settings["TC_X509_MAX_CERTIFICATES"] = str(
-            min(case["max_chain_depth"] + 1, MAX_CERTIFICATES))
+            min(case["max_chain_depth"] + 1, MAX_PATH_CERTIFICATES))
     purposes = case["extended_key_usage"]
     if len(purposes) > 1:
         raise AssertionError(f"Several extended key usages: {case['id']}")
@@ -100,11 +129,6 @@ def limbo_settings(case):
 
 
 def run_limbo_case(reader, case, expected):
-    if (expected[1] and
-            len(case["untrusted_intermediates"]) + len(case["trusted_certs"]) > MAX_CERTIFICATES):
-        raise AssertionError("Revocation signer inputs exceed the reader limit")
-    if len(case["crls"]) > MAX_CRLS:
-        raise AssertionError("CRL inputs exceed the reader limit")
     values = [("TC_X509_TARGET", der(case["peer_certificate"], "CERTIFICATE"))]
     for prefix, key, label in (
             ("TC_X509_CANDIDATE", "untrusted_intermediates", "CERTIFICATE"),
@@ -125,11 +149,13 @@ def combined_verdict(expected):
 
 
 def limbo_expectation(case):
-    """Return (path, revocation) for a case, or None for a reviewed skip."""
+    """Return the exact native (path, revocation) outcome for each case."""
     case_id = case["id"]
-    upstream = "valid" if case["expected_result"] == "SUCCESS" else "invalid"
-    if case_id in LIMBO_SKIPS:
-        return None
+    upstream = {"SUCCESS": "valid", "FAILURE": "invalid"}[case["expected_result"]]
+    if case_id in LIMBO_PATH_ONLY:
+        if upstream != "invalid":
+            raise AssertionError(f"Expected an application-level rejection: {case_id}")
+        return LIMBO_PATH_ONLY[case_id][0], None
     if case_id in LIMBO_REVOCATION_CASES:
         path, revocation, _ = LIMBO_REVOCATION_CASES[case_id]
         expected = (path, revocation)
@@ -147,22 +173,21 @@ def limbo_expectation(case):
 def check_limbo_tables(manifest):
     """Fail on table entries that name no case or overlap."""
     known = set(manifest)
-    tables = {"LIMBO_SKIPS": LIMBO_SKIPS, "LIMBO_DEVIATIONS": LIMBO_DEVIATIONS,
+    tables = {"LIMBO_PATH_ONLY": LIMBO_PATH_ONLY, "LIMBO_DEVIATIONS": LIMBO_DEVIATIONS,
               "LIMBO_FAILURE_STATUS": LIMBO_FAILURE_STATUS,
               "LIMBO_REVOCATION_CASES": LIMBO_REVOCATION_CASES}
     for name, table in tables.items():
         if not set(table) <= known:
             raise AssertionError(f"{name} names unknown cases: {sorted(set(table) - known)}")
-    if set(LIMBO_SKIPS) & (set(LIMBO_DEVIATIONS) | set(LIMBO_FAILURE_STATUS) |
+    if set(LIMBO_PATH_ONLY) & (set(LIMBO_DEVIATIONS) | set(LIMBO_FAILURE_STATUS) |
                            set(LIMBO_REVOCATION_CASES)):
-        raise AssertionError("A skipped x509-limbo case also has an expectation")
+        raise AssertionError("Overlapping path-only and whole-case expectations")
     if set(LIMBO_FAILURE_STATUS) & set(LIMBO_DEVIATIONS):
         raise AssertionError("A deviation also has a failure status")
-    for case_id, (status, reason) in {**LIMBO_DEVIATIONS, **LIMBO_FAILURE_STATUS}.items():
+    reviewed = {**LIMBO_DEVIATIONS, **LIMBO_FAILURE_STATUS, **LIMBO_PATH_ONLY}
+    for case_id, (status, reason) in reviewed.items():
         if status not in PATH_STATUSES or not reason:
             raise AssertionError(f"Incomplete review entry: {case_id}")
-    if any(not reason for reason in LIMBO_SKIPS.values()):
-        raise AssertionError("A skipped x509-limbo case has no reason")
 
 
 def load_limbo(corpus):
@@ -186,10 +211,6 @@ def checked_pkits_file(root, relative, expected_hash):
 
 
 def run_pkits_case(reader, root, case):
-    if len(case["candidates"]) + len(case["anchors"]) > MAX_CERTIFICATES:
-        raise AssertionError("Revocation signer inputs exceed the reader limit")
-    if len(case["crls"]) > MAX_CRLS:
-        raise AssertionError("CRL inputs exceed the reader limit")
     hashes = case["sha256"]
     values = [("TC_X509_TARGET", checked_pkits_file(root, case["target"], hashes[case["target"]]))]
     for prefix, key in (("TC_X509_CANDIDATE", "candidates"),
@@ -205,12 +226,13 @@ def load_synthetic(corpus):
     data = (root / "manifest.json").read_bytes()
     if hashlib.sha256(data).hexdigest() != SYNTHETIC_MANIFEST_SHA256:
         raise AssertionError("Synthetic X.509 manifest changed")
-    entries = {entry["file"]: entry for entry in json.loads(data)["entries"]}
+    manifest = json.loads(data)
+    entries = {entry["file"]: entry for entry in manifest["entries"]}
     scenarios = {name: entry for name, entry in entries.items()
                  if name.startswith("path_violations/") and "openssl_verify" in entry}
     if scenarios.keys() != SYNTHETIC_CASES.keys():
         raise AssertionError("Synthetic path_violations scenarios are not all reviewed")
-    return root, entries, scenarios
+    return root, entries, scenarios, manifest["validation_time"]
 
 
 def synthetic_file(root, entries, relative):
@@ -220,7 +242,7 @@ def synthetic_file(root, entries, relative):
     return der(data.decode("ascii"), "CERTIFICATE")
 
 
-def run_synthetic_case(reader, root, entries, name, entry, review):
+def run_synthetic_case(reader, root, entries, name, entry, review, validation_time):
     if entry["openssl_verify"] != review["openssl"]:
         raise AssertionError(f"Changed OpenSSL verdict: {name}")
     if review["status"] not in PATH_STATUSES or not review["reason"]:
@@ -233,7 +255,7 @@ def run_synthetic_case(reader, root, entries, name, entry, review):
         values.append((f"TC_X509_CANDIDATE_{index}", synthetic_file(root, entries, relative)))
     for index, relative in enumerate(review.get("anchors", chain[-1:])):
         values.append((f"TC_X509_ANCHOR_{index}", synthetic_file(root, entries, relative)))
-    run_values(reader, values, (review["status"], None), SYNTHETIC_VALIDATION_TIME,
+    run_values(reader, values, (review["status"], None), validation_time,
                review.get("settings"))
 
 
@@ -246,15 +268,24 @@ def main():
 
     manifest = load_limbo(args.corpus)
     check_limbo_tables(manifest)
-    counts = {"run": 0, "deviation": 0, "skip": 0}
+    check_candidate_rejections(args.reader)
+    outcomes = Counter()
+    pool_sizes = Counter()
+    counts = {"upstream": 0, "fail_closed": 0, "deviation": 0, "path_only": 0}
     for case_id, case in manifest.items():
         expected = limbo_expectation(case)
-        if expected is None:
-            counts["skip"] += 1
-            continue
-        counts["deviation" if case_id in LIMBO_DEVIATIONS else "run"] += 1
         try:
             run_limbo_case(args.reader, case, expected)
+            outcomes[expected[0]] += 1
+            pool_sizes[len(case["untrusted_intermediates"])] += 1
+            if case_id in LIMBO_PATH_ONLY:
+                counts["path_only"] += 1
+            elif case_id in LIMBO_DEVIATIONS:
+                counts["deviation"] += 1
+            elif "unsupported" in expected or "limit" in expected:
+                counts["fail_closed"] += 1
+            else:
+                counts["upstream"] += 1
         except CaseFailure as error:
             failures.append(f"x509-limbo {case_id} expected {expected}: {error}")
 
@@ -265,17 +296,28 @@ def main():
         except CaseFailure as error:
             failures.append(f"NIST PKITS {case_id}: {error}")
 
-    root, entries, scenarios = load_synthetic(args.corpus)
+    root, entries, scenarios, validation_time = load_synthetic(args.corpus)
     for name, entry in scenarios.items():
         try:
-            run_synthetic_case(args.reader, root, entries, name, entry, SYNTHETIC_CASES[name])
+            run_synthetic_case(args.reader, root, entries, name, entry, SYNTHETIC_CASES[name],
+                               validation_time)
         except CaseFailure as error:
             failures.append(f"synthetic {name} expected {SYNTHETIC_CASES[name]['status']}: {error}")
 
+    checked = sum(counts.values())
+    if checked != len(manifest):
+        failures.append(f"Only {checked} of {len(manifest)} paths verified")
+    if outcomes != {"valid": 253, "invalid": 134, "unsupported": 24, "limit": 10}:
+        failures.append(f"Changed x509-limbo path outcomes: {outcomes}")
+    if pool_sizes != {0: 129, 1: 68, 2: 215, 3: 4, 9: 1, 100: 4}:
+        failures.append(f"Changed x509-limbo candidate counts: {pool_sizes}")
     if failures:
         raise AssertionError("Native corpus cases failed:\n" + "\n".join(failures))
-    print(f"Checked {counts['run']} x509-limbo cases with the upstream verdict and "
-          f"{counts['deviation']} reviewed deviations; skipped {counts['skip']}")
+    candidates = sum(size * count for size, count in pool_sizes.items())
+    print(f"Presented {candidates} untrusted intermediate entries across {checked} paths")
+    print(f"Checked {checked} x509-limbo paths: {counts['upstream']} definitive matches, "
+          f"{counts['fail_closed']} unsupported or resource-limited rejections, "
+          f"{counts['deviation']} reviewed deviations, {counts['path_only']} path-only checks")
     print(f"Checked {len(PKITS_CASES)} NIST PKITS cases and {len(scenarios)} synthetic "
           f"path_violations scenarios")
 

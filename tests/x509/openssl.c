@@ -8,6 +8,7 @@
 #include "../../examples/x509_client.h"
 #include "munit.h"
 #include "test_util.h"
+#include <openssl/bn.h>
 #include <openssl/core_names.h>
 #include <openssl/conf.h>
 #include <openssl/ec.h>
@@ -104,6 +105,47 @@ static size_t certificate(EVP_PKEY* key, const EVP_MD* digest, uint8_t* der, siz
   size_t length = encode_certificate(cert, key, digest, der, capacity);
   X509_free(cert);
   return length;
+}
+
+/* RFC 5280 section 4.1.2.2 distinguishes issuer constraints from the
+ * reader's treatment of nonconforming serial numbers. */
+TC_TEST(serial_numbers)
+{
+  static const struct {
+    uint8_t magnitude[21];
+    size_t length;
+    int negative;
+    uint8_t encoded[21];
+    size_t encoded_length;
+  } cases[] = {
+      {{0}, 1, 0, {0}, 1},   {{1}, 1, 1, {0xff}, 1}, {{0x80}, 1, 0, {0, 0x80}, 2},
+      {{1}, 20, 0, {1}, 20}, {{1}, 21, 0, {1}, 21},
+  };
+  EVP_PKEY* key = EVP_EC_gen("prime256v1");
+  munit_assert_not_null(key);
+  X509* cert = make_certificate(key, "Serial number test", NULL);
+  TC_TLV_frame frames[16];
+  TC_bytes oids[8];
+  TC_X509_workspace workspace = {{frames, 16}, oids, 8};
+  uint8_t der[2048];
+  const TC_TLV_limits limits = {sizeof der, sizeof der, 128, 16};
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    BIGNUM* value = BN_bin2bn(cases[i].magnitude, (int)cases[i].length, NULL);
+    munit_assert_not_null(value);
+    BN_set_negative(value, cases[i].negative);
+    munit_assert_not_null(BN_to_ASN1_INTEGER(value, X509_get_serialNumber(cert)));
+    BN_free(value);
+    const size_t length = encode_certificate(cert, key, EVP_sha256(), der, sizeof der);
+    TC_X509_certificate parsed;
+    munit_assert_int(TC_X509_read((TC_bytes){der, length}, &limits, &workspace, &parsed), ==,
+                     TC_TLV_OK);
+    munit_assert_int(parsed.serial_negative, ==, cases[i].negative);
+    munit_assert_size(parsed.serial.length, ==, cases[i].encoded_length);
+    munit_assert_memory_equal(parsed.serial.length, parsed.serial.data, cases[i].encoded);
+  }
+  X509_free(cert);
+  EVP_PKEY_free(key);
+  return MUNIT_OK;
 }
 
 TC_TEST(signatures)
@@ -800,7 +842,7 @@ TC_TEST(paths)
   TC_X509_certificate parsed[4];
   TC_bytes encoded_path[3];
   TC_X509_trust_anchor anchor;
-  unsigned group, scenario, source, i, calls = 0;
+  unsigned group, scenario, parse_der, i, calls = 0;
   TC_X509_signature_provider provider = {verify, &calls, NULL};
   TC_X509_extension_summary summaries[3];
   tc_x509_path_input input = {
@@ -878,8 +920,8 @@ TC_TEST(paths)
       }
       anchor.name = parsed[0].subject;
       anchor.public_key = parsed[0].public_key;
-      for (source = 0; source < 2; ++source) {
-        input.certificates = source ? NULL : parsed + 1;
+      for (parse_der = 0; parse_der < 2; ++parse_der) {
+        input.certificates = parse_der ? NULL : parsed + 1;
         work = 1000000;
         if (scenario < 8)
           munit_assert_int(verify_chain(certs, NULL, 0, 0), ==, scenario == 0);
@@ -889,7 +931,7 @@ TC_TEST(paths)
         munit_assert_int(accepted, ==, scenario < 2 || scenario >= 8);
         if (accepted) {
           munit_assert_uint(calls, ==, 3);
-          if (source && scenario == 0) {
+          if (parse_der && scenario == 0) {
             size_t required = 1000000 - work, budget = required - 1;
             int checked = 99;
             munit_assert_int(tc_x509_path_basic(fresh(&input), &names, &budget, &checked), ==,
@@ -981,10 +1023,10 @@ TC_TEST(paths)
         TC_X509_policy_mapping mappings[8];
         TC_bytes policies[8];
         TC_X509_certificate certificate_cache[4];
-        TC_X509_extension_summary summaries[4];
+        TC_X509_extension_summary cached_summaries[4];
         TC_X509_path_workspace workspace =
             TC_X509_PATH_WORKSPACE_INIT(frames, oids, left, right, used, nodes, edges, expected,
-                                        mappings, policies, certificate_cache, summaries);
+                                        mappings, policies, certificate_cache, cached_summaries);
         TC_X509_path_options options;
         TC_X509_path_report result, unchanged;
         TC_X509_path_status wanted = TC_X509_PATH_INVALID;
@@ -1514,6 +1556,7 @@ TC_TEST(crl_signer_key_usage)
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
+      {"/serial-numbers", serial_numbers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/ecdsa", signatures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/paths", paths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #if TC_ENABLE_X509_REVOCATION

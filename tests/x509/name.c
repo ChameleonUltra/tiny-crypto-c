@@ -376,15 +376,26 @@ TC_TEST(unicode_names)
   TC_bytes left = {utf8, sizeof utf8}, right = {bmp, sizeof bmp};
   size_t work = 10000;
   int equal = 99;
-  munit_assert_int(TC_X509_name_equal(left, right, &bounds, &workspace, &work, &equal), ==,
-                   TC_TLV_OK);
+  const uint8_t ascii[] = {0x30, 13, 0x31, 11, 0x30, 9, 6, 3, 0x55, 4, 3, 0x0c, 2, 'A', ' '};
+  const uint8_t lower[] = {0x30, 13, 0x31, 11, 0x30, 9, 6, 3, 0x55, 4, 3, 0x1e, 2, 0, 'a'};
+  const TC_bytes upper_name = {ascii, sizeof ascii}, lower_name = {lower, sizeof lower};
+  munit_assert_int(TC_X509_name_equal(upper_name, lower_name, &bounds, &workspace, &work, &equal),
+                   ==, TC_TLV_OK);
   munit_assert_int(equal, ==, 1);
-  right.data = decomposed;
-  right.length = sizeof decomposed;
-  work = 10000;
-  munit_assert_int(TC_X509_name_equal(left, right, &bounds, &workspace, &work, &equal), ==,
-                   TC_TLV_OK);
-  munit_assert_int(equal, ==, 1);
+  const TC_bytes variants[] = {left, right, {decomposed, sizeof decomposed}, upper_name};
+  for (size_t i = 0; i < sizeof variants / sizeof *variants; ++i) {
+    work = 10000;
+    equal = 99;
+    TC_TLV_result result =
+        TC_X509_name_equal(variants[i], left, &bounds, &workspace, &work, &equal);
+#if TC_X509_NAME_UNICODE
+    munit_assert_int(result, ==, TC_TLV_OK);
+    munit_assert_int(equal, ==, i != 3);
+#else
+    munit_assert_int(result, ==, TC_TLV_UNSUPPORTED);
+    munit_assert_int(equal, ==, 99);
+#endif
+  }
   return MUNIT_OK;
 }
 

@@ -309,11 +309,10 @@ TC_X509_path_status TC_X509_path_validate(const TC_bytes* chain, size_t count,
  * TC_X509_path_validate, with these additions. INVALID for an x509_unusable
  * anchor. certificatePolicies, policyConstraints, inhibitAnyPolicy and
  * nameConstraints in anchor->extensions are ignored (RFC 5914 section 2.6).
- * UNSUPPORTED
- * for an unimplemented critical anchor extension, or for a path control in
- * the anchor's extension spans that its record fields omit (see
- * TC_X509_store_anchor). ERROR for unknown policy_flags or replaced_controls
- * bits. */
+ * UNSUPPORTED for an unimplemented critical anchor extension, a missing
+ * normalized path control, or a normalized path length above an unreplaced
+ * extension limit (see TC_X509_store_anchor). ERROR for unknown policy_flags
+ * or replaced_controls bits. */
 TC_X509_path_status TC_X509_path_validate_with_anchor(const TC_bytes* chain, size_t count,
                                                       const TC_X509_store_anchor* anchor,
                                                       const TC_X509_path_options* options,

@@ -12,7 +12,7 @@
 static const uint8_t any_oid[] = {0x55, 0x1d, TC_PKI_EXT_CERTIFICATE_POLICIES, 0};
 static int is_any(TC_bytes oid)
 {
-  return oid.length == sizeof any_oid && memcmp(oid.data, any_oid, sizeof any_oid) == 0;
+  return tc_pki_equal(oid, (TC_bytes){any_oid, sizeof any_oid});
 }
 static TC_TLV_result equal(TC_bytes a, TC_bytes b, size_t* work, int* same)
 {
@@ -490,7 +490,7 @@ static TC_TLV_result qualifier_next(TC_TLV_reader* reader, TC_TLV_limits* budget
 static TC_TLV_result qualifier_contents(const TC_TLV_element* element, size_t depth,
                                         const TC_TLV_limits* budget, TC_TLV_reader* reader)
 {
-  if (!tc_tlv_tag_is(element, 0x30))
+  if (!tc_tlv_tag_is(element, TC_ASN1_SEQUENCE))
     return TC_TLV_INVALID;
   if (depth > budget->max_depth)
     return TC_TLV_LIMIT;
@@ -538,7 +538,7 @@ static TC_TLV_result user_notice(TC_bytes encoded, const TC_TLV_limits* limits, 
     return TC_TLV_OK;
   if (result != TC_TLV_OK)
     return result;
-  if (tc_tlv_tag_is(&element, 0x30)) {
+  if (tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE)) {
     result = qualifier_contents(&element, 2, &budget, &reference);
     if (result != TC_TLV_OK)
       return result;

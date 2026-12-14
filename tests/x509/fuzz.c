@@ -629,11 +629,11 @@ int LLVMFuzzerTestOneInput(const uint8_t* data, size_t length)
 {
   TC_TLV_frame frames[16];
   TC_bytes oids[64];
-  TC_X509_workspace workspace = {{frames, 16}, oids, 64};
+  TC_X509_workspace parser = {{frames, 16}, oids, 64};
   TC_TLV_limits limits = {32768, 32768, 2048, 16};
   TC_X509_certificate certificate, saved;
   TC_X509_public_key key;
-  TC_X509_basic_constraints constraints;
+  TC_X509_basic_constraints basic;
   TC_PIV_CHUID chuid, old_chuid;
   TC_PIV_CVC cvc, old_cvc;
   TC_TLV_reader reader;
@@ -896,13 +896,13 @@ int LLVMFuzzerTestOneInput(const uint8_t* data, size_t length)
   }
   memset(&certificate, 0xa5, sizeof certificate);
   saved = certificate;
-  result = TC_X509_read((TC_bytes){data, length}, &limits, &workspace, &certificate);
+  result = TC_X509_read((TC_bytes){data, length}, &limits, &parser, &certificate);
   fuzz_path(data, length, result == TC_TLV_OK ? &certificate : NULL);
   if (result == TC_TLV_OK) {
     if (certificate.encoded.data != data || certificate.encoded.length != length ||
         certificate.version < 1 || certificate.version > 3)
       abort();
-    fuzz_certificate_anchor(&certificate, &limits, &workspace);
+    fuzz_certificate_anchor(&certificate, &limits, &parser);
     if (TC_X509_extensions_init(&reader, certificate.extensions, &limits) != TC_TLV_OK)
       abort();
     while ((result = TC_X509_extension_next(&reader, &extension)) == TC_TLV_OK) {
@@ -924,7 +924,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* data, size_t length)
   } else if (memcmp(&certificate, &saved, sizeof certificate))
     abort();
   (void)TC_X509_subject_public_key((TC_bytes){data, length}, &key);
-  (void)TC_X509_basic_constraints_read((TC_bytes){data, length}, &limits, &constraints);
+  (void)TC_X509_basic_constraints_read((TC_bytes){data, length}, &limits, &basic);
   (void)TC_X509_key_usage_read((TC_bytes){data, length}, &limits, &usage);
   {
     TC_X509_authority_key_identifier identifier, old_identifier;

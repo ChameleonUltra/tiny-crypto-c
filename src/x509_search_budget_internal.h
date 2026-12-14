@@ -4,9 +4,9 @@
 #define TC_X509_SEARCH_BUDGET_INTERNAL_H_
 #include <tiny_crypto/x509_path.h>
 
-/* Checked path discovery using the caller's remaining work instead of
- * options.max_work. Work must be disjoint from inputs, scratch and out.
- * Storage preflight failures leave work unchanged; search failures consume it.
+/* The caller's remaining work overrides options.max_work for this search.
+ * Keep work disjoint from inputs, scratch and out.
+ * Storage preflight failures leave work unchanged. Search failures consume it.
  * Returned work_used covers this call only. */
 TC_X509_path_status tc_x509_path_build_work(TC_bytes target, const TC_X509_store_source* source,
                                             const TC_X509_path_options* options,

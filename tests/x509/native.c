@@ -112,11 +112,14 @@ TC_TEST(signatures)
         ++key.key.length;
       }
       if (kind == 2) {
-        ++resolved.salt_length;
-        work = WORK_BUDGET;
-        munit_assert_int(TC_X509_signature_verify_digest(computed, &resolved, signed_value, &key,
-                                                         &provider, &work),
-                         ==, TC_X509_SIGNATURE_INVALID);
+        const uint32_t wrong_lengths[] = {DIGEST_BYTES + 1, UINT32_C(65536) + DIGEST_BYTES};
+        for (size_t i = 0; i < sizeof wrong_lengths / sizeof *wrong_lengths; ++i) {
+          resolved.salt_length = wrong_lengths[i];
+          work = WORK_BUDGET;
+          munit_assert_int(TC_X509_signature_verify_digest(computed, &resolved, signed_value, &key,
+                                                           &provider, &work),
+                           ==, TC_X509_SIGNATURE_INVALID);
+        }
       }
     }
     for (size_t split = 0; split <= sizeof message; ++split) {
