@@ -33,6 +33,7 @@ configure_case(renamed_value "TINY_CRYPTO_AES_SBOX was renamed to TINY_CRYPTO_AE
   -DTINY_CRYPTO_AES_SBOX:STRING=table)
 configure_case(removed "TINY_CRYPTO_ZEROIZE was removed" -DTINY_CRYPTO_ZEROIZE=OFF)
 configure_case(misspelled "TINY_CRYPTO_ENABLE_AESS is not an option" -DTINY_CRYPTO_ENABLE_AESS=ON)
+configure_case(test_only "TINY_CRYPTO_AES_CAVP is not an option" -DTINY_CRYPTO_AES_CAVP=ON)
 configure_case(registered ""
   -DTINY_CRYPTO_ENABLE_AES:STRING=ON -DTINY_CRYPTO_AES_ENABLE_CBC=OFF
   -DTINY_CRYPTO_TEST_FULL:BOOL=OFF)

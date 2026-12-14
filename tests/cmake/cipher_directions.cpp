@@ -11,7 +11,7 @@ using tiny_crypto::DES;
 
 template <class Cipher>
 constexpr auto has_decrypt_ecb(int)
-    -> decltype(std::declval<Cipher&>().decrypt_ecb(nullptr), bool{})
+    -> decltype(std::declval<Cipher&>().decrypt_ecb(tiny_crypto::buffer{}), bool{})
 {
   return true;
 }

@@ -34,8 +34,23 @@ tc_register_definition(TC_RESOURCE_PROFILE ${tc_profile_index})
 # cross-compiling. A default is a resource-profile value, or the name of the
 # feature whose value it follows (TC_TAF_ENABLE_* follow the trust-anchor
 # format).
-file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../src/tiny_crypto/config.h" tc_profile_entries
-  REGEX "^#define TC_[A-Z0-9_]+ TC_(PROFILE_VALUE|[A-Z0-9_]+$)")
+set(tc_config_dir "${CMAKE_CURRENT_LIST_DIR}/../src/tiny_crypto")
+set(tc_config_headers "${tc_config_dir}/config.h")
+file(STRINGS "${tc_config_dir}/config.h" tc_config_sections
+  REGEX "^#include \"config_[a-z0-9_]+[.]h\"$")
+foreach(section IN LISTS tc_config_sections)
+  string(REGEX REPLACE "^#include \"([^\"]+)\"$" "\\1" name "${section}")
+  list(APPEND tc_config_headers "${tc_config_dir}/${name}")
+endforeach()
+set(tc_config_inputs ${tc_config_headers} "${tc_config_dir}/build_config.h"
+  "${tc_config_dir}/resource_profile.h" "${tc_config_dir}/common.h")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${tc_config_inputs})
+set(tc_profile_entries)
+foreach(header IN LISTS tc_config_headers)
+  file(STRINGS "${header}" entries
+    REGEX "^#define TC_[A-Z0-9_]+ TC_(PROFILE_VALUE|[A-Z0-9_]+$)")
+  list(APPEND tc_profile_entries ${entries})
+endforeach()
 foreach(entry IN LISTS tc_profile_entries)
   if(entry MATCHES "^#define (TC_[A-Z0-9_]+) (TC_[A-Z0-9_]+)$")
     set(tc_profile_follows_${CMAKE_MATCH_1} ${CMAKE_MATCH_2})

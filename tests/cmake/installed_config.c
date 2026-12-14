@@ -2,6 +2,7 @@
 /* Compiled against the installed headers with no -D definitions. The
  * installed build_config.h must supply the library's configuration: SHA-384
  * and PIV SM cipher suite 7, which the default header profile omits. */
+#include <tiny_crypto/drbg.h>
 #include <tiny_crypto/hash.h>
 #include <tiny_crypto/des.h>
 #include <tiny_crypto/piv_sm.h>
@@ -15,8 +16,15 @@
 #error "The installed PIV SM layout differs from the library"
 #endif
 
+#if TC_DRBG_MAX_ENTROPY_BYTES != 48 || TC_MIN_TAG_LEN != 12 || TC_HMAC_MIN_TAG_LEN != 18 ||        \
+    !TC_ECDSA_SIGN_VERIFY || TC_AES_CAVP
+#error "The installed headers lost the entropy bound or signing and tag policies"
+#endif
+
 int main(void)
 {
+  if (sizeof(((TC_DRBG*)0)->input) != 48)
+    return 1;
   /* FIPS 180-4 example: SHA-384("abc"). */
   static const uint8_t expected[TC_SHA384_DIGESTLEN] = {
       0xcb, 0x00, 0x75, 0x3f, 0x45, 0xa3, 0x5e, 0x8b, 0xb5, 0xa0, 0x3d, 0x69,

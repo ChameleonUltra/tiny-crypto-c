@@ -48,6 +48,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
   add_test(NAME test_resource_profiles COMMAND ${CMAKE_COMMAND}
     -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/resource-profiles
     -DC_COMPILER=${CMAKE_C_COMPILER} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/resource_profiles.cmake)
+  add_test(NAME test_source_archive COMMAND ${CMAKE_COMMAND}
+    -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/source-archive
+    -DC_COMPILER=${CMAKE_C_COMPILER} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/source_archive.cmake)
   if(NOT MSVC)
     add_test(NAME test_trust_anchor_options COMMAND ${CMAKE_COMMAND}
       -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
@@ -55,7 +58,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
       -DC_COMPILER=${CMAKE_C_COMPILER}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/trust_anchor_options.cmake)
   endif()
-  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(TINY_CRYPTO_TEST_FULL)
+    find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+  else()
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+  endif()
   if(Python3_Interpreter_FOUND)
     add_test(NAME test_benchmark_report
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_benchmark_report.py)
@@ -63,6 +70,14 @@ if(TINY_CRYPTO_BUILD_TESTS)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_unicode_tables.py)
     add_test(NAME test_package_boundaries
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_package_boundaries.py)
+    add_test(NAME test_twic_scqtl_integrity
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_twic_scqtl.py --check)
+    if(UNIX AND NOT CMAKE_CROSSCOMPILING)
+      add_test(NAME test_twic_scqtl_replay
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_twic_scqtl.py
+          --build --cc "${CMAKE_C_COMPILER}" --pmo)
+      set_tests_properties(test_twic_scqtl_replay PROPERTIES LABELS extended PROCESSORS 4)
+    endif()
     add_test(NAME test_vector_manifests
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_vector_manifests.py)
     add_test(NAME test_cavp_rsp
@@ -92,11 +107,17 @@ if(TINY_CRYPTO_BUILD_TESTS)
       if(tc_feature_size)
         set(tc_feature_build_size --size ${tc_feature_size})
       endif()
-      add_test(NAME test_single_features
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/feature_builds.py
-          --cc ${CMAKE_C_COMPILER} --nm ${CMAKE_NM} ${tc_feature_build_cxx} ${tc_feature_build_size}
-          --binary-dir ${CMAKE_CURRENT_BINARY_DIR}/single-features)
-      set_tests_properties(test_single_features PROPERTIES LABELS extended)
+      set(tc_feature_shards 8)
+      math(EXPR tc_feature_last_shard "${tc_feature_shards} - 1")
+      foreach(shard RANGE ${tc_feature_last_shard})
+        set(test_name test_single_features_${shard})
+        add_test(NAME ${test_name}
+          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/feature_builds.py
+            --cc ${CMAKE_C_COMPILER} --nm ${CMAKE_NM} ${tc_feature_build_cxx} ${tc_feature_build_size}
+            --shard ${shard} ${tc_feature_shards}
+            --binary-dir ${CMAKE_CURRENT_BINARY_DIR}/single-features/${shard})
+        set_tests_properties(${test_name} PROPERTIES LABELS extended TIMEOUT 600 PROCESSORS 4)
+      endforeach()
     endif()
     add_test(NAME test_doc_sync
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_doc_sync.py)
@@ -109,6 +130,15 @@ if(TINY_CRYPTO_BUILD_TESTS)
     endif()
   endif()
 
+  if(NOT MSVC AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND
+     CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_test(NAME test_enum_width COMMAND ${CMAKE_COMMAND}
+      -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/enum-width
+      -DC_COMPILER=${CMAKE_C_COMPILER}
+      -DCXX_COMPILER=${CMAKE_CXX_COMPILER}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/enum_width.cmake)
+  endif()
   add_test(NAME test_installed_consumer
     COMMAND ${CMAKE_COMMAND}
       -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
@@ -139,6 +169,12 @@ if(TINY_CRYPTO_BUILD_TESTS)
         -DC_COMPILER=${CMAKE_C_COMPILER} -DSBOX=${sbox} -DSBOX_VALUE=${value}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/benchmark_profile.cmake)
   endforeach()
+  add_test(NAME test_benchmark_piv_sm
+    COMMAND ${CMAKE_COMMAND}
+      -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/benchmark-piv-sm
+      -DC_COMPILER=${CMAKE_C_COMPILER} -DPIV_SM=ON
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/benchmark_profile.cmake)
 
   add_test(NAME test_reject_des_without_consumer
     COMMAND ${CMAKE_COMMAND}
@@ -192,7 +228,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endif()
 
   # µunit uses C11 atomics when Clang exposes them in C99 mode. Keep the
-  # vendored source unchanged and suppress that extension warning locally.
+  # extension warning suppression local to the vendored test runner.
   if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     set_source_files_properties(tests/support/munit.c PROPERTIES
       COMPILE_OPTIONS -Wno-c11-extensions)
@@ -212,7 +248,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
       tc_add_test_library(${ec_library} src/common.c ${tc_hash_sources} src/ec.c)
       target_compile_definitions(${ec_library} PUBLIC
         TC_TEST_MSAN_SECRET=1 ${tc_secret_hash_definitions}
-        TC_ENABLE_RSA=0
+        TC_ENABLE_RSA=0 TC_EC_ENABLE_POINT_OPS=1
         TC_ENABLE_EC=1 TC_EC_ENABLE_KEYGEN=1 TC_EC_ENABLE_USE=1
         TC_EC_ENABLE_P192=0 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1 TC_EC_ENABLE_P521=1
         TC_EC_ENABLE_BRAINPOOL_P256=1 TC_EC_ENABLE_BRAINPOOL_P384=1
@@ -247,6 +283,35 @@ if(TINY_CRYPTO_BUILD_TESTS)
     endforeach()
   endif()
   tc_add_c_test(test_support_hex tiny-crypto-c-test tests/support/hex_test.c)
+  set(tc_ffi_identity_sources ffi/identity.c src/aamva.c src/credential_text_internal.c
+    src/fascn.c src/twic_uuid.c)
+  set(tc_ffi_identity_definitions TC_FFI_BUILD TC_ENABLE_AAMVA=1 TC_ENABLE_FASCN=1 TC_ENABLE_TWIC_UUID=1)
+  tc_add_c_test(test_ffi_results tiny-crypto-c-test tests/ffi/results.c
+    ffi/apdu.c src/apdu_encode.c src/apdu_response.c src/apdu_channel.c
+    ffi/hash.c ffi/mac.c ffi/cipher.c ffi/stream.c ffi/osdp_sc.c ffi/an10922.c
+    ${tc_ffi_identity_sources} src/twic_cipher.c src/twic_tpk.c src/tlv.c src/tlv_walk.c)
+  # Compile the adapter with independent one-shot and streaming selections.
+  target_compile_definitions(test_ffi_results PRIVATE ${tc_ffi_identity_definitions}
+    TC_ENABLE_APDU=1
+    TC_ENABLE_TLV=1 TC_ENABLE_TWIC_TPK=1 TC_ENABLE_TWIC_OBJECT_CRYPTO=1
+    TC_SHA256_PUBLIC_ONESHOT=0 TC_SHA384_PUBLIC_STREAM=0
+    TC_HMAC_SHA256_GENERATE_ONESHOT=0 TC_HMAC_SHA384_GENERATE_STREAM=0
+    TC_KMAC256_GENERATE_ONESHOT=0 TC_DES_ISO9797_ALG3_TDEA2_GENERATE_PADDINGS=0
+    TC_DES_ISO9797_ALG3_TDEA2_GENERATE_ONESHOT_PADDINGS=7
+    TC_DES_ISO9797_ALG3_TDEA2_GENERATE_STREAM_PADDINGS=4)
+  target_include_directories(test_ffi_results PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  # Keep UUID comparison independent of public UUID reading and exercise
+  # its disabled path when only the FASC-N decoder is missing.
+  set(tc_identity_read 17)   # AAMVA subfile + UUID read
+  set(tc_identity_write 98)  # AAMVA field + UUID write + match
+  set(tc_identity_match 68)  # FASC-N read + UUID match
+  foreach(profile IN ITEMS read write match)
+    set(target test_ffi_identity_${profile})
+    tc_add_c_test(${target} tiny-crypto-c-test tests/ffi/identity_profiles.c ${tc_ffi_identity_sources})
+    target_compile_definitions(${target} PRIVATE ${tc_ffi_identity_definitions}
+      TC_CREDENTIAL_FORMAT_OPERATIONS=${tc_identity_${profile}})
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  endforeach()
   tc_add_c_test(test_support_record tiny-crypto-c-test tests/support/record_test.c)
   target_compile_definitions(test_support_record PRIVATE
     TC_TEST_RECORD_DIR="${CMAKE_CURRENT_BINARY_DIR}")
@@ -261,10 +326,18 @@ if(TINY_CRYPTO_BUILD_TESTS)
   target_compile_definitions(test_rsa_oaep PRIVATE TC_ENABLE_RSA=1)
   tc_add_c_test(test_rsa_oaep_arguments tiny-crypto-c-test tests/rsa/oaep_arguments.c ${tc_rsa_sources})
   target_compile_definitions(test_rsa_oaep_arguments PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1)
-  tc_add_c_test(test_rsa_work tiny-crypto-c-test tests/rsa/work.c ${tc_rsa_sources})
-  target_compile_definitions(test_rsa_work PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1)
-  tc_add_c_test(test_rsa_work_small tiny-crypto-c-test tests/rsa/work.c ${tc_rsa_sources})
-  target_compile_definitions(test_rsa_work_small PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_RSA_SMALL=1)
+  function(tc_add_rsa_work_test target)
+    tc_add_c_test_executable(${target} tiny-crypto-c-test tests/rsa/work.c ${tc_rsa_sources})
+    target_compile_definitions(${target} PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 ${ARGN})
+    # Share one deterministic key per suite. Match the platforms where munit disables fork.
+    if(WIN32 OR EMSCRIPTEN)
+      tc_register_munit(${target} ${target})
+    else()
+      tc_register_munit(${target} ${target} --no-fork)
+    endif()
+  endfunction()
+  tc_add_rsa_work_test(test_rsa_work)
+  tc_add_rsa_work_test(test_rsa_work_small TC_RSA_SMALL=1)
   foreach(feature AES TLV EC)
     tc_add_c_test(test_direct_${feature}_consumer test_direct_${feature} tests/default_profile.c)
   endforeach()
@@ -296,6 +369,13 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_EC_ENABLE_P384=$<NOT:$<STREQUAL:${sm_profile},cs2>>
     TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_ENABLE_PIV_CVC=1
     TC_ENABLE_APDU=1 TC_ENABLE_PIV_COMMAND=1 TC_ENABLE_TWIC=1 TC_ENABLE_PIV_SM_APDU=1)
+  if(sm_profile MATCHES "^(dual|cs2|cs7)$")
+    tc_add_c_test(test_ffi_piv_sm${sm_suffix} tiny-crypto-c-test-piv-sm${sm_suffix}
+      tests/ffi/piv_sm.c ffi/piv_sm.c)
+    target_compile_definitions(test_ffi_piv_sm${sm_suffix} PRIVATE TC_FFI_BUILD
+      TC_TEST_PIV_SM_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/piv/synthetic/sm")
+    target_include_directories(test_ffi_piv_sm${sm_suffix} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  endif()
   tc_add_c_test(test_piv_sm${sm_suffix} tiny-crypto-c-test-piv-sm${sm_suffix} tests/piv/sm.c)
   tc_add_c_test(test_piv_sm_apdu${sm_suffix} tiny-crypto-c-test-piv-sm${sm_suffix}
     tests/piv/sm_apdu.c tests/support/sm_card.c tests/support/sm_card_session.c)
@@ -365,12 +445,13 @@ if(TINY_CRYPTO_BUILD_TESTS)
   foreach(small 0 1)
     tc_add_test_library(tiny-crypto-c-test-ec-${small} src/common.c src/ec.c ${tc_rsa_sources} src/tlv.c src/tlv_walk.c src/der.c src/x509_key.c src/pki_key.c src/pki_tree.c src/hash_info.c)
     target_compile_definitions(tiny-crypto-c-test-ec-${small} PUBLIC
-      TC_ENABLE_EC=1 TC_EC_ENABLE_P192=1 TC_EC_SMALL=${small} TC_ENABLE_AES=0 TC_ENABLE_SHA256=0
+      TC_ENABLE_EC=1 TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P521=1 TC_EC_SMALL=${small}
+      TC_ENABLE_AES=0 TC_ENABLE_SHA256=0
       TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_RSA_SMALL=${small}
       TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_ENABLE_X509=1)
     tc_add_c_test(test_ec_${small} tiny-crypto-c-test-ec-${small} tests/ec/test.c)
-    tc_add_c_test(test_ecdsa_reader_${small} tiny-crypto-c-test-ec-${small} tests/ec/signature_reader.c)
-    tc_add_c_test(test_nist_dss_ec_reader_${small} tiny-crypto-c-test-ec-${small} tests/ec/nist_dss_reader.c)
+    tc_add_c_test_executable(test_ecdsa_reader_${small} tiny-crypto-c-test-ec-${small} tests/ec/signature_reader.c)
+    tc_add_c_test_executable(test_nist_dss_ec_reader_${small} tiny-crypto-c-test-ec-${small} tests/ec/nist_dss_reader.c)
     tc_add_c_test(test_arithmetic_${small} tiny-crypto-c-test-ec-${small} tests/ec/arithmetic.c)
     # Sign-then-verify with a fault seam, with the check enabled and disabled.
     foreach(check 0 1)
@@ -420,27 +501,24 @@ if(TINY_CRYPTO_BUILD_TESTS)
       TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_ENABLE_X509=1 ${tc_mp_mode_${mode}})
     tc_add_c_test(test_ec_${mode} tiny-crypto-c-test-mp-${mode} tests/ec/test.c)
     tc_add_c_test(test_arithmetic_${mode} tiny-crypto-c-test-mp-${mode} tests/ec/arithmetic.c)
-    tc_add_c_test(test_ecdsa_reader_${mode} tiny-crypto-c-test-mp-${mode} tests/ec/signature_reader.c)
+    tc_add_c_test_executable(test_ecdsa_reader_${mode} tiny-crypto-c-test-mp-${mode} tests/ec/signature_reader.c)
     tc_add_c_test(test_rsa_public_${mode} tiny-crypto-c-test-mp-${mode} tests/rsa/public.c)
     tc_add_c_test(test_rsa_validation_${mode} tiny-crypto-c-test-mp-${mode} tests/rsa/validation.c)
     tc_add_c_test(test_rsa_inverse_${mode} tiny-crypto-c-test-mp-${mode} tests/rsa/inverse.c)
     tc_add_c_test(test_rsa_prime_${mode} tiny-crypto-c-test-mp-${mode} tests/rsa/prime.c)
-    tc_add_c_test(test_rsa_work_${mode} tiny-crypto-c-test tests/rsa/work.c ${tc_rsa_sources})
-    target_compile_definitions(test_rsa_work_${mode} PRIVATE
-      TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 ${tc_mp_mode_${mode}})
-    tc_add_c_test(test_rsa_signature_reader_${mode} tiny-crypto-c-test tests/rsa/signature_reader.c ${tc_rsa_sources})
+    tc_add_rsa_work_test(test_rsa_work_${mode} ${tc_mp_mode_${mode}})
+    tc_add_c_test_executable(test_rsa_signature_reader_${mode} tiny-crypto-c-test tests/rsa/signature_reader.c ${tc_rsa_sources})
     target_compile_definitions(test_rsa_signature_reader_${mode} PRIVATE
       TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 ${tc_mp_mode_${mode}})
     list(APPEND tc_ec_readers --ec-reader $<TARGET_FILE:test_ec_${mode}>)
     list(APPEND tc_ecdsa_readers --ecdsa-reader $<TARGET_FILE:test_ecdsa_reader_${mode}>)
-    set_tests_properties(test_ecdsa_reader_${mode} test_rsa_signature_reader_${mode}
-      PROPERTIES SKIP_REGULAR_EXPRESSION "No tests run, 1 .* skipped")
     list(APPEND tc_rsa_signature_readers
       --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader_${mode}>)
   endforeach()
   foreach(small 0 1)
-    tc_add_c_test(test_rsa_oaep_reader_${small} tiny-crypto-c-test tests/rsa/oaep_reader.c ${tc_rsa_sources})
+    tc_add_c_test_executable(test_rsa_oaep_reader_${small} tiny-crypto-c-test tests/rsa/oaep_reader.c ${tc_rsa_sources})
     target_compile_definitions(test_rsa_oaep_reader_${small} PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_RSA_SMALL=${small})
+    tc_register_munit(test_rsa_oaep_encrypt_${small} test_rsa_oaep_reader_${small})
   endforeach()
   foreach(curve 256 384)
     tc_add_test_library(tiny-crypto-c-test-ec-p${curve} src/common.c src/ec.c)
@@ -449,19 +527,47 @@ if(TINY_CRYPTO_BUILD_TESTS)
       TC_EC_ENABLE_P256=$<STREQUAL:${curve},256> TC_EC_ENABLE_P384=$<STREQUAL:${curve},384>)
     tc_add_c_test(test_ec_p${curve} tiny-crypto-c-test-ec-p${curve} tests/ec/test.c)
   endforeach()
+  tc_add_c_test(test_ffi_hkdf tiny-crypto-c-test tests/ffi/hkdf.c ffi/hkdf.c src/sskdf.c)
+  target_compile_definitions(test_ffi_hkdf PRIVATE TC_FFI_BUILD TC_ENABLE_SSKDF=1)
+  target_include_directories(test_ffi_hkdf PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  tc_add_c_test(test_ffi_x509_store tiny-crypto-c-test tests/ffi/x509_store.c
+    ffi/x509_store.c src/x509_store.c src/snapshot.c)
+  target_compile_definitions(test_ffi_x509_store PRIVATE TC_FFI_BUILD TC_ENABLE_X509_STORE_SNAPSHOT=1)
+  target_include_directories(test_ffi_x509_store PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  tc_add_c_test(test_ffi_ec tiny-crypto-c-test-ec-p256 tests/ffi/ec.c ffi/ec.c)
+  target_include_directories(test_ffi_ec PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  target_compile_definitions(test_ffi_ec PRIVATE TC_FFI_BUILD)
   tc_add_test_library(tiny-crypto-c-test-ec-extended src/common.c src/ec.c)
   target_compile_definitions(tiny-crypto-c-test-ec-extended PUBLIC
     TC_ENABLE_EC=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0
     TC_EC_ENABLE_P192=0 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1
     TC_EC_ENABLE_P521=1 TC_EC_ENABLE_BRAINPOOL_P256=1
     TC_EC_ENABLE_BRAINPOOL_P384=1 TC_EC_ENABLE_BRAINPOOL_P512=1)
-  tc_add_c_test(test_ec_extended tiny-crypto-c-test-ec-extended tests/ec/test.c)
+  tc_add_c_test(test_ec_extended tiny-crypto-c-test-ec-extended tests/ec/test.c
+    src/tlv.c src/tlv_walk.c src/der.c src/x509_key.c src/pki_key.c src/pki_tree.c src/hash_info.c)
+  target_compile_definitions(test_ec_extended PRIVATE TC_ENABLE_TLV=1 TC_ENABLE_DER=1
+    TC_ENABLE_X509_PUBLIC_KEY=1 TC_X509_PUBLIC_KEY_TYPES=TC_X509_KEY_TYPE_EC)
+  tc_add_c_test_executable(test_ecdsa_reader_extended tiny-crypto-c-test-ec-extended
+    tests/ec/signature_reader.c src/der.c src/tlv.c src/tlv_walk.c)
+  target_compile_definitions(test_ecdsa_reader_extended PRIVATE TC_ENABLE_DER=1 TC_ENABLE_TLV=1)
+  tc_add_test_library(tiny-crypto-c-test-ec-points src/common.c src/ec.c)
+  target_compile_definitions(tiny-crypto-c-test-ec-points PUBLIC
+    TC_ENABLE_EC=1 TC_EC_ENABLE_POINT_OPS=1 TC_EC_ENABLE_KEYGEN=0 TC_EC_ENABLE_USE=0
+    TC_ENABLE_AES=0 TC_ENABLE_SHA256=0 TC_EC_ENABLE_P256=0 TC_EC_ENABLE_P384=0
+    TC_EC_ENABLE_BRAINPOOL_P256=1)
+  tc_add_c_test(test_ec_points tiny-crypto-c-test-ec-points tests/ec/points.c)
+  if(tc_build_cpp_tests)
+    tc_add_linked_test(test_cpp_ec_points tiny-crypto-c-test-ec-points
+      tests/cpp/ec_points.cpp tests/cpp/main.cpp)
+    target_include_directories(test_cpp_ec_points PRIVATE tests/support)
+  endif()
   tc_add_test_library(tiny-crypto-c-test-ec-rfc6979
     src/common.c src/hash_core.c src/hash.c src/sha512.c src/ec.c)
   target_compile_definitions(tiny-crypto-c-test-ec-rfc6979 PUBLIC
     TC_ENABLE_EC=1 TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1 TC_EC_ENABLE_P521=1
     TC_ENABLE_SHA1=1 TC_ENABLE_SHA224=1 TC_ENABLE_SHA256=1 TC_ENABLE_SHA384=1 TC_ENABLE_SHA512=1)
   tc_add_c_test(test_ec_rfc6979 tiny-crypto-c-test-ec-rfc6979 tests/ec/rfc6979.c)
+  tc_add_linked_test(test_signed_image_example tiny-crypto-c-test-ec-rfc6979 examples/signed_image.c)
   if(Python3_Interpreter_FOUND)
     add_test(NAME test_ec_rfc6979_corpus
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ec/rfc6979_corpus.py
@@ -486,6 +592,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
         ${tc_ec_readers})
+    add_test(NAME test_wycheproof_ec_extended
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
+        --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
+        --ec-extended-reader $<TARGET_FILE:test_ec_extended>)
     add_test(NAME test_wycheproof_rsa_signatures
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
@@ -509,30 +619,49 @@ if(TINY_CRYPTO_BUILD_TESTS)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
         ${tc_primality_readers})
-    add_test(NAME test_wycheproof_primality_small
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
-        --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
-        --primality-reader $<TARGET_FILE:test_rsa_prime_1>)
-    # OAEP decryption dominates the Wycheproof run. Shards split it by limb
-    # width and modulus size. Together they cover every supported size.
+    # Interleave the expensive byte-limb cases so a worker can finish a
+    # bounded group without dropping the largest moduli.
+    function(tc_wycheproof_parts name parts timeout)
+      math(EXPR last "${parts} - 1")
+      foreach(i RANGE ${last})
+        add_test(NAME ${name}_${i}
+          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
+            --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR} --shard ${i} ${parts} ${ARGN})
+        set_tests_properties(${name}_${i} PROPERTIES LABELS extended TIMEOUT ${timeout})
+      endforeach()
+    endfunction()
+    # A single 2,878-bit candidate must finish every primality round on
+    # one reader. Give it headroom under byte-limb sanitizer builds.
+    tc_wycheproof_parts(test_wycheproof_primality_small 8 2400
+      --primality-reader $<TARGET_FILE:test_rsa_prime_1>)
     foreach(small 0 1)
       foreach(shard "1024;2048" "3072" "4096")
         string(REPLACE ";" "_" shard_name "${shard}")
-        set(shard_arguments)
+        set(name test_wycheproof_rsa_oaep_${small}_${shard_name})
+        set(shard_arguments --rsa-oaep-reader $<TARGET_FILE:test_rsa_oaep_reader_${small}>)
         foreach(bits IN LISTS shard)
           list(APPEND shard_arguments --rsa-oaep-key-size ${bits})
         endforeach()
-        add_test(NAME test_wycheproof_rsa_oaep_${small}_${shard_name}
-          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
-            --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR} ${shard_arguments}
-            --rsa-oaep-reader $<TARGET_FILE:test_rsa_oaep_reader_${small}>)
-        list(APPEND tc_wycheproof_oaep_shards test_wycheproof_rsa_oaep_${small}_${shard_name})
+        if(small AND shard_name STREQUAL "4096")
+          tc_wycheproof_parts(${name} 12 1200 ${shard_arguments})
+        elseif(small AND shard_name STREQUAL "3072")
+          tc_wycheproof_parts(${name} 8 1200 ${shard_arguments})
+        else()
+          add_test(NAME ${name}
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
+              --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR} ${shard_arguments})
+          set_tests_properties(${name} PROPERTIES LABELS extended)
+        endif()
       endforeach()
     endforeach()
     add_test(NAME test_wycheproof_ecdsa
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
         ${tc_ecdsa_readers})
+    add_test(NAME test_wycheproof_ecdsa_extended
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
+        --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
+        --ecdsa-extended-reader $<TARGET_FILE:test_ecdsa_reader_extended>)
   endif()
   set(TINY_CRYPTO_TEST_EC_CAVP_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/nist_ecccdh"
@@ -568,10 +697,26 @@ if(TINY_CRYPTO_BUILD_TESTS)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/nist_dss.py
           --rsa-dir ${TINY_CRYPTO_TEST_RSA_DSS_DIR}
           --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader>)
-      add_test(NAME test_nist_dss_rsa_keygen_validation
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/nist_dss.py
-          --rsa-dir ${TINY_CRYPTO_TEST_RSA_DSS_DIR}
-          --rsa-keygen-reader $<TARGET_FILE:test_rsa_keygen_reader>)
+      set(tc_keygen_command ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/nist_dss.py
+        --rsa-dir ${TINY_CRYPTO_TEST_RSA_DSS_DIR}
+        --rsa-keygen-reader $<TARGET_FILE:test_rsa_keygen_reader>)
+      if(TINY_CRYPTO_TEST_FULL)
+        add_test(NAME test_nist_dss_rsa_candidates
+          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/nist_dss.py
+            --rsa-dir ${TINY_CRYPTO_TEST_RSA_DSS_DIR}
+            --rsa-candidate-reader $<TARGET_FILE:test_rsa_prime_0>)
+        set_tests_properties(test_nist_dss_rsa_candidates PROPERTIES LABELS extended)
+        set(tc_keygen_shards 32)
+        math(EXPR tc_keygen_last "${tc_keygen_shards} - 1")
+        foreach(shard RANGE ${tc_keygen_last})
+          set(test_name test_nist_dss_rsa_keygen_validation_${shard})
+          add_test(NAME ${test_name} COMMAND ${tc_keygen_command}
+            --rsa-keygen-shard ${shard} ${tc_keygen_shards})
+          set_tests_properties(${test_name} PROPERTIES LABELS extended)
+        endforeach()
+      else()
+        add_test(NAME test_nist_dss_rsa_keygen_validation COMMAND ${tc_keygen_command})
+      endif()
     endif()
   endif()
   if(TINY_CRYPTO_TEST_EC_CAVP_DIR)
@@ -614,6 +759,15 @@ if(TINY_CRYPTO_BUILD_TESTS)
     foreach(example aes_ctr sha256 des_ctr kbkdf)
       tc_add_linked_test(test_example_${example} tiny-crypto-c-test examples/${example}.cpp)
       target_include_directories(test_example_${example} PRIVATE examples)
+    endforeach()
+    # Run setup in a fresh process so no earlier AES operation can prepare the tables.
+    foreach(profile runtime-sbox runtime-words)
+      string(REPLACE "-" "_" suffix "${profile}")
+      tc_add_linked_test(test_example_aes_ctr_${suffix} tiny-crypto-c-test-aes-${profile}
+        examples/aes_ctr.cpp)
+      tc_add_linked_test(test_example_aes_ctr_sketch_${suffix} tiny-crypto-c-test-aes-${profile}
+        tests/cpp/aes_ctr_sketch.cpp tests/cpp/main.cpp)
+      target_include_directories(test_example_aes_ctr_sketch_${suffix} PRIVATE examples tests/support)
     endforeach()
   endif()
   target_compile_definitions(test_drbg_cavp PRIVATE
@@ -674,15 +828,18 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endforeach()
   target_include_directories(test_idf_bootloader_hash PRIVATE
     tests/esp_idf/include ports/esp-idf/vendor/bootloader_support/private_include)
-  tc_add_c_test(test_idf_signed_rsa tiny-crypto-c-test
+  tc_add_c_test_executable(test_idf_signed_rsa tiny-crypto-c-test
     tests/esp_idf/signed_image.c ports/esp-idf/signed_update_rsa.c ${tc_rsa_sources})
-  tc_add_c_test(test_rsa_signature_reader tiny-crypto-c-test tests/rsa/signature_reader.c ${tc_rsa_sources})
+  tc_add_c_test(test_ffi_rsa tiny-crypto-c-test tests/ffi/rsa.c ffi/rsa.c ffi/rsa_operations.c ffi/rsa_keygen.c ${tc_rsa_sources})
+  target_compile_definitions(test_ffi_rsa PRIVATE TC_FFI_BUILD TC_ENABLE_RSA=1)
+  target_include_directories(test_ffi_rsa PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  tc_add_c_test_executable(test_rsa_signature_reader tiny-crypto-c-test tests/rsa/signature_reader.c ${tc_rsa_sources})
   target_compile_definitions(test_rsa_signature_reader PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1)
-  tc_add_c_test(test_rsa_signature_reader_small tiny-crypto-c-test tests/rsa/signature_reader.c ${tc_rsa_sources})
+  tc_add_c_test_executable(test_rsa_signature_reader_small tiny-crypto-c-test tests/rsa/signature_reader.c ${tc_rsa_sources})
   target_compile_definitions(test_rsa_signature_reader_small PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_RSA_SMALL=1)
-  tc_add_c_test(test_rsa_generation_reader tiny-crypto-c-test tests/rsa/generation_reader.c ${tc_rsa_sources})
+  tc_add_c_test_executable(test_rsa_generation_reader tiny-crypto-c-test tests/rsa/generation_reader.c ${tc_rsa_sources})
   target_compile_definitions(test_rsa_generation_reader PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1)
-  tc_add_c_test(test_rsa_keygen_reader tiny-crypto-c-test tests/rsa/keygen_reader.c ${tc_rsa_sources})
+  tc_add_c_test_executable(test_rsa_keygen_reader tiny-crypto-c-test tests/rsa/keygen_reader.c ${tc_rsa_sources})
   target_compile_definitions(test_rsa_keygen_reader PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1)
   target_compile_definitions(test_idf_signed_rsa PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1)
   target_include_directories(test_idf_signed_rsa PRIVATE tests/esp_idf/include
@@ -690,7 +847,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_test_library(tiny-crypto-c-test-idf-ec src/common.c ${tc_hash_sources} src/ec.c)
   target_compile_definitions(tiny-crypto-c-test-idf-ec PUBLIC
     TC_ENABLE_EC=1 TC_EC_ENABLE_P192=1 TC_ENABLE_SHA256=1 TC_ENABLE_AES=0)
-  tc_add_c_test(test_idf_ecdsa_image tiny-crypto-c-test-idf-ec
+  tc_add_c_test_executable(test_idf_ecdsa_image tiny-crypto-c-test-idf-ec
     tests/esp_idf/signed_image.c ports/esp-idf/signed_update_ecdsa.c)
   target_compile_definitions(test_idf_ecdsa_image PRIVATE TC_TEST_IDF_ECDSA=1 ESP_SECURE_BOOT_DIGEST_LEN=32)
   target_include_directories(test_idf_ecdsa_image PRIVATE tests/esp_idf/include
@@ -698,7 +855,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   set(TINY_CRYPTO_TEST_ESP_SIGNED_IMAGE "" CACHE FILEPATH "Espressif RSA-3072 signed application fixture")
   foreach(scheme rsa ecdsa)
     set(policy_target test_idf_image_policy_${scheme})
-    tc_add_c_test(${policy_target} tiny-crypto-c-test
+    tc_add_c_test_executable(${policy_target} tiny-crypto-c-test
       tests/esp_idf/policy.c ports/esp-idf/bootloader_hash.c
       ports/esp-idf/signed_update_${scheme}.c
       ports/esp-idf/vendor/bootloader_support/src/secure_boot_v2/secure_boot_signatures_app.c)
@@ -715,15 +872,16 @@ if(TINY_CRYPTO_BUILD_TESTS)
       ports/esp-idf/vendor/bootloader_support/src/secure_boot_v2)
     set_property(TARGET ${policy_target} PROPERTY C_STANDARD 11)
   endforeach()
+  set(TINY_CRYPTO_TEST_ESP_ECDSA192_IMAGE "" CACHE FILEPATH "Espressif P-192 signed application fixture")
+  set(TINY_CRYPTO_TEST_ESP_ECDSA256_IMAGE "" CACHE FILEPATH "Espressif P-256 signed application fixture")
   foreach(curve 192 256)
-    set(TINY_CRYPTO_TEST_ESP_ECDSA${curve}_IMAGE "" CACHE FILEPATH "Espressif P-${curve} signed application fixture")
     if(TINY_CRYPTO_TEST_ESP_ECDSA${curve}_IMAGE)
       if(NOT EXISTS "${TINY_CRYPTO_TEST_ESP_ECDSA${curve}_IMAGE}")
         message(FATAL_ERROR "Signed ECDSA application fixture does not exist: ${TINY_CRYPTO_TEST_ESP_ECDSA${curve}_IMAGE}")
       endif()
-      add_test(NAME test_idf_ecdsa${curve}_image COMMAND test_idf_ecdsa_image
+      tc_register_munit(test_idf_ecdsa${curve}_image test_idf_ecdsa_image
         --image "${TINY_CRYPTO_TEST_ESP_ECDSA${curve}_IMAGE}")
-      add_test(NAME test_idf_ecdsa${curve}_image_policy COMMAND test_idf_image_policy_ecdsa
+      tc_register_munit(test_idf_ecdsa${curve}_image_policy test_idf_image_policy_ecdsa
         --image "${TINY_CRYPTO_TEST_ESP_ECDSA${curve}_IMAGE}")
     endif()
   endforeach()
@@ -731,9 +889,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
     if(NOT EXISTS "${TINY_CRYPTO_TEST_ESP_SIGNED_IMAGE}")
       message(FATAL_ERROR "Signed application fixture does not exist: ${TINY_CRYPTO_TEST_ESP_SIGNED_IMAGE}")
     endif()
-    add_test(NAME test_idf_signed_rsa_image COMMAND test_idf_signed_rsa
+    tc_register_munit(test_idf_signed_rsa_image test_idf_signed_rsa
       --image "${TINY_CRYPTO_TEST_ESP_SIGNED_IMAGE}")
-    add_test(NAME test_idf_rsa_image_policy COMMAND test_idf_image_policy_rsa
+    tc_register_munit(test_idf_rsa_image_policy test_idf_image_policy_rsa
       --image "${TINY_CRYPTO_TEST_ESP_SIGNED_IMAGE}")
   endif()
   # The mode sources are compiled into the test with the block cipher
@@ -762,8 +920,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
     else()
       set(aead_library tiny-crypto-c-test-aes${bits})
     endif()
-    tc_add_c_test(test_wycheproof_aead_${bits} ${aead_library} tests/aes/wycheproof.c)
-    tc_add_c_test(test_wycheproof_keywrap_${bits} ${aead_library} tests/aes/kw_wycheproof.c)
+    tc_add_c_test_executable(test_wycheproof_aead_${bits} ${aead_library} tests/aes/wycheproof.c)
+    tc_add_c_test_executable(test_wycheproof_keywrap_${bits} ${aead_library} tests/aes/kw_wycheproof.c)
     tc_add_test_executable(test_aes_acvp_ctr_${bits} tests/aes/acvp_ctr_reader.c
       tests/support/munit.c tests/support/cavp.c tests/support/test_util.c)
     target_include_directories(test_aes_acvp_ctr_${bits} PRIVATE tests/support)
@@ -778,17 +936,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
         --reader 192:$<TARGET_FILE:test_aes_acvp_ctr_192>
         --reader 256:$<TARGET_FILE:test_aes_acvp_ctr_256>)
   endif()
-  tc_add_c_test(test_wycheproof_keywrap_dynamic tiny-crypto-c-test-aes-dynamic
+  tc_add_c_test_executable(test_wycheproof_keywrap_dynamic tiny-crypto-c-test-aes-dynamic
     tests/aes/kw_wycheproof.c)
-  # Archive runners supply fixtures to these executables.
-  set_tests_properties(
-    test_ecdsa_reader_0 test_ecdsa_reader_1
-    test_rsa_signature_reader test_rsa_signature_reader_small
-    test_rsa_oaep_reader_0 test_rsa_oaep_reader_1
-    test_wycheproof_aead_128 test_wycheproof_aead_192 test_wycheproof_aead_256
-    test_wycheproof_keywrap_128 test_wycheproof_keywrap_192 test_wycheproof_keywrap_256
-    test_wycheproof_keywrap_dynamic
-    PROPERTIES SKIP_REGULAR_EXPRESSION "No tests run, 1 .* skipped")
   if(TINY_CRYPTO_TEST_WYCHEPROOF_DIR)
     add_test(NAME test_wycheproof_aead
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
@@ -822,6 +971,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tc_add_c_test(test_tlv_${profile} tiny-crypto-c-test-tlv-${profile} tests/tlv/test.c)
     tc_add_c_test(test_tlv_write_${profile} tiny-crypto-c-test-tlv-${profile} tests/tlv/write.c)
   endforeach()
+  tc_add_c_test(test_ffi_tlv tiny-crypto-c-test-tlv-full tests/ffi/tlv.c ffi/tlv.c)
+  target_compile_definitions(test_ffi_tlv PRIVATE TC_FFI_BUILD)
+  target_include_directories(test_ffi_tlv PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
   add_executable(test_tlv_corpus_reader tests/tlv/corpus.c)
   target_link_libraries(test_tlv_corpus_reader PRIVATE tiny-crypto-c-test-tlv-full)
   target_include_directories(test_tlv_corpus_reader PRIVATE tests/support)
@@ -895,7 +1047,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     target_link_libraries(test_piv_inspect_main PRIVATE tiny-crypto-c-test-pki-native)
     tc_warnings(test_piv_inspect_main)
   endif()
-  foreach(profile IN ITEMS runtime fast)
+  foreach(profile IN ITEMS runtime runtime_words packed fast)
     tc_add_test_library(tiny-crypto-c-test-twic-cipher-${profile}
       src/common.c ${tc_aes_sources} src/twic_cipher.c)
     string(TOUPPER "${profile}" sbox_profile)
@@ -921,6 +1073,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_c_test(test_cms_external_collections tiny-crypto-c-test-pki
     tests/cms/external.c tests/support/cms_crl_harness.c tests/support/x509_crl_harness.c)
   tc_add_test_executable(test_eac_reader tests/eac/reader.c)
+  tc_add_c_test(test_ffi_eac_cvc tiny-crypto-c-test-pki tests/ffi/eac_cvc.c ffi/eac_cvc.c)
+  target_compile_definitions(test_ffi_eac_cvc PRIVATE TC_FFI_BUILD)
+  target_include_directories(test_ffi_eac_cvc PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
   tc_add_c_test(test_eac_cvc tiny-crypto-c-test-pki tests/eac/test.c)
   # Build eac_cvc.c with the POSIX file and process headers visible so a
   # static helper that reuses a POSIX name such as open() fails the build.
@@ -942,6 +1097,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_c_test(test_piv_cvc tiny-crypto-c-test-pki tests/piv/cvc.c)
   tc_add_c_test(test_piv_chuid tiny-crypto-c-test-pki tests/piv/chuid.c)
   tc_add_c_test(test_piv_oid tiny-crypto-c-test-pki tests/piv/oid.c)
+  # Only piv_oid.c owns the federal policy namespace. Link its test variant
+  # directly so the archive supplies the remaining objects once.
+  tc_add_c_test(test_piv_oid_cite tiny-crypto-c-test-pki tests/piv/oid.c src/piv_oid.c)
+  target_compile_definitions(test_piv_oid_cite PRIVATE TC_PIV_CITE_TEST_OIDS=1)
   tc_add_c_test(test_piv_certificate tiny-crypto-c-test-pki tests/piv/certificate.c)
   add_executable(test_piv_certificate_corpus_reader tests/piv/certificate_corpus.c tests/support/munit.c)
   target_include_directories(test_piv_certificate_corpus_reader PRIVATE tests/support)
@@ -987,6 +1146,12 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_ENABLE_GZIP=1
     TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
   target_link_libraries(tiny-crypto-c-test-piv-objects PUBLIC tiny-crypto-c-test-gzip)
+  tc_add_c_test(test_ffi_piv_objects tiny-crypto-c-test-piv-objects tests/ffi/piv_objects.c
+    ffi/piv_objects.c src/piv_catalog.c src/twic_catalog.c src/piv_oid.c src/twic_oid.c
+    src/piv_printed.c src/twic_printed.c src/x509_time.c)
+  target_compile_definitions(test_ffi_piv_objects PRIVATE TC_FFI_BUILD TC_PIV_ENABLE_CATALOG_TABLE=1
+    TC_PIV_ENABLE_TWIC_LEGACY_CATALOG=1 TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG=1)
+  target_include_directories(test_ffi_piv_objects PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
   tc_add_c_test(test_piv_card_objects tiny-crypto-c-test-piv-objects tests/piv/card_objects.c)
   target_compile_definitions(test_piv_card_objects PRIVATE
     TC_PIV_VECTOR_DIR="${PROJECT_SOURCE_DIR}/tests/vectors/piv")
@@ -1010,22 +1175,54 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_test_library(tiny-crypto-c-test-ccl src/twic_ccl.c src/snapshot.c src/credential_text_internal.c)
   target_compile_definitions(tiny-crypto-c-test-ccl PUBLIC
     TC_ENABLE_TWIC_CCL=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
+  tc_add_c_test(test_ffi_twic_ccl tiny-crypto-c-test-ccl tests/ffi/twic_ccl.c
+    ffi/twic_ccl.c ffi/twic_ccl_index.c ffi/twic_ccl_store.c src/common.c)
+  target_compile_definitions(test_ffi_twic_ccl PRIVATE TC_FFI_BUILD)
+  target_include_directories(test_ffi_twic_ccl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
   tc_add_c_test(test_twic_ccl tiny-crypto-c-test-ccl tests/twic/ccl.c)
+  target_compile_definitions(test_twic_ccl PRIVATE
+    TC_DEFAULT_TWIC_CCL="${PROJECT_SOURCE_DIR}/tests/vectors/twic/scqtl/captures/revocation-2026-12-08/CCL.CSV")
   target_sources(test_twic_ccl PRIVATE examples/twic_ccl_storage.c examples/twic_ccl_import.c)
   tc_add_test_library(tiny-crypto-c-test-md5 src/common.c src/md5.c src/hash_core.c)
   target_compile_definitions(tiny-crypto-c-test-md5 PUBLIC
     TC_ENABLE_MD5=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
   tc_add_c_test(test_md5 tiny-crypto-c-test-md5 tests/hash/md5.c)
   if(tc_build_cpp_tests)
+    tc_add_linked_test(test_cpp_twic_ccl tiny-crypto-c-test-ccl tests/cpp/twic_ccl.cpp tests/cpp/main.cpp)
+    target_include_directories(test_cpp_twic_ccl PRIVATE tests/support)
     tc_add_linked_test(test_cpp_md5 tiny-crypto-c-test-md5 tests/cpp/md5.cpp tests/cpp/main.cpp)
     target_include_directories(test_cpp_md5 PRIVATE tests/support)
   endif()
   target_link_libraries(test_twic_ccl PRIVATE tiny-crypto-c-test-md5)
   tc_add_c_test(test_x509_key tiny-crypto-c-test-pki tests/x509/key.c)
+  tc_add_c_test(test_ffi_piv_biometric tiny-crypto-c-test-pki tests/ffi/piv_biometric.c
+    ffi/piv_biometric.c)
+  target_compile_definitions(test_ffi_piv_biometric PRIVATE TC_FFI_BUILD)
+  target_include_directories(test_ffi_piv_biometric PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  foreach(reader IN ITEMS x509_trust_anchor x509_ocsp x509_crl_prepare x509_path key_challenge)
+    tc_add_c_test(test_ffi_${reader} tiny-crypto-c-test-pki-native
+      tests/ffi/${reader}.c ffi/${reader}.c)
+    target_compile_definitions(test_ffi_${reader} PRIVATE TC_FFI_BUILD)
+    target_include_directories(test_ffi_${reader} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  endforeach()
+  tc_add_c_test(test_ffi_x509_crl tiny-crypto-c-test-pki tests/ffi/x509_crl.c ffi/x509_crl.c)
+  target_compile_definitions(test_ffi_x509_crl PRIVATE TC_FFI_BUILD)
+  target_include_directories(test_ffi_x509_crl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  tc_add_c_test(test_ffi_x509_checks tiny-crypto-c-test-pki tests/ffi/x509_checks.c
+    ffi/x509_checks.c)
+  target_compile_definitions(test_ffi_x509_checks PRIVATE TC_FFI_BUILD
+    TC_NAME_CHECK_CERT="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/twic/synthetic/nexgen/card.der")
+  target_include_directories(test_ffi_x509_checks PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  tc_add_c_test(test_ffi_x509_extensions tiny-crypto-c-test-pki tests/ffi/x509_extensions.c
+    ffi/x509_extensions.c ffi/x509_lists.c)
+  target_compile_definitions(test_ffi_x509_extensions PRIVATE TC_FFI_BUILD)
+  target_include_directories(test_ffi_x509_extensions PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
   tc_add_c_test(test_x509_extensions tiny-crypto-c-test-pki tests/x509/extensions.c)
   target_compile_definitions(test_x509_extensions PRIVATE
     TC_FPKI_CERTIFICATE="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/x509/fpki/fcpcag2.crt")
   tc_add_c_test(test_x509_name tiny-crypto-c-test-pki tests/x509/name.c)
+  tc_add_c_test(test_x509_name_ascii tiny-crypto-c-test-pki tests/x509/name.c src/unicode.c)
+  target_compile_definitions(test_x509_name_ascii PRIVATE TC_X509_NAME_UNICODE=0)
   tc_add_c_test(test_x509_signature tiny-crypto-c-test-pki tests/x509/signature.c)
   tc_add_c_test(test_x509_time tiny-crypto-c-test-pki tests/x509/time.c)
   if(UNIX)
@@ -1096,7 +1293,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_ENABLE_CMS_VALIDATION=1 TC_ENABLE_PIV_OBJECTS=1 TC_ENABLE_TWIC=1
     TC_ENABLE_CREDENTIAL=1 TC_ENABLE_APDU=1 TC_ENABLE_PIV_COMMAND=1 TC_ENABLE_TWIC=1 TC_ENABLE_PIV_SM_APDU=1
     TC_ENABLE_PIV_VCI=1 TC_ENABLE_PIV_CATALOG=1 TC_ENABLE_PIV_KEY_PROOF=1 TC_ENABLE_GZIP=1
-    TC_ENABLE_TWIC_NEXGEN_KEY_PROOF=1
+    TC_ENABLE_TWIC_NEXGEN_KEY_PROOF=1 TC_TWIC_NEXGEN_KEY_PROOF_ECDSA_P384=1
     TC_ENABLE_PIV_CARD_CHECK=1 TC_AES_ENABLE_DYNAMIC=1 TC_ENABLE_SSKDF=1 TC_ENABLE_PIV_SM=1
     TC_PIV_SM_ENABLE_CS2=1 TC_PIV_SM_ENABLE_CS7=1 TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1
     TC_ENABLE_EC=1 TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_ENABLE_SHA1=1 TC_ENABLE_SHA224=1
@@ -1135,10 +1332,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
   target_compile_definitions(test_piv_inspect_replay PRIVATE
     TC_CARD_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/vectors/piv/sm_captures/fixtures"
     TC_VECTOR_DIR="${PROJECT_SOURCE_DIR}/tests/vectors")
-  add_test(NAME test_example_piv_inspect COMMAND test_piv_inspect_replay
+  tc_register_munit(test_example_piv_inspect test_piv_inspect_replay
     /piv/inspect/card2-without-pin /piv/inspect/card2-tampered
     /piv/inspect/card2-unrequired-failure /piv/inspect/card2-key-establishment-refused
-    /piv/inspect/arguments)
+    /piv/inspect/arguments /piv/inspect/status-labels)
   foreach(case IN ITEMS card2_contactless card2_contact card4_contactless card2_wrong_pin
       card2_guarded card2_guard_identity)
     string(REPLACE "_" "-" case_name "${case}")
@@ -1146,8 +1343,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     if(case MATCHES "^card4")
       set(case_pairing 00000004)
     endif()
-    add_test(NAME test_example_piv_inspect_${case}
-      COMMAND test_piv_inspect_replay /piv/inspect/${case_name})
+    tc_register_munit(test_example_piv_inspect_${case} test_piv_inspect_replay /piv/inspect/${case_name})
     set_tests_properties(test_example_piv_inspect_${case} PROPERTIES
       ENVIRONMENT "TC_PIV_PIN=123456;TC_PIV_PAIRING_CODE=${case_pairing}")
   endforeach()
@@ -1171,7 +1367,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
       if(case STREQUAL "card2_contact")
         list(APPEND case_environment TC_PIV_CARD_EXTENDED=1 TC_PIV_CARD_REVOCATION=required)
       endif()
-      add_test(NAME test_piv_card_simulated_${case} COMMAND test_piv_card_simulated)
+      tc_register_munit(test_piv_card_simulated_${case} test_piv_card_simulated)
       set_tests_properties(test_piv_card_simulated_${case} PROPERTIES
         ENVIRONMENT "${case_environment}")
     endforeach()
@@ -1227,6 +1423,15 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_c_test(test_piv_hardware_guard tiny-crypto-c-test-piv-command tests/piv/hardware_guard.c
     tests/piv/hardware/guard.c)
   # Revocation evidence policy and Security Object digests over vendored PKIs.
+  # Check the adapter against each provider surface using the same PKI library.
+  foreach(provider MESSAGE DIGEST ALL)
+    string(TOLOWER "test_ffi_validation_${provider}" check)
+    tc_add_c_test(${check} tiny-crypto-c-test-pki-native tests/ffi/validation.c
+      ffi/validation.c ffi/x509_trust_anchor.c)
+    target_compile_definitions(${check} PRIVATE TC_FFI_BUILD
+      TC_X509_NATIVE_OPERATIONS=TC_X509_NATIVE_OP_${provider})
+    target_include_directories(${check} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
+  endforeach()
   tc_add_c_test(test_credential_revocation_policy tiny-crypto-c-test-pki-native
     tests/credential/revocation_policy.c)
   target_compile_definitions(test_credential_revocation_policy PRIVATE
@@ -1246,6 +1451,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
   target_compile_definitions(test_x509_ocsp_icam PRIVATE
     TC_ICAM_OCSP_ROOT="${PROJECT_SOURCE_DIR}/tests/vectors/x509/ocsp/icam")
   if(tc_build_cpp_tests)
+    tc_add_linked_test(test_cpp_x509_readers tiny-crypto-c-test-pki
+      tests/cpp/x509_readers.cpp tests/cpp/der.cpp tests/cpp/main.cpp)
+    target_include_directories(test_cpp_x509_readers PRIVATE tests/support)
+    target_compile_definitions(test_cpp_x509_readers PRIVATE
+      TC_PKITS_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/x509/nist/pkits")
     tc_add_linked_test(test_cpp_credential tiny-crypto-c-test-pki-native
       tests/cpp/credential.cpp tests/cpp/main.cpp)
     target_include_directories(test_cpp_credential PRIVATE tests/support)
@@ -1280,10 +1490,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
   set_target_properties(test_piv_cvc_corpus_reader PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
   tc_warnings(test_piv_cvc_corpus_reader)
   tc_use_test_sanitizers(test_piv_cvc_corpus_reader)
-  tc_add_c_test(test_cms_corpus_reader tiny-crypto-c-test-pki-native tests/cms/corpus_reader.c
+  tc_add_c_test_executable(test_cms_corpus_reader tiny-crypto-c-test-pki-native tests/cms/corpus_reader.c
     tests/support/cms_crl_harness.c tests/support/x509_crl_harness.c)
-  set_tests_properties(test_cms_corpus_reader PROPERTIES
-    SKIP_REGULAR_EXPRESSION "No tests run, 2 .* skipped")
   tc_add_c_test(test_cms_octets tiny-crypto-c-test-pki tests/cms/octets.c)
   tc_add_c_test(test_cms_verify tiny-crypto-c-test-pki tests/cms/verify.c)
   tc_add_c_test(test_hash_algorithm tiny-crypto-c-test-pki tests/hash/algorithm.c)
@@ -1330,7 +1538,6 @@ if(TINY_CRYPTO_BUILD_TESTS)
       target_compile_definitions(twic_authenticate_command PRIVATE TC_ENABLE_TWIC_CCL=1
         main=example_twic_command_main setrlimit=example_twic_setrlimit
         mlock=example_twic_mlock munlock=example_twic_munlock example_read_file=example_twic_read_file
-        example_read_created_file=example_twic_read_created_file
         example_twic_cancellation_check=example_twic_command_cancellation_check
         fopen=example_twic_fopen)
       tc_warnings(twic_authenticate_command)
@@ -1422,8 +1629,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
       set_property(TARGET test_rsa_oaep_decrypt_${small} PROPERTY NO_SYSTEM_FROM_IMPORTED TRUE)
       # The OpenSSL OAEP matrix runs as one CTest shard per modulus size.
       foreach(bits 1024 2048 3072 4096)
-        add_test(NAME test_rsa_oaep_decrypt_${small}_${bits}
-          COMMAND test_rsa_oaep_decrypt_${small} --param bits ${bits})
+        tc_register_munit(test_rsa_oaep_decrypt_${small}_${bits} test_rsa_oaep_decrypt_${small} --param bits ${bits})
         list(APPEND tc_rsa_oaep_decrypt_shards test_rsa_oaep_decrypt_${small}_${bits})
       endforeach()
       tc_add_c_test(test_rsa_private_openssl_${small} tiny-crypto-c-test-rsa-${small}
@@ -1444,12 +1650,12 @@ if(TINY_CRYPTO_BUILD_TESTS)
       target_link_libraries(test_rsa_inverse_openssl_${small} PRIVATE OpenSSL::Crypto)
       set_property(TARGET test_rsa_inverse_openssl_${small} PROPERTY NO_SYSTEM_FROM_IMPORTED TRUE)
       set(ec_oracle_library tiny-crypto-c-test-ec-oracle-${small})
-      tc_add_test_library(${ec_oracle_library} src/common.c src/ec.c)
+      tc_add_test_library(${ec_oracle_library} src/common.c src/ec.c src/hash_core.c src/hash.c)
       target_compile_definitions(${ec_oracle_library} PUBLIC
         TC_ENABLE_EC=1 TC_EC_ENABLE_USE=1 TC_EC_ENABLE_KEYGEN=0 TC_EC_SMALL=${small}
         TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1 TC_EC_ENABLE_P521=1
         TC_EC_ENABLE_BRAINPOOL_P256=1 TC_EC_ENABLE_BRAINPOOL_P384=1 TC_EC_ENABLE_BRAINPOOL_P512=1
-        TC_ENABLE_SHA256=0)
+        TC_ENABLE_SHA256=1)
       tc_add_c_test(test_ecdsa_openssl_${small} ${ec_oracle_library} tests/ec/ecdsa_openssl.c)
       target_link_libraries(test_ecdsa_openssl_${small} PRIVATE OpenSSL::Crypto)
       set_property(TARGET test_ecdsa_openssl_${small} PROPERTY NO_SYSTEM_FROM_IMPORTED TRUE)
@@ -1500,6 +1706,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endif()
   tc_add_test_executable(test_piv_object_reader tests/piv/object_reader.c)
   target_link_libraries(test_piv_object_reader PRIVATE tiny-crypto-c-test-pki-native)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME test_ca_assets COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/piv/ca_assets.py $<TARGET_FILE:test_piv_object_reader>
+      $<TARGET_FILE:test_x509_reader> ${CMAKE_CURRENT_SOURCE_DIR}/assets)
+  endif()
   if(TINY_CRYPTO_TEST_TLV_CORPUS AND Python3_Interpreter_FOUND)
     add_test(NAME test_gzip_corpus COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/gzip/corpus.py
@@ -1507,6 +1718,26 @@ if(TINY_CRYPTO_BUILD_TESTS)
     add_test(NAME test_piv_certificate_corpus COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/piv/certificate_corpus.py
       --reader $<TARGET_FILE:test_piv_certificate_corpus_reader> --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/piv)
+    foreach(profile IN ITEMS production cite)
+      set(name test_piv_icam)
+      set(args)
+      if(profile STREQUAL "cite")
+        set(name test_piv_icam_cite)
+        set(args --cite)
+      endif()
+      tc_add_c_test_executable(${name}_reader tiny-crypto-c-test-pki-native tests/piv/icam_reader.c)
+      if(profile STREQUAL "cite")
+        target_sources(${name}_reader PRIVATE src/piv_oid.c)
+        target_compile_definitions(${name}_reader PRIVATE TC_PIV_CITE_TEST_OIDS=1)
+      endif()
+      add_test(NAME ${name} COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/piv/icam.py $<TARGET_FILE:${name}_reader>
+        ${TINY_CRYPTO_TEST_TLV_CORPUS} ${args})
+      set_tests_properties(${name} PROPERTIES LABELS extended)
+    endforeach()
+    add_test(NAME test_piv_icam_policies COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/piv/icam.py $<TARGET_FILE:test_piv_icam_cite_reader>
+      ${TINY_CRYPTO_TEST_TLV_CORPUS} --policies)
     if(EXISTS "${TINY_CRYPTO_TEST_TLV_CORPUS}/piv/vci_trust_anchors")
       add_test(NAME test_piv_cvc_corpus COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/piv/cvc_corpus.py
@@ -1522,6 +1753,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
       --reader $<TARGET_FILE:test_x509_reader> --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509)
     add_test(NAME test_x509_malformed COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/synthetic.py
+      --spki-reader $<TARGET_FILE:test_piv_object_reader>
       --reader $<TARGET_FILE:test_x509_reader> --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509/synthetic)
     add_test(NAME test_x509_crl_corpus COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/crl_corpus.py
@@ -1544,6 +1776,30 @@ if(TINY_CRYPTO_BUILD_TESTS)
   set(TINY_CRYPTO_TEST_TLV_MBEDTLS_SUITE
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/tlv/test_suite_asn1parse.data" CACHE FILEPATH
     "External ASN.1 test data file")
+  if(TINY_CRYPTO_TEST_FULL)
+    add_test(NAME test_full_requirements COMMAND ${CMAKE_COMMAND}
+      -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/full-requirements
+      -DC_COMPILER=${CMAKE_C_COMPILER} -DCXX_COMPILER=${CMAKE_CXX_COMPILER}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/full_requirements.cmake)
+    set_tests_properties(test_full_requirements PROPERTIES LABELS extended)
+    # Empty cache overrides must not turn a full run into a partial one.
+    foreach(option IN ITEMS TINY_CRYPTO_TEST_WYCHEPROOF_DIR TINY_CRYPTO_TEST_EC_CAVP_DIR
+        TINY_CRYPTO_TEST_ECDSA_DSS_DIR TINY_CRYPTO_TEST_RSA_DSS_DIR
+        TINY_CRYPTO_TEST_UNICODE_DIR TINY_CRYPTO_TEST_TLV_CORPUS)
+      if(NOT IS_DIRECTORY "${${option}}")
+        message(FATAL_ERROR "Full tests require ${option} to name a corpus directory")
+      endif()
+    endforeach()
+    foreach(folder IN ITEMS x509 x509/nist/pkits x509/synthetic piv/vci_trust_anchors eac/cvc)
+      if(NOT IS_DIRECTORY "${TINY_CRYPTO_TEST_TLV_CORPUS}/${folder}")
+        message(FATAL_ERROR "Full tests require ${folder} under TINY_CRYPTO_TEST_TLV_CORPUS")
+      endif()
+    endforeach()
+    if(NOT EXISTS "${TINY_CRYPTO_TEST_TLV_MBEDTLS_SUITE}")
+      message(FATAL_ERROR "Full tests require TINY_CRYPTO_TEST_TLV_MBEDTLS_SUITE")
+    endif()
+  endif()
   if(TINY_CRYPTO_TEST_TLV_MBEDTLS_SUITE AND Python3_Interpreter_FOUND)
     add_test(NAME test_tlv_external_lengths COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/tlv/corpus.py
@@ -1595,9 +1851,16 @@ if(TINY_CRYPTO_BUILD_TESTS)
     target_include_directories(test_cpp_piv_key_proof PRIVATE tests/support)
     target_compile_definitions(test_cpp_piv_key_proof PRIVATE
       TC_CARD_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/vectors/piv/sm_captures/fixtures")
-    tc_add_linked_test(test_cpp_piv_card_check tiny-crypto-c-test-pki-native
-      tests/cpp/piv_card_check.cpp tests/cpp/main.cpp)
-    target_include_directories(test_cpp_piv_card_check PRIVATE tests/support)
+    foreach(reader piv_card_check piv_objects cms x509_validation lds)
+      tc_add_linked_test(test_cpp_${reader} tiny-crypto-c-test-pki-native
+        tests/cpp/${reader}.cpp tests/cpp/main.cpp)
+      target_include_directories(test_cpp_${reader} PRIVATE tests/support)
+    endforeach()
+    target_compile_definitions(test_cpp_x509_validation PRIVATE
+      TC_PKITS_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/x509/nist/pkits")
+    tc_add_linked_test(test_cpp_eac_cvc tiny-crypto-c-test-pki
+      tests/cpp/eac_cvc.cpp tests/cpp/main.cpp)
+    target_include_directories(test_cpp_eac_cvc PRIVATE tests/support)
     tc_add_linked_test(test_cpp_piv_sm_apdu tiny-crypto-c-test-piv-sm
       tests/cpp/piv_sm_apdu.cpp tests/support/sm_card.c tests/support/sm_card_session.c
       tests/cpp/main.cpp)
@@ -1694,8 +1957,6 @@ if(TINY_CRYPTO_BUILD_TESTS)
 
   tc_add_c_test(test_kmac tiny-crypto-c-test tests/kmac/test.c)
   tc_add_c_test(test_kmac_acvp tiny-crypto-c-test tests/kmac/acvp.c)
-  target_compile_definitions(test_kmac_acvp PRIVATE
-    KMAC_ACVP_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/kmac/acvp_kmac256_aft.tsv")
   # KMAC alone, without the SHA and AES cores of the full test library.
   tc_add_test_library(tiny-crypto-c-test-kmac-only src/common.c src/kmac.c)
   target_compile_definitions(tiny-crypto-c-test-kmac-only PUBLIC
@@ -1707,8 +1968,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_KMAC_KECCAK_MODE=TC_KMAC_KECCAK_MODE_TABLE)
   tc_add_c_test(test_kmac_table tiny-crypto-c-test-kmac-table tests/kmac/test.c)
   tc_add_c_test(test_kmac_acvp_table tiny-crypto-c-test-kmac-table tests/kmac/acvp.c)
-  target_compile_definitions(test_kmac_acvp_table PRIVATE
-    KMAC_ACVP_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/kmac/acvp_kmac256_aft.tsv")
+  foreach(target test_kmac_acvp test_kmac_acvp_table)
+    target_compile_definitions(${target} PRIVATE
+      KMAC_ACVP_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/kmac/kmac256.tsv")
+  endforeach()
   if(TINY_CRYPTO_TEST_WYCHEPROOF_DIR)
     add_test(NAME test_wycheproof_kmac
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
@@ -1789,8 +2052,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tc_warnings(test_des_cavp)
     tc_use_test_sanitizers(test_des_cavp)
     foreach(group kat mmt mct-ecb mct-cbc mct-cfb1 mct-cfb8 mct-cfb64 mct-ofb)
-      add_test(NAME test_des_cavp_${group}
-        COMMAND test_des_cavp /tiny-des-cavp/${group})
+      tc_register_munit(test_des_cavp_${group} test_des_cavp /tiny-des-cavp/${group})
     endforeach()
     add_executable(test_des_cavp_fast
       tests/des/cavp_main.c tests/des/cavp.c
@@ -1802,8 +2064,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tc_warnings(test_des_cavp_fast)
     tc_use_test_sanitizers(test_des_cavp_fast)
     foreach(group kat mmt mct-ecb mct-cbc mct-cfb1 mct-cfb8 mct-cfb64 mct-ofb)
-      add_test(NAME test_des_cavp_fast_${group}
-        COMMAND test_des_cavp_fast /tiny-des-cavp/${group})
+      tc_register_munit(test_des_cavp_fast_${group} test_des_cavp_fast /tiny-des-cavp/${group})
     endforeach()
   endif()
 
@@ -1822,11 +2083,36 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_c_test(test_scp tiny-crypto-c-test tests/scp/test.c)
   tc_add_c_test(test_scp_tdea tiny-crypto-c-test tests/scp/tdea_test.c)
   tc_add_c_test(test_scp11 tiny-crypto-c-test tests/scp/scp11_test.c)
+  if(TINY_CRYPTO_TEST_FULL)
+    # Compile the library and callers with identical role selections. Each
+    # endpoint has to match its own transcript without linking its peer.
+    get_target_property(scp_definitions tiny-crypto-c-test INTERFACE_COMPILE_DEFINITIONS)
+    foreach(role IN ITEMS host card)
+      set(channel_library tiny-crypto-c-test-scp-${role})
+      tc_add_test_library(${channel_library} src/common.c src/ec.c ${tc_aes_sources}
+        ${tc_des_sources} ${tc_hash_sources} src/kdf.c src/scp.c src/scp_tdea.c
+        src/scp02.c src/scp03.c src/scp_aes_message.c src/scp11.c
+        src/tlv.c src/tlv_walk.c src/tlv_write.c src/der.c src/hash_info.c)
+      target_compile_definitions(${channel_library} PUBLIC ${scp_definitions}
+        TC_SCP02_ENABLE_HOST=$<STREQUAL:${role},host> TC_SCP02_ENABLE_CARD=$<STREQUAL:${role},card>
+        TC_SCP03_ENABLE_HOST=$<STREQUAL:${role},host> TC_SCP03_ENABLE_CARD=$<STREQUAL:${role},card>
+        TC_SCP11_ENABLE_HOST=$<STREQUAL:${role},host> TC_SCP11_ENABLE_CARD=$<STREQUAL:${role},card>)
+      tc_add_c_test(test_scp_${role} ${channel_library} tests/scp/test.c)
+      tc_add_c_test(test_scp11_${role} ${channel_library} tests/scp/scp11_test.c)
+    endforeach()
+  endif()
   tc_add_c_test(test_osdp_sc tiny-crypto-c-test tests/test_osdp_sc.c)
   tc_add_linked_test(test_osdp_sc_exchange_example tiny-crypto-c-test examples/osdp_sc_exchange.c)
   tc_add_linked_test(test_scp03_exchange_example tiny-crypto-c-test examples/scp03_exchange.c)
   tc_add_kdf_test(test_kdf_192 tiny-crypto-c-test-aes192)
   tc_add_kdf_test(test_kdf_256 tiny-crypto-c-test-aes256)
+  tc_add_c_test(test_pbkdf2 tiny-crypto-c-test tests/kdf/pbkdf2_test.c)
+  tc_add_c_test(test_blake2 tiny-crypto-c-test tests/blake2/test.c)
+  if(TINY_CRYPTO_TEST_FULL)
+    target_compile_definitions(test_blake2 PRIVATE
+      TC_BLAKE2_KAT_DIR="${PROJECT_SOURCE_DIR}/tests/vectors/blake2")
+  endif()
+  tc_add_c_test(test_stream tiny-crypto-c-test tests/stream/test.c)
   tc_add_c_test(test_hkdf tiny-crypto-c-test tests/kdf/hkdf_test.c)
   target_include_directories(test_hkdf PRIVATE tests/kdf)
   tc_add_linked_test(test_hkdf_example tiny-crypto-c-test examples/hkdf.c)
@@ -1846,6 +2132,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
         $<TARGET_FILE:test_hkdf_reader>
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/kdf/acvp_hkdf)
     set_tests_properties(test_hkdf_acvp PROPERTIES LABELS extended)
+    add_test(NAME test_pbkdf2_acvp
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/kdf/pbkdf2_acvp.py
+        $<TARGET_FILE:test_pbkdf2>
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/kdf/acvp_pbkdf)
+    set_tests_properties(test_pbkdf2_acvp PROPERTIES LABELS extended)
   endif()
 
   tc_add_c_test(test_des_weak_keys_allowed tiny-crypto-c-test
@@ -1868,17 +2159,28 @@ if(TINY_CRYPTO_BUILD_TESTS)
   # C++ wrapper suites use the vendored doctest header (tests/support/doctest.h)
   # with one shared main so each binary supports doctest's filters and reporters.
   if(tc_build_cpp_tests)
-    foreach(algorithm hash aes des kdf kmac)
+    tc_add_test_library(tiny-crypto-c-test-credentials
+      src/aamva.c src/credential_text_internal.c src/fascn.c src/crc.c
+      src/twic_uuid.c src/twic_tpk.c src/twic_cipher.c)
+    target_link_libraries(tiny-crypto-c-test-credentials PUBLIC tiny-crypto-c-test)
+    target_compile_definitions(tiny-crypto-c-test-credentials PUBLIC
+      TC_ENABLE_AAMVA=1 TC_ENABLE_FASCN=1 TC_ENABLE_TWIC_UUID=1
+      TC_ENABLE_TWIC_TPK=1 TC_ENABLE_TWIC_OBJECT_CRYPTO=1)
+    tc_add_linked_test(test_cpp_credentials tiny-crypto-c-test-credentials
+      tests/cpp/credentials.cpp tests/cpp/main.cpp)
+    target_include_directories(test_cpp_credentials PRIVATE tests/support)
+    foreach(algorithm hash aes des kdf kmac pbkdf2 blake2 stream)
       tc_add_linked_test(test_cpp_${algorithm} tiny-crypto-c-test
         tests/cpp/${algorithm}.cpp tests/cpp/main.cpp)
       target_include_directories(test_cpp_${algorithm} PRIVATE
         tests/support tests/${algorithm})
     endforeach()
-    foreach(protocol scp03 scp11 osdp_sc)
+    foreach(protocol scp_tdea scp03 scp11 osdp_sc)
       tc_add_linked_test(test_cpp_${protocol} tiny-crypto-c-test
         tests/cpp/${protocol}.cpp tests/cpp/main.cpp)
       target_include_directories(test_cpp_${protocol} PRIVATE tests/support)
     endforeach()
+    target_sources(test_cpp_scp11 PRIVATE tests/cpp/scp11_certificates.cpp)
     tc_add_linked_test(test_cpp_hkdf tiny-crypto-c-test
       tests/cpp/hkdf.cpp tests/cpp/main.cpp)
     target_include_directories(test_cpp_hkdf PRIVATE tests/support)
@@ -1903,8 +2205,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
   # Compile both umbrellas with each feature family's smallest legal profile.
   # This catches accidental feature coupling and keeps their C API surface equal.
   foreach(header_profile rsa tlv apdu piv_command aamva fascn twic_uuid twic_tpk twic_object hkdf aes_kw
-      piv_oids x509 key_challenge x509_path x509_revocation x509_ocsp cms cms_validation piv_objects credential piv_cvc piv_chuid
-      piv_sm piv_sm_apdu piv_vci piv_catalog piv_key_proof piv_card_check twic_ccl)
+      piv_oids x509 key_challenge x509_path x509_revocation x509_ocsp cms cms_readers cms_content cms_validation piv_objects credential piv_cvc piv_chuid
+      piv_sm piv_sm_apdu piv_vci piv_catalog piv_key_proof piv_card_certificate piv_card_check twic_ccl)
     set(header_profile_definitions TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
     if(header_profile STREQUAL "hkdf")
       list(REMOVE_ITEM header_profile_definitions TC_ENABLE_SHA256=0)
@@ -1931,6 +2233,12 @@ if(TINY_CRYPTO_BUILD_TESTS)
       list(APPEND header_profile_definitions TC_ENABLE_APDU=1 TC_ENABLE_TLV=1 TC_ENABLE_DER=1
         TC_ENABLE_X509=1 TC_ENABLE_KEY_CHALLENGE=1 TC_ENABLE_PIV_COMMAND=1 TC_ENABLE_TWIC=1
         TC_ENABLE_PIV_KEY_PROOF=1 TC_TEST_HEADER_PIV_KEY_PROOF=1)
+    elseif(header_profile STREQUAL "piv_card_certificate")
+      list(APPEND header_profile_definitions TC_ENABLE_TLV=1 TC_TLV_ENABLE_BER=1 TC_ENABLE_DER=1
+        TC_ENABLE_FASCN=1 TC_ENABLE_PIV_OIDS=1 TC_ENABLE_X509=1 TC_ENABLE_X509_PATH=1
+        TC_ENABLE_X509_REVOCATION=1 TC_ENABLE_CMS=1 TC_ENABLE_CMS_VALIDATION=1
+        TC_ENABLE_PIV_CERTIFICATE_IDENTITY=1 TC_ENABLE_PIV_CARD_CERTIFICATE_VALIDATION=1
+        TC_TEST_HEADER_PIV_CARD_CHECK=1)
     elseif(header_profile STREQUAL "piv_card_check")
       list(APPEND header_profile_definitions TC_ENABLE_APDU=1 TC_ENABLE_TLV=1 TC_ENABLE_DER=1
         TC_TLV_ENABLE_BER=1 TC_ENABLE_X509=1 TC_ENABLE_PIV_OIDS=1 TC_ENABLE_X509_PATH=1
@@ -1980,6 +2288,16 @@ if(TINY_CRYPTO_BUILD_TESTS)
       list(APPEND header_profile_definitions
         TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_TLV_ENABLE_BER=1 TC_ENABLE_X509=1 TC_ENABLE_PIV_OIDS=1
         TC_ENABLE_CMS=1 TC_TEST_HEADER_CMS=1)
+    elseif(header_profile STREQUAL "cms_readers")
+      list(APPEND header_profile_definitions
+        TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_ENABLE_CMS_SIGNED_DATA_DER=1
+        TC_ENABLE_CMS_SIGNERS_DER=1 TC_ENABLE_CMS_ATTRIBUTES_DER=1
+        TC_TEST_HEADER_CMS=1 TC_TEST_HEADER_CMS_READERS=1)
+    elseif(header_profile STREQUAL "cms_content")
+      list(REMOVE_ITEM header_profile_definitions TC_ENABLE_SHA256=0)
+      list(APPEND header_profile_definitions
+        TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_ENABLE_SHA256=1 TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT=1
+        TC_TEST_HEADER_CMS=1 TC_TEST_HEADER_CMS_CONTENT=1)
     elseif(header_profile STREQUAL "cms_validation")
       list(APPEND header_profile_definitions
         TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_TLV_ENABLE_BER=1 TC_ENABLE_X509=1 TC_ENABLE_PIV_OIDS=1
@@ -2075,9 +2393,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_ENABLE_DRBG=1 TC_DRBG_ENABLE_HMAC=1 TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_ENABLE_X509=1
     TC_ENABLE_PIV_CHUID=1 TC_ENABLE_PIV_CVC=1 TC_ENABLE_EAC_CVC=1 TC_ENABLE_PIV_SM=1
     TC_ENABLE_EC=1 TC_ENABLE_SSKDF=1 TC_ENABLE_APDU=1 TC_ENABLE_PIV_COMMAND=1 TC_ENABLE_TWIC=1
-    TC_ENABLE_PIV_SM_APDU=1 TC_TLV_ENABLE_BER=1 TC_ENABLE_PIV_OIDS=1 TC_ENABLE_CMS=1
-    TC_ENABLE_FASCN=1 TC_ENABLE_TWIC_UUID=1 TC_ENABLE_PIV_OBJECTS=1 TC_ENABLE_TWIC=1 TC_ENABLE_PIV_VCI=1
-    TC_ENABLE_PIV_CATALOG=1 TC_ENABLE_KEY_CHALLENGE=1 TC_ENABLE_PIV_KEY_PROOF=1)
+    TC_ENABLE_PIV_SM_APDU=1 TC_TLV_ENABLE_BER=1 TC_TLV_ENABLE_STREAM=1 TC_ENABLE_PIV_OIDS=1 TC_ENABLE_CMS=1
+    TC_ENABLE_AAMVA=1 TC_ENABLE_FASCN=1 TC_ENABLE_TWIC_UUID=1 TC_ENABLE_PIV_OBJECTS=1 TC_ENABLE_TWIC=1 TC_ENABLE_PIV_VCI=1
+    TC_ENABLE_PIV_CATALOG=1 TC_ENABLE_KEY_CHALLENGE=1 TC_ENABLE_PIV_KEY_PROOF=1 TC_ENABLE_TWIC_CCL=1
+    TC_ENABLE_X509_CRL_READ=1 TC_ENABLE_X509_CRL_EXTENSIONS=1 TC_ENABLE_X509_CRL_INDEX=1)
   add_library(test_cpp_headers_cxx17 OBJECT tests/cpp/header_compile.cpp)
   target_include_directories(test_cpp_headers_cxx17 PRIVATE src)
   set_property(TARGET test_cpp_headers_cxx17 PROPERTY CXX_STANDARD 17)
@@ -2128,6 +2447,12 @@ if(TINY_CRYPTO_BUILD_TESTS)
       -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DCXX_COMPILER=${CMAKE_CXX_COMPILER}
       -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/cpp_nodiscard.cmake)
+  endif()
+  if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_test(NAME test_cpp_card_selectors COMMAND ${CMAKE_COMMAND}
+      -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DCXX_COMPILER=${CMAKE_CXX_COMPILER}
+      -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/cpp-card-selectors
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/cpp_card_selectors.cmake)
   endif()
   # A C build that includes a C++ header must stop at the header's guard.
   if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -2206,6 +2531,17 @@ if(TINY_CRYPTO_BUILD_TESTS)
         -mmcu=atmega328p -DTC_ENABLE_EC=1 -I${CMAKE_CURRENT_SOURCE_DIR}/src
         -c ${CMAKE_CURRENT_SOURCE_DIR}/src/ec.c
         -o ${CMAKE_CURRENT_BINARY_DIR}/tiny-crypto-c-ec-compile.o)
+    add_test(NAME test_kdf_compile_avr
+      COMMAND ${TC_AVR_CC} -std=c99 -Wall -Wextra -Werror -Os -mmcu=atmega2560
+        -DTC_ENABLE_KDF=1 -DTC_ENABLE_HMAC=1 -DTC_ENABLE_SHA256=1 -I${CMAKE_CURRENT_SOURCE_DIR}/src
+        -c ${CMAKE_CURRENT_SOURCE_DIR}/src/kdf.c
+        -o ${CMAKE_CURRENT_BINARY_DIR}/tiny-crypto-c-kdf-compile.o)
+    add_test(NAME test_x509_crypto_compile_avr
+      COMMAND ${TC_AVR_CC} -std=c99 -Wall -Wextra -Werror -Os -mmcu=atmega2560
+        -DTC_ENABLE_X509=1 -DTC_ENABLE_TLV=1 -DTC_ENABLE_DER=1 -DTC_ENABLE_RSA=1
+        -DTC_RSA_ENABLE_1024=1 -I${CMAKE_CURRENT_SOURCE_DIR}/src
+        -c ${CMAKE_CURRENT_SOURCE_DIR}/src/x509_crypto.c
+        -o ${CMAKE_CURRENT_BINARY_DIR}/tiny-crypto-c-x509-crypto-compile.o)
     # Test CTR_DRBG with the default dynamic AES widths. Enable the hashes so HMAC and Hash_DRBG
     # compile with both seed lengths.
     foreach(drbg_source drbg drbg_hash drbg_hmac drbg_ctr drbg_random)
@@ -2222,7 +2558,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     # tables and the runtime SRAM table use different read paths on AVR.
     find_program(TC_QEMU_AVR NAMES qemu-system-avr)
     if(TC_QEMU_AVR AND Python3_Interpreter_FOUND)
-      foreach(sbox_mode 1 2 3)
+      foreach(sbox_mode 1 2 3 4 5)
         add_test(NAME test_aes_sbox_${sbox_mode}_qemu_avr
           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/avr/run_qemu.py
             --cc ${TC_AVR_CC} --qemu ${TC_QEMU_AVR} --expect AES-OK
@@ -2331,19 +2667,21 @@ if(TINY_CRYPTO_BUILD_TESTS)
   # suites stay in `make test` and the pre-release sanitizer runs.
   set(tc_extended_tests
     test_rsa_validation_1
+    test_nist_dss_ec_1
     test_nist_dss_ecdsa_signatures_1
     test_nist_dss_rsa_generation
     test_nist_dss_rsa_keygen_validation
     test_wycheproof_ec
+    test_wycheproof_ec_extended
     test_wycheproof_rsa_signatures
     test_wycheproof_rsa_generation
     test_wycheproof_primality
-    test_wycheproof_primality_small
-    ${tc_wycheproof_oaep_shards}
     test_wycheproof_ecdsa
+    test_wycheproof_ecdsa_extended
     test_ec_cavp
     test_trust_anchor_options
     test_config_rules
+    test_enum_width
     test_installed_consumer
     test_installed_consumer_debug_environment
     test_resource_profiles

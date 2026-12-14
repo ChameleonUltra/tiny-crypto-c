@@ -16,10 +16,12 @@ import re
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import feature_registry  # noqa: E402
+import feature_builds  # noqa: E402
 
 CONFIG = ROOT / "src" / "tiny_crypto" / "config.h"
 CMAKE_FILES = [ROOT / "CMakeLists.txt"] + sorted((ROOT / "cmake").glob("*.cmake"))
@@ -44,7 +46,7 @@ SCANNED_EXCLUDE = re.compile(r"^(src/|tests/vectors/|tests/fuzz/|ports/esp-idf/v
 
 def config_defaults():
     """Map each macro with an #ifndef default in config.h to its default text."""
-    text = CONFIG.read_text()
+    text = feature_registry.config_text()
     return dict(re.findall(r"^#ifndef (TC_\w+)\n#define \1 (.+)$", text, re.M))
 
 
@@ -93,6 +95,46 @@ def tracked_files():
             if name and not SCANNED_EXCLUDE.match(name)]
 
 
+class FeatureBuildTests(unittest.TestCase):
+    def test_independent_switches_need_only_seed_and_candidate_probes(self):
+        macros = feature_builds.switch_macros()
+        with patch.object(feature_builds, "config_probe", return_value=(0, "")) as probe:
+            values = feature_builds.minimal_selection("cc", macros, "TC_SCP02_ENABLE_HOST")
+        self.assertEqual(probe.call_count, 2)
+        self.assertEqual({m for m in macros if values[m]},
+                         {"TC_ENABLE_SCP", "TC_SCP_ENABLE_02", "TC_SCP02_ENABLE_HOST"})
+
+    def test_batch_rejection_keeps_priority_and_revisits_dependencies(self):
+        # A family uses a provider through an intervening switch. Keep that
+        # provider when the family and then its dependency are removed.
+        def accept(_, values):
+            accepted = ((values["fallback"] or values["provider"]) and
+                        (not values["family"] or values["dependency"]) and
+                        (not values["dependency"] or values["provider"]))
+            return (0 if accepted else 1), ""
+
+        registry = {key: {} for key in ("target", "fallback", "provider", "unused",
+                                        "family", "dependency")}
+        registry["child"] = {"parent": "family"}
+        with patch.object(feature_registry, "features", return_value=registry), \
+                patch.object(feature_builds, "ALL_ENABLED_VALUES", {}), \
+                patch.object(feature_builds, "config_probe", accept):
+            values = feature_builds.minimal_selection("cc", list(registry), "target")
+        self.assertEqual({name for name, value in values.items() if value}, {"target", "provider"})
+
+    def test_probes_use_the_library_target_in_the_compilation_database(self):
+        other = {"command": "cc -DOTHER -o CMakeFiles/helper.dir/main.o -c main.c"}
+        library = {"directory": str(ROOT), "file": "common.c",
+                   "command": 'cc -DTC_ENABLE_AES=1 "-DLABEL=a b" -O3 '
+                              '-o CMakeFiles/tiny-crypto-c.dir/src/common.c.o -c common.c'}
+        flags, cwd, sources = feature_builds.library_build([other, library])
+        self.assertEqual(cwd, str(ROOT))
+        self.assertEqual(sources, {ROOT / "common.c"})
+        self.assertEqual(flags, ["cc", "-DTC_ENABLE_AES=1", "-DLABEL=a b", "-O3"])
+        with self.assertRaisesRegex(ValueError, "tiny-crypto-c"):
+            feature_builds.library_build([other])
+
+
 class RegistryTests(unittest.TestCase):
     def setUp(self):
         self.registry = feature_registry.load()
@@ -122,6 +164,11 @@ class RegistryTests(unittest.TestCase):
                              name + " is declared outside cmake/features.json")
             self.assertNotIn(name, self.options)
 
+    def test_optional_primitives_default_off(self):
+        defaults = config_defaults()
+        for name in ("PBKDF2", "CHACHA20", "SALSA20", "BLAKE2"):
+            self.assertEqual(defaults["TC_ENABLE_" + name], "TC_PROFILE_VALUE(0, 0, 0, 0)")
+
     def test_every_source_has_one_owner(self):
         owned = list(self.registry["core_sources"])
         for feature in self.features:
@@ -140,18 +187,47 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(sorted(set(library) - set(owned)), [], "sources without an owner")
         self.assertEqual(sorted(set(owned) - set(library)), [], "registered sources missing")
 
+    def test_config_sections_have_one_owner(self):
+        includes = re.findall(r'^#include "(config_\w+\.h)"$', CONFIG.read_text(), re.M)
+        self.assertTrue(includes)
+        self.assertCountEqual(includes, [p.name for p in CONFIG.parent.glob("config_*.h")])
+        # A dictionary of defaults would silently keep only the last definition.
+        defaults = re.findall(r"^#ifndef (TC_\w+)\n#define \1 ", feature_registry.config_text(), re.M)
+        self.assertEqual([key for key, n in Counter(defaults).items() if n > 1], [])
+
     def test_config_feature_macros_have_options(self):
         defaults = config_defaults()
         registered = {feature["macro"] for feature in self.features}
-        for macro, default in sorted(defaults.items()):
-            if "ENABLE" in macro or default.startswith("TC_PROFILE_VALUE"):
-                self.assertIn(macro, registered, "config.h " + macro + " has no option")
-        for macro in sorted(registered):
-            self.assertIn(macro, defaults, macro + " has no config.h default")
+        test_only = set(self.registry["test_only"])
+        self.assertTrue(registered.isdisjoint(test_only))
+        self.assertIn("TC_AES_CAVP", test_only)
+        for macro in test_only:
+            self.assertEqual(defaults[macro], "0")
+        # TC_CONFIG_FINGERPRINT has a missing-value diagnostic and no default.
+        guards = set(re.findall(r"^#ifndef (TC_\w+)$", feature_registry.config_text(), re.M))
+        self.assertEqual(guards, registered | test_only | {"TC_CONFIG_FINGERPRINT"})
+        self.assertEqual(set(defaults), registered | test_only)
+
+    def test_cite_oids_require_an_explicit_policy_choice(self):
+        # All-features builds enable primitive switches, including Rust's full profile.
+        name = "TC_PIV_CITE_TEST_OIDS"
+        self.assertNotIn(name, feature_builds.switch_macros())
+        self.assertEqual(config_defaults()[name], "0")
+        self.assertEqual(feature_registry.cmake_definition(name, "1"),
+                         "-DTINY_CRYPTO_PIV_CITE_TEST_OIDS=ON")
+
+    def test_byte_counts_round_trip_without_an_octal_interpretation(self):
+        for name, value in (("DRBG_MAX_ENTROPY_BYTES", "80"), ("MIN_TAG_LEN", "12"),
+                            ("HMAC_MIN_TAG_LEN", "18")):
+            self.assertEqual(feature_registry.cmake_definition("TC_" + name, value),
+                             f"-DTINY_CRYPTO_{name}={value}")
+            for bad in ("048", "-1", "48u", "1+2", "4294967296"):
+                with self.assertRaises(ValueError):
+                    feature_registry.cmake_definition("TC_" + name, bad)
 
     def test_value_defaults_match_config(self):
         """A value option defaults to the config.h default, or follows the profile."""
-        text = CONFIG.read_text()
+        text = feature_registry.config_text()
         defines = dict(re.findall(r"^#define (TC_\w+) (.+)$", text, re.M))
         defaults = config_defaults()
         for feature in self.features:

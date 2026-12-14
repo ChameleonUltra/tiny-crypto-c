@@ -159,6 +159,9 @@ tc_reject(piv_sm_without_suite "${piv_sm};TINY_CRYPTO_PIV_SM_ENABLE_CS2=OFF;TINY
 tc_reject(cs2_without_p256 "${piv_sm};TINY_CRYPTO_EC_ENABLE_P256=OFF" "CS2 requires P-256")
 tc_reject(cs7_without_sha384 "${piv_sm};TINY_CRYPTO_ENABLE_SHA384=OFF"
   "CS7 requires P-384 and SHA-384")
+tc_reject(drbg_short_entropy
+  "TINY_CRYPTO_ENABLE_DRBG=ON;TINY_CRYPTO_DRBG_ENABLE_HASH=ON;TINY_CRYPTO_DRBG_MAX_ENTROPY_BYTES=47"
+  "TC_DRBG_MAX_ENTROPY_BYTES must hold a CTR_DRBG seed")
 tc_reject(drbg_without_mechanism "TINY_CRYPTO_ENABLE_DRBG=ON"
   "DRBG requires at least one mechanism")
 tc_reject(hash_drbg_without_sha
