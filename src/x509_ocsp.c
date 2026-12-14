@@ -96,12 +96,12 @@ static request_layout request_sizes(const tc_hash_info* info, size_t serial_leng
 static void write_request(uint8_t* encoded, const request_layout* layout, TC_bytes oid,
                           TC_bytes name_hash, TC_bytes key_hash, TC_bytes serial, TC_bytes nonce)
 {
-  uint8_t* cursor = der_header(encoded, 0x30, layout->tbs);
-  cursor = der_header(cursor, 0x30, layout->tbs_content);
-  cursor = der_header(cursor, 0x30, layout->request);
-  cursor = der_header(cursor, 0x30, layout->cert_id);
-  cursor = der_header(cursor, 0x30, layout->cert_id_content);
-  cursor = der_header(cursor, 0x30, layout->algorithm_content);
+  uint8_t* cursor = der_header(encoded, TC_ASN1_SEQUENCE, layout->tbs);
+  cursor = der_header(cursor, TC_ASN1_SEQUENCE, layout->tbs_content);
+  cursor = der_header(cursor, TC_ASN1_SEQUENCE, layout->request);
+  cursor = der_header(cursor, TC_ASN1_SEQUENCE, layout->cert_id);
+  cursor = der_header(cursor, TC_ASN1_SEQUENCE, layout->cert_id_content);
+  cursor = der_header(cursor, TC_ASN1_SEQUENCE, layout->algorithm_content);
   cursor = der_bytes(cursor, 6, oid);
   *cursor++ = 5;
   *cursor++ = 0;
@@ -110,8 +110,8 @@ static void write_request(uint8_t* encoded, const request_layout* layout, TC_byt
   cursor = der_bytes(cursor, 2, serial);
   if (nonce.length) {
     cursor = der_header(cursor, 0xa2, layout->extensions);
-    cursor = der_header(cursor, 0x30, layout->extension);
-    cursor = der_header(cursor, 0x30, layout->extension_content);
+    cursor = der_header(cursor, TC_ASN1_SEQUENCE, layout->extension);
+    cursor = der_header(cursor, TC_ASN1_SEQUENCE, layout->extension_content);
     cursor = der_bytes(cursor, 6, (TC_bytes){nonce_oid, sizeof nonce_oid});
     cursor = der_header(cursor, 4, der_size(nonce.length));
     der_bytes(cursor, 4, nonce);
@@ -197,17 +197,6 @@ static TC_TLV_result sequence(TC_bytes encoded, const TC_TLV_limits* limits, TC_
   return tc_tlv_reader_init(reader, contents, TC_TLV_DER, limits);
 }
 
-static TC_TLV_result contents_reader(TC_bytes contents, const TC_TLV_limits* limits,
-                                     TC_TLV_reader* reader)
-{
-  return tc_tlv_reader_init(reader, contents, TC_TLV_DER, limits);
-}
-
-static int oid_is(TC_bytes oid, const uint8_t* expected, size_t length)
-{
-  return oid.length == length && !memcmp(oid.data, expected, length);
-}
-
 static TC_TLV_result time_value(const TC_TLV_element* element, TC_X509_time* out)
 {
   return tc_tlv_tag_is(element, 0x18) ? tc_x509_time_value(element, out) : TC_TLV_INVALID;
@@ -224,7 +213,7 @@ static TC_TLV_result read_cert_id(TC_bytes encoded, const TC_TLV_limits* limits,
   TC_TLV_element field;
   int negative;
   if (sequence(encoded, limits, &reader) != TC_TLV_OK ||
-      tc_pki_field(&reader, 0x30, &field) != TC_TLV_OK ||
+      tc_pki_field(&reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK ||
       tc_der_algorithm_identifier(field.encoded, &out->algorithm) != TC_TLV_OK ||
       tc_pki_field(&reader, 4, &field) != TC_TLV_OK)
     return TC_TLV_INVALID;
@@ -244,8 +233,8 @@ static TC_TLV_result read_extensions(TC_bytes wrapper, const TC_TLV_limits* limi
                                      TC_TLV_element* list)
 {
   TC_TLV_reader outer;
-  if (contents_reader(wrapper, limits, &outer) != TC_TLV_OK ||
-      tc_pki_field(&outer, 0x30, list) != TC_TLV_OK || !tc_pki_end(&outer))
+  if (tc_pki_contents_reader(&outer, wrapper, limits) != TC_TLV_OK ||
+      tc_pki_field(&outer, TC_ASN1_SEQUENCE, list) != TC_TLV_OK || !tc_pki_end(&outer))
     return TC_TLV_INVALID;
   return TC_TLV_OK;
 }
@@ -264,7 +253,7 @@ static TC_TLV_result revoked_info(TC_bytes contents, const TC_TLV_limits* limits
 {
   TC_TLV_reader revoked;
   TC_TLV_element field;
-  if (contents_reader(contents, limits, &revoked) != TC_TLV_OK ||
+  if (tc_pki_contents_reader(&revoked, contents, limits) != TC_TLV_OK ||
       tc_pki_field(&revoked, 0x18, &field) != TC_TLV_OK ||
       time_value(&field, &result->revocation_time) != TC_TLV_OK)
     return TC_TLV_INVALID;
@@ -315,7 +304,7 @@ static TC_TLV_result read_single_status(TC_TLV_reader* reader, const TC_TLV_limi
       return TC_TLV_INVALID;
     if (tc_tlv_tag_is(&field, 0xa0)) {
       *reader = probe;
-      if (contents_reader(field.value, limits, &date) != TC_TLV_OK ||
+      if (tc_pki_contents_reader(&date, field.value, limits) != TC_TLV_OK ||
           tc_pki_field(&date, 0x18, &field) != TC_TLV_OK || !tc_pki_end(&date) ||
           time_value(&field, &result->next_update) != TC_TLV_OK)
         return TC_TLV_INVALID;
@@ -339,7 +328,7 @@ static TC_TLV_result read_response_data(TC_bytes encoded, const TC_TLV_limits* l
     return TC_TLV_INVALID;
   if (tc_tlv_tag_is(&field, 0xa0)) {
     TC_TLV_reader version;
-    if (contents_reader(field.value, limits, &version) != TC_TLV_OK ||
+    if (tc_pki_contents_reader(&version, field.value, limits) != TC_TLV_OK ||
         tc_pki_field(&version, 2, &field) != TC_TLV_OK || !tc_pki_end(&version) ||
         field.value.length != 1 || field.value.data[0] != 0)
       return TC_TLV_UNSUPPORTED;
@@ -352,15 +341,15 @@ static TC_TLV_result read_response_data(TC_bytes encoded, const TC_TLV_limits* l
   if (tc_tlv_tag_is(&field, 0xa1)) {
     TC_TLV_reader name;
     TC_TLV_element value;
-    if (contents_reader(field.value, limits, &name) != TC_TLV_OK ||
-        tc_pki_field(&name, 0x30, &value) != TC_TLV_OK || !tc_pki_end(&name))
+    if (tc_pki_contents_reader(&name, field.value, limits) != TC_TLV_OK ||
+        tc_pki_field(&name, TC_ASN1_SEQUENCE, &value) != TC_TLV_OK || !tc_pki_end(&name))
       return TC_TLV_INVALID;
     *responder = value.encoded;
     *by_key = 0;
   } else if (tc_tlv_tag_is(&field, 0xa2)) {
     TC_TLV_reader key;
     TC_TLV_element value;
-    if (contents_reader(field.value, limits, &key) != TC_TLV_OK ||
+    if (tc_pki_contents_reader(&key, field.value, limits) != TC_TLV_OK ||
         tc_pki_field(&key, 4, &value) != TC_TLV_OK || !tc_pki_end(&key) || value.value.length != 20)
       return TC_TLV_INVALID;
     *responder = value.value;
@@ -369,7 +358,7 @@ static TC_TLV_result read_response_data(TC_bytes encoded, const TC_TLV_limits* l
     return TC_TLV_INVALID;
   if (tc_pki_field(&reader, 0x18, &field) != TC_TLV_OK ||
       time_value(&field, produced_at) != TC_TLV_OK ||
-      tc_pki_field(&reader, 0x30, &field) != TC_TLV_OK)
+      tc_pki_field(&reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK)
     return TC_TLV_INVALID;
   *tail = reader;
   *responses = field;
@@ -383,10 +372,11 @@ static TC_TLV_result open_basic(TC_bytes encoded, const TC_TLV_limits* limits,
                                 TC_bytes* tbs)
 {
   TC_TLV_element field;
-  TC_TLV_result status = tc_pki_tree_open(encoded, 0x30, TC_TLV_DER, limits, tree, reader);
+  TC_TLV_result status =
+      tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, TC_TLV_DER, limits, tree, reader);
   if (status != TC_TLV_OK)
     return status;
-  if (tc_pki_field(reader, 0x30, &field) != TC_TLV_OK)
+  if (tc_pki_field(reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK)
     return TC_TLV_INVALID;
   *tbs = field.encoded;
   return TC_TLV_OK;
@@ -398,7 +388,7 @@ static TC_TLV_result read_basic_signature(TC_TLV_reader* reader, const TC_TLV_li
 {
   TC_TLV_element field;
   unsigned unused;
-  if (tc_pki_field(reader, 0x30, &field) != TC_TLV_OK ||
+  if (tc_pki_field(reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK ||
       tc_der_algorithm_identifier(field.encoded, algorithm) != TC_TLV_OK ||
       tc_pki_field(reader, 3, &field) != TC_TLV_OK ||
       tc_der_bit_string(field.encoded, signature, &unused) != TC_TLV_OK || unused ||
@@ -407,8 +397,8 @@ static TC_TLV_result read_basic_signature(TC_TLV_reader* reader, const TC_TLV_li
   if (!tc_pki_end(reader)) {
     TC_TLV_reader embedded;
     if (tc_pki_field(reader, 0xa0, &field) != TC_TLV_OK ||
-        contents_reader(field.value, limits, &embedded) != TC_TLV_OK ||
-        tc_pki_field(&embedded, 0x30, &field) != TC_TLV_OK || !tc_pki_end(&embedded))
+        tc_pki_contents_reader(&embedded, field.value, limits) != TC_TLV_OK ||
+        tc_pki_field(&embedded, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK || !tc_pki_end(&embedded))
       return TC_TLV_INVALID;
     *certificates = field;
   }
@@ -441,12 +431,12 @@ static TC_TLV_result read_envelope(TC_bytes encoded, const TC_TLV_limits* limits
     }
   }
   if (tc_pki_field(&reader, 0xa0, &field) != TC_TLV_OK || !tc_pki_end(&reader) ||
-      contents_reader(field.value, limits, &reader) != TC_TLV_OK ||
-      tc_pki_field(&reader, 0x30, &field) != TC_TLV_OK || !tc_pki_end(&reader) ||
-      contents_reader(field.value, limits, &bytes) != TC_TLV_OK ||
+      tc_pki_contents_reader(&reader, field.value, limits) != TC_TLV_OK ||
+      tc_pki_field(&reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK || !tc_pki_end(&reader) ||
+      tc_pki_contents_reader(&bytes, field.value, limits) != TC_TLV_OK ||
       tc_pki_field(&bytes, 6, &field) != TC_TLV_OK || tc_der_oid(field.encoded, &oid) != TC_TLV_OK)
     return TC_TLV_INVALID;
-  if (!oid_is(oid, basic_oid, sizeof basic_oid))
+  if (!tc_pki_equal(oid, (TC_bytes){basic_oid, sizeof basic_oid}))
     return TC_TLV_UNSUPPORTED;
   if (tc_pki_field(&bytes, 4, &field) != TC_TLV_OK || !tc_pki_end(&bytes))
     return TC_TLV_INVALID;
@@ -463,7 +453,7 @@ static TC_TLV_result read_single_syntax(TC_bytes encoded, const TC_TLV_limits* l
   ocsp_cert_status cert_status;
   ocsp_single_times times;
   if (sequence(encoded, limits, &reader) != TC_TLV_OK ||
-      tc_pki_field(&reader, 0x30, &field) != TC_TLV_OK ||
+      tc_pki_field(&reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK ||
       read_cert_id(field.encoded, limits, &id) != TC_TLV_OK)
     return TC_TLV_INVALID;
   TC_TLV_result status = read_single_status(&reader, limits, &times, &cert_status);
@@ -492,7 +482,7 @@ static TC_TLV_result read_basic_syntax(TC_bytes encoded, const TC_TLV_limits* li
   if (status != TC_TLV_OK)
     return status;
   out->responses = field.encoded;
-  status = contents_reader(field.value, limits, &responses);
+  status = tc_pki_contents_reader(&responses, field.value, limits);
   if (status != TC_TLV_OK)
     return status;
   while ((status = tc_tlv_next(&responses, &field)) == TC_TLV_OK) {
@@ -565,7 +555,13 @@ typedef struct {
   int responder_by_key, matched, nonce_present;
 } ocsp_response;
 
-static TC_TLV_result cert_id_matches(TC_bytes encoded, const TC_X509_certificate* certificate,
+/* CertID needs only these spans of the target DER. The full certificate
+ * view can leave scope before the BasicOCSPResponse is parsed. */
+typedef struct {
+  TC_bytes issuer, serial;
+} ocsp_target;
+
+static TC_TLV_result cert_id_matches(TC_bytes encoded, const ocsp_target* target,
                                      const TC_X509_ocsp_verify_request* request, size_t* work,
                                      int* matched)
 {
@@ -581,7 +577,7 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const TC_X509_certificate
   if (hash_status != TC_TLV_OK && hash_status != TC_TLV_UNSUPPORTED)
     return hash_status;
   *matched = 0;
-  if (!tc_pki_equal(id.serial, certificate->serial))
+  if (!tc_pki_equal(id.serial, target->serial))
     return TC_TLV_OK;
   if (hash_status != TC_TLV_OK)
     return hash_status;
@@ -592,7 +588,7 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const TC_X509_certificate
     return TC_TLV_INVALID;
   /* RFC 6960 section 4.1.1: issuerNameHash covers the DER of the issuer
    * field in the certificate being checked. */
-  status = digest(hash, certificate->issuer, request->parsing, computed, work);
+  status = digest(hash, target->issuer, request->parsing, computed, work);
   if (status != TC_TLV_OK)
     return status;
   if (memcmp(id.name_hash.data, computed, info.digest_length))
@@ -618,7 +614,7 @@ static TC_TLV_result ocsp_extension(void* context, const TC_X509_extension* exte
 {
   ocsp_extensions* state = context;
   TC_TLV_element value;
-  if (!oid_is(extension->oid, nonce_oid, sizeof nonce_oid))
+  if (!tc_pki_equal(extension->oid, (TC_bytes){nonce_oid, sizeof nonce_oid}))
     return extension->critical ? TC_TLV_UNSUPPORTED : TC_TLV_OK;
   if (!state->allow_nonce || extension->critical ||
       tc_tlv_read_definite(extension->value, TC_TLV_DER, state->limits, &value) != TC_TLV_OK ||
@@ -644,7 +640,7 @@ static TC_TLV_result extensions(TC_bytes wrapper, const TC_X509_ocsp_verify_requ
                                  workspace->oid_capacity, ocsp_extension, state);
 }
 
-static TC_TLV_result single_response(TC_bytes encoded, const TC_X509_certificate* certificate,
+static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target,
                                      const TC_X509_ocsp_verify_request* request,
                                      const TC_X509_path_workspace* workspace, size_t* work,
                                      ocsp_response* parsed)
@@ -655,9 +651,9 @@ static TC_TLV_result single_response(TC_bytes encoded, const TC_X509_certificate
   ocsp_cert_status cert_status;
   int matched;
   TC_TLV_result status = sequence(encoded, request->parsing, &reader);
-  if (status != TC_TLV_OK || tc_pki_field(&reader, 0x30, &field) != TC_TLV_OK)
+  if (status != TC_TLV_OK || tc_pki_field(&reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK)
     return TC_TLV_INVALID;
-  status = cert_id_matches(field.encoded, certificate, request, work, &matched);
+  status = cert_id_matches(field.encoded, target, request, work, &matched);
   if (status != TC_TLV_OK)
     return status;
   status = read_single_status(&reader, request->parsing, &result, &cert_status);
@@ -688,7 +684,7 @@ static TC_TLV_result single_response(TC_bytes encoded, const TC_X509_certificate
   return TC_TLV_OK;
 }
 
-static TC_TLV_result response_data(TC_bytes encoded, const TC_X509_certificate* certificate,
+static TC_TLV_result response_data(TC_bytes encoded, const ocsp_target* target,
                                    const TC_X509_ocsp_verify_request* request,
                                    const TC_X509_path_workspace* workspace, size_t* work,
                                    ocsp_response* parsed)
@@ -700,16 +696,16 @@ static TC_TLV_result response_data(TC_bytes encoded, const TC_X509_certificate* 
                          &parsed->responder, &parsed->responder_by_key);
   if (status != TC_TLV_OK)
     return status;
-  status = contents_reader(field.value, request->parsing, &responses);
+  status = tc_pki_contents_reader(&responses, field.value, request->parsing);
   if (status != TC_TLV_OK)
     return status;
   size_t count = 0;
   while ((status = tc_tlv_next(&responses, &field)) == TC_TLV_OK) {
     if (++count > request->max_responses)
       return TC_TLV_LIMIT;
-    if (!tc_tlv_tag_is(&field, 0x30))
+    if (!tc_tlv_tag_is(&field, TC_ASN1_SEQUENCE))
       return TC_TLV_INVALID;
-    status = single_response(field.encoded, certificate, request, workspace, work, parsed);
+    status = single_response(field.encoded, target, request, workspace, work, parsed);
     if (status != TC_TLV_OK)
       return status;
   }
@@ -728,7 +724,7 @@ static TC_TLV_result response_data(TC_bytes encoded, const TC_X509_certificate* 
   return tc_pki_end(&reader) ? TC_TLV_OK : TC_TLV_INVALID;
 }
 
-static TC_TLV_result basic_response(TC_bytes encoded, const TC_X509_certificate* certificate,
+static TC_TLV_result basic_response(TC_bytes encoded, const ocsp_target* target,
                                     const TC_X509_ocsp_verify_request* request,
                                     const TC_X509_path_workspace* workspace, size_t* work,
                                     ocsp_response* parsed)
@@ -738,7 +734,7 @@ static TC_TLV_result basic_response(TC_bytes encoded, const TC_X509_certificate*
   const tc_pki_tree_workspace tree = {workspace->frames.data, workspace->frames.capacity, work};
   TC_TLV_result status = open_basic(encoded, request->parsing, &tree, &reader, &parsed->tbs);
   if (status == TC_TLV_OK)
-    status = response_data(parsed->tbs, certificate, request, workspace, work, parsed);
+    status = response_data(parsed->tbs, target, request, workspace, work, parsed);
   if (status == TC_TLV_OK)
     status = read_basic_signature(&reader, request->parsing, &parsed->algorithm, &parsed->signature,
                                   &certificates);
@@ -748,7 +744,7 @@ static TC_TLV_result basic_response(TC_bytes encoded, const TC_X509_certificate*
 }
 
 static TC_TLV_result parse_response(const TC_X509_ocsp_verify_request* request,
-                                    const TC_X509_certificate* certificate,
+                                    const ocsp_target* target,
                                     const TC_X509_path_workspace* workspace, size_t* work,
                                     ocsp_response* parsed)
 {
@@ -761,7 +757,7 @@ static TC_TLV_result parse_response(const TC_X509_ocsp_verify_request* request,
     return TC_TLV_INVALID;
   if (code != TC_X509_OCSP_SUCCESSFUL)
     return TC_TLV_UNSUPPORTED;
-  return basic_response(basic, certificate, request, workspace, work, parsed);
+  return basic_response(basic, target, request, workspace, work, parsed);
 }
 
 /* Freshness of a parsed response (RFC 6960 3.2 items 5 and 6, 4.2.2.1) under
@@ -925,6 +921,7 @@ static TC_TLV_result try_candidate(TC_bytes encoded, const ocsp_response* respon
 static TC_TLV_result authorize_response(ocsp_response* response,
                                         const TC_X509_ocsp_verify_request* request,
                                         const tc_x509_ocsp_issuer_path* above,
+                                        const TC_X509_store_source* delegates,
                                         const TC_X509_path_workspace* workspace, size_t* work)
 {
   int matches;
@@ -944,11 +941,11 @@ static TC_TLV_result authorize_response(ocsp_response* response,
   if (response->embedded.data) {
     TC_TLV_reader embedded;
     TC_TLV_element element;
-    status = contents_reader(response->embedded, request->parsing, &embedded);
+    status = tc_pki_contents_reader(&embedded, response->embedded, request->parsing);
     if (status != TC_TLV_OK)
       return status;
     while (!search.certificate.data && (status = tc_tlv_next(&embedded, &element)) == TC_TLV_OK) {
-      if (!tc_tlv_tag_is(&element, 0x30))
+      if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE))
         return TC_TLV_INVALID;
       status = try_candidate(element.encoded, response, request, above, workspace, work, &search);
       if (status != TC_TLV_OK)
@@ -957,10 +954,9 @@ static TC_TLV_result authorize_response(ocsp_response* response,
     if (!search.certificate.data && status != TC_TLV_END)
       return status;
   }
-  const TC_X509_store_source* store = request->certificates;
-  for (size_t i = 0; store && !search.certificate.data && i < store->candidate_count; ++i) {
+  for (size_t i = 0; delegates && !search.certificate.data && i < delegates->candidate_count; ++i) {
     TC_bytes candidate;
-    status = tc_pki_source_candidate(store, i, work, &candidate);
+    status = tc_pki_source_candidate(delegates, i, work, &candidate);
     if (status != TC_TLV_OK)
       return status;
     status = try_candidate(candidate, response, request, above, workspace, work, &search);
@@ -977,6 +973,7 @@ static TC_TLV_result authorize_response(ocsp_response* response,
 /* Verify after the entry checks. out is written only on OK. */
 static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
                                      const tc_x509_ocsp_issuer_path* above,
+                                     const TC_X509_store_source* delegates,
                                      const TC_X509_path_workspace* workspace, size_t* work,
                                      TC_X509_ocsp_report* out)
 {
@@ -987,19 +984,24 @@ static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
       tc_tlv_walk(request->response, TC_TLV_DER, request->parsing, workspace->frames, NULL, NULL);
   if (status != TC_TLV_OK)
     return status;
-  TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
-  TC_X509_certificate certificate;
-  status = tc_x509_read(request->certificate, request->parsing, &parser, &certificate);
-  if (status != TC_TLV_OK)
-    return status;
-  int matches;
-  status =
-      name_matches(certificate.issuer, request->issuer->name, request, workspace, work, &matches);
-  if (status != TC_TLV_OK || !matches)
-    return status == TC_TLV_OK ? TC_TLV_INVALID : status;
+  ocsp_target target;
+  {
+    TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
+    TC_X509_certificate certificate;
+    status = tc_x509_read(request->certificate, request->parsing, &parser, &certificate);
+    if (status != TC_TLV_OK)
+      return status;
+    int matches;
+    status =
+        name_matches(certificate.issuer, request->issuer->name, request, workspace, work, &matches);
+    if (status != TC_TLV_OK || !matches)
+      return status == TC_TLV_OK ? TC_TLV_INVALID : status;
+    target.issuer = certificate.issuer;
+    target.serial = certificate.serial;
+  }
   ocsp_response parsed;
   memset(&parsed, 0, sizeof parsed);
-  status = parse_response(request, &certificate, workspace, work, &parsed);
+  status = parse_response(request, &target, workspace, work, &parsed);
   if (status != TC_TLV_OK)
     return status;
   if (request->expected_nonce.length &&
@@ -1007,7 +1009,7 @@ static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
     return TC_TLV_INVALID;
   status = time_check(request, &parsed.result);
   if (status == TC_TLV_OK)
-    status = authorize_response(&parsed, request, above, workspace, work);
+    status = authorize_response(&parsed, request, above, delegates, workspace, work);
   if (status != TC_TLV_OK)
     return status;
   /* An authenticated unknown status gives no revocation decision. */
@@ -1045,40 +1047,43 @@ TC_TLV_result tc_x509_ocsp_response_verify_path(const TC_X509_ocsp_verify_reques
     OCSP_WRITE_COUNT
   };
   TC_bytes writes[OCSP_WRITE_COUNT];
-  tc_pki_storage_plan plan;
-  tc_pki_storage_plan_begin(&plan, writes, OCSP_WRITE_COUNT, SIZE_MAX);
-  tc_x509_path_storage_plan(&plan, workspace);
-  TC_PKI_PLAN_WRITE(&plan, work, 1);
-  TC_PKI_PLAN_WRITE(&plan, out, 1);
-  TC_PKI_PLAN_WRITE(&plan, above->path, above->path_capacity);
-  tc_pki_storage_plan_seal(&plan);
-  TC_PKI_PLAN_INPUT(&plan, request, 1);
-  TC_PKI_PLAN_INPUT(&plan, request->issuer, 1);
-  TC_PKI_PLAN_INPUT(&plan, request->parsing, 1);
-  TC_PKI_PLAN_INPUT(&plan, request->signatures, 1);
-  if (request->certificates)
-    TC_PKI_PLAN_INPUT(&plan, request->certificates, 1);
-  TC_PKI_PLAN_INPUT(&plan, workspace, 1);
-  TC_PKI_PLAN_INPUT(&plan, above, 1);
-  TC_PKI_PLAN_INPUT(&plan, above->anchor, 1);
-  TC_PKI_PLAN_INPUT(&plan, above->issuers, above->count);
-  const TC_bytes inputs[] = {request->response, request->certificate, request->expected_nonce};
-  tc_pki_storage_plan_input_spans(&plan, inputs, sizeof inputs / sizeof *inputs);
-  tc_x509_trust_anchor_plan_inputs(&plan, request->issuer);
-  tc_x509_store_anchor_plan_inputs(&plan, above->anchor);
-  tc_pki_storage_plan_input_spans(&plan, above->issuers, above->count);
-  if (tc_pki_storage_plan_finish(&plan, NULL) != TC_TLV_OK)
-    return TC_TLV_ARGUMENT;
+  {
+    tc_pki_storage_plan plan;
+    tc_pki_storage_plan_begin(&plan, writes, OCSP_WRITE_COUNT, SIZE_MAX);
+    tc_x509_path_storage_plan(&plan, workspace);
+    TC_PKI_PLAN_WRITE(&plan, work, 1);
+    TC_PKI_PLAN_WRITE(&plan, out, 1);
+    TC_PKI_PLAN_WRITE(&plan, above->path, above->path_capacity);
+    tc_pki_storage_plan_seal(&plan);
+    TC_PKI_PLAN_INPUT(&plan, request, 1);
+    TC_PKI_PLAN_INPUT(&plan, request->issuer, 1);
+    TC_PKI_PLAN_INPUT(&plan, request->parsing, 1);
+    TC_PKI_PLAN_INPUT(&plan, request->signatures, 1);
+    if (request->certificates)
+      TC_PKI_PLAN_INPUT(&plan, request->certificates, 1);
+    TC_PKI_PLAN_INPUT(&plan, workspace, 1);
+    TC_PKI_PLAN_INPUT(&plan, above, 1);
+    TC_PKI_PLAN_INPUT(&plan, above->anchor, 1);
+    TC_PKI_PLAN_INPUT(&plan, above->issuers, above->count);
+    const TC_bytes inputs[] = {request->response, request->certificate, request->expected_nonce};
+    tc_pki_storage_plan_input_spans(&plan, inputs, sizeof inputs / sizeof *inputs);
+    tc_x509_trust_anchor_plan_inputs(&plan, request->issuer);
+    tc_x509_store_anchor_plan_inputs(&plan, above->anchor);
+    tc_pki_storage_plan_input_spans(&plan, above->issuers, above->count);
+    if (tc_pki_storage_plan_finish(&plan, NULL) != TC_TLV_OK)
+      return TC_TLV_ARGUMENT;
+  }
 
-  TC_X509_ocsp_verify_request guarded = *request;
+  /* Only the delegate search reads the store. Its guard borrows writes
+   * through the last candidate read. */
   tc_pki_source_guard guard = {request->certificates, writes, OCSP_WRITE_COUNT};
   TC_X509_store_source store;
+  const TC_X509_store_source* delegates = NULL;
   if (request->certificates) {
     store = tc_pki_source_guard_bind(&guard);
-    guarded.certificates = &store;
+    delegates = &store;
   }
-  request = &guarded;
-  TC_TLV_result status = verify_response(request, above, workspace, work, out);
+  TC_TLV_result status = verify_response(request, above, delegates, workspace, work, out);
   if (status != TC_TLV_OK)
     memset(out, 0, sizeof *out);
   return status;

@@ -136,7 +136,7 @@ TC_TLV_result tc_x509_crl_entry_resolve(const tc_x509_crl_entry* entry,
                                         const tc_pki_tree_workspace* tree, TC_bytes* oids,
                                         size_t capacity, tc_x509_crl_revoked_entry* out);
 /* Policy-aware iteration with issuer inheritance. Default issuer.name is a
- * borrowed DER Name; explicit issuer.names holds GeneralNames contents instead.
+ * borrowed DER Name. An explicit issuer.names holds GeneralNames contents.
  * CRL bytes and extension metadata must remain unchanged while views are in use.
  * Parsed inputs and writable storage are disjoint. */
 TC_TLV_result tc_x509_crl_revoked_init(const TC_X509_crl* crl,
@@ -192,7 +192,7 @@ tc_x509_crl_scope_equal(const TC_X509_crl* left, const TC_X509_crl_extensions* l
                         const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
                         const TC_X509_name_workspace* names, int* equal);
 /* Compare validated nonnegative DER INTEGER contents, including sign padding.
- * Output changes only on OK; work is consumed on failure. */
+ * Output changes only on OK. Work is consumed on failure. */
 TC_TLV_result tc_x509_crl_number_compare(TC_bytes left, TC_bytes right, size_t* work, int* order);
 /* Entry extension metadata (RFC 5280 5.3). Missing reason defaults to
  * unspecified (0), and present distinguishes an absent value. Issuer borrows

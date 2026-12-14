@@ -72,7 +72,7 @@ TC_TLV_result tc_x509_crl_filter_match(const void* context, const TC_X509_certif
                                        const tc_pki_tree_workspace* tree, int* matched);
 
 /* Search a guarded cursor for a matching CRL signer and attempt validation.
- * Cursor and scratch are provisional; output is published on success. */
+ * Cursor and scratch are provisional. Output is published on success. */
 TC_TLV_result tc_x509_crl_search_candidates(void* cursor, tc_pki_candidate_next next,
                                             const tc_x509_crl_signer_query* query,
                                             const tc_x509_crl_trust* trust,
@@ -92,7 +92,7 @@ typedef struct {
   tc_x509_crl_selected selected;
   TC_X509_crl_evidence evidence;
   TC_TLV_result result;
-  /* Scope checks passed; only signer dependencies remain unresolved. */
+  /* Scope checks passed. Only signer dependencies remain unresolved. */
   int pending_only;
 } tc_x509_crl_proposal;
 
@@ -325,7 +325,7 @@ TC_X509_path_status tc_x509_crl_dependencies_path(const TC_X509_search_report* p
 typedef TC_TLV_result (*tc_x509_crl_node_evaluate)(void* context, size_t index,
                                                    TC_X509_crl_evidence* evidence, int* stop);
 /* Retry pending nodes while evaluation discovers dependencies or resolves nodes.
- * Evaluators append within capacity and consume work. Nodes remain provisional;
+ * Evaluators append within capacity and consume work. Nodes remain provisional.
  * OK publishes determined root evidence. stop marks an operation-wide failure.
  * An evaluator result of END (no indexed CRL applies) marks the node
  * TC_X509_CRL_NODE_UNCOVERED, and returns END at once for the root. */
@@ -557,7 +557,7 @@ TC_TLV_result tc_x509_crl_latest(const tc_x509_crl_scope_context* scope, size_t 
                                  tc_x509_crl_selected* out, int* conflict);
 /* Select the highest-numbered current delta signed by the validated base's
  * signer. Caller has authenticated the base and established signer trust.
- * Bad signatures are skipped; provider failures and limits stop selection.
+ * Bad signatures are skipped. Provider failures and limits stop selection.
  * Conflicting TBS bytes at the highest authenticated number are INVALID.
  * END means no usable delta. A non-NULL cache reuses verified signatures, and
  * a non-NULL conflict reports a conflict in place of returning INVALID. Scope,
@@ -570,7 +570,7 @@ TC_TLV_result tc_x509_crl_delta_select(const tc_x509_crl_signature_cache* signer
 /* Enumerate authenticated effective candidates in one issuer/IDP scope.
  * reference identifies the scope. cursor starts at zero. Signature cache is
  * scoped to the proposed signer, whose trust remains the caller's
- * responsibility. Stale bases need a current delta; future bases are skipped.
+ * responsibility. Stale bases need a current delta. Future bases are skipped.
  * conflict is optional, as for tc_x509_crl_delta_select. Entry and target
  * coverage checks follow selection. Cursor/out change only on OK. Cache/work
  * and name scratch are provisional. Ranking across bases is a separate step. */

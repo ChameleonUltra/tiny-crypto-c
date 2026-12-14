@@ -3,7 +3,8 @@
 /* Stepwise CRL preparation from a byte source: bounded reads, parsing and a
  * prepared lookup structure.
  * Standards: RFC 5280 section 5.
- * Configuration: TC_ENABLE_X509_CRL_PREPARE_MEMORY or TC_ENABLE_X509_REVOCATION.
+ * Configuration: TC_ENABLE_X509_CRL_PREPARE_SOURCE for byte sources or
+ * TC_ENABLE_X509_CRL_PREPARE_MEMORY for memory spans.
  * TC_ENABLE_X509_CRL_VERIFY_PREPARED adds signature verification under a supplied key.
  * Contracts: docs/api.md. Guide: docs/x509-crl.md. */
 #ifndef TINY_CRYPTO_X509_CRL_SOURCE_H_
@@ -19,7 +20,7 @@ typedef struct TC_X509_crl_job TC_X509_crl_job;
 typedef union {
   uint64_t integer;
   void* pointer;
-  long double real;
+  TC_source_read_fn read;
 } TC_X509_crl_storage;
 typedef struct {
   TC_TLV_limits parsing;
@@ -90,8 +91,9 @@ TC_TLV_result TC_X509_crl_prepare_begin(const TC_source* source, const TC_X509_c
  * overlap, with the job unchanged. LIMIT when work cannot cover the storage
  * comparisons, with the job and work unchanged. LIMIT, IO, INVALID and
  * UNSUPPORTED for exhausted budgets, failed reads and rejected entries during
- * the step. INVALID also when a byte differs from the copy that begin read. Those step failures mark the job failed and wipe its hash state,
- * and a new job is needed. complete changes only on OK. */
+ * the step. INVALID also applies when a byte differs from the copy that begin
+ * read. These step failures wipe the hash state and require a new job.
+ * complete changes only on OK. */
 TC_TLV_result TC_X509_crl_prepare_step(TC_X509_crl_job* job, size_t max_entries, size_t max_bytes,
                                        size_t* work, int* complete);
 /* Write the prepared record of a complete job for use in a

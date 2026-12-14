@@ -167,7 +167,7 @@ TC_TLV_result tc_x509_crl_entries_init(TC_bytes encoded, const TC_TLV_limits* li
     return TC_TLV_ARGUMENT;
   if (!encoded.data && !encoded.length)
     return tc_tlv_reader_init(out, (TC_bytes){NULL, 0}, TC_TLV_DER, limits);
-  result = tc_pki_tree_open(encoded, 0x30, TC_TLV_DER, limits, tree, &parsed);
+  result = tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, TC_TLV_DER, limits, tree, &parsed);
   if (result != TC_TLV_OK)
     return result;
   /* RFC 5280 omits revokedCertificates when no certificates are revoked. */
@@ -191,7 +191,8 @@ TC_TLV_result tc_x509_crl_entry_next(TC_TLV_reader* reader, unsigned version,
   result = tc_pki_tree_next(&next, tree, &element);
   if (result != TC_TLV_OK)
     return result;
-  result = tc_pki_tree_open(element.encoded, 0x30, TC_TLV_DER, &reader->limits, tree, &fields);
+  result = tc_pki_tree_open(element.encoded, TC_ASN1_SEQUENCE, TC_TLV_DER, &reader->limits, tree,
+                            &fields);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_tree_field(&fields, 2, tree, &element);
@@ -209,7 +210,7 @@ TC_TLV_result tc_x509_crl_entry_next(TC_TLV_reader* reader, unsigned version,
   if (!tc_pki_end(&fields)) {
     if (version != 2)
       return TC_TLV_INVALID;
-    result = tc_pki_tree_field(&fields, 0x30, tree, &element);
+    result = tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, tree, &element);
     if (result != TC_TLV_OK)
       return result;
     if (!element.value.length || !tc_pki_end(&fields))
@@ -312,7 +313,8 @@ TC_TLV_result tc_x509_crl_read(TC_bytes input, const TC_TLV_limits* limits,
   TC_X509_crl parsed;
   if (!out || !tree || !tree->work)
     return TC_TLV_ARGUMENT;
-  TC_TLV_result result = tc_pki_tree_open(input, 0x30, TC_TLV_DER, limits, tree, &outer);
+  TC_TLV_result result =
+      tc_pki_tree_open(input, TC_ASN1_SEQUENCE, TC_TLV_DER, limits, tree, &outer);
   if (result != TC_TLV_OK)
     return result;
   uint8_t window[TC_TLV_HEADER_BYTES];

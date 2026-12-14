@@ -13,6 +13,8 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from munit_runner import run_reader
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.generate_x509_vectors import parse as parse_fixture_der
 
 
 # RFC 5280 section 5.1.2.2, independent of OpenSSL's decoding verdict.
@@ -20,7 +22,6 @@ INVALID = {
     "crl_v2_signature_from_other_issuer.der": "inner and outer algorithms differ",
 }
 VALID = {
-    # Despite its name and manifest description, this encodes version 2.
     "crl_v1_no_extensions.pem",
     "crl_v2_bad_signature.der", "crl_v2_ec.pem", "crl_v2_ed25519.pem",
     "crl_v2_empty.der", "crl_v2_empty.pem", "crl_v2_mldsa.pem",
@@ -29,6 +30,7 @@ VALID = {
 }
 
 REFERENCE_GROUPS = {
+    "rfc": (2, "ed9fc28105f12d9237c76b53c71c8b7cba7bfcdbd652a43941b4a7747ae8e065"),
     "nist/pkits/crls": (173, "754723056ab917e6e42831698648666c25105f4189103f257dfb5f87f503f398"),
     "nist/x509tests_2001": (199, "8b0e3d8b286bc1052a4f763dccb12a646a98c42e2786a1b7e167b7fcd7a1f37b"),
     "icam/ca/crls": (55, "fce2f515d55ef2bca0538e4d06480d67e42ad5651fb697ff9ab16670717d390a"),
@@ -59,7 +61,9 @@ def check_case(reader, decoded, path, data, expected):
 def reference_cases(root):
     cases = []
     for group, (count, expected_hash) in REFERENCE_GROUPS.items():
-        paths = sorted((root / group).rglob("*.crl"), key=lambda path: path.relative_to(root).as_posix())
+        paths = sorted((path for path in (root / group).rglob("*")
+                        if path.name.endswith((".crl", ".crl.pem"))),
+                       key=lambda path: path.relative_to(root).as_posix())
         digest = hashlib.sha256()
         for path in paths:
             data = path.read_bytes()
@@ -90,6 +94,13 @@ def main():
             data = path.read_bytes()
             if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
                 raise AssertionError(f"Changed fixture: {path}")
+            if path.name == "crl_v1_no_extensions.pem":
+                crl, _ = parse_fixture_der(der_bytes(data, path))
+                tbs = crl[0]
+                if [field.tag for field in tbs.children] != [0x30, 0x30, 0x17, 0x17, 0x30] or [
+                    [field.tag for field in revoked.children] for revoked in tbs[4].children
+                ] != [[0x02, 0x17]]:
+                    raise AssertionError(f"{path}: expected a v1 CRL and one entry without extensions")
             try:
                 check_case(args.reader, decoded, path, data, "invalid" if path.name in INVALID else "valid")
             except AssertionError as error:
@@ -108,7 +119,7 @@ def main():
                     failures.append(f"{name}: {REFERENCE_INVALID.get(name, 'structurally valid')}\n{error}")
             if failures:
                 raise AssertionError("\n".join(failures))
-            print(f"Checked {len(cases)} NIST and ICAM CRLs, including {len(REFERENCE_INVALID)} structural rejection")
+            print(f"Checked {len(cases)} reference CRLs, including {len(REFERENCE_INVALID)} structural rejection")
     print(f"Checked {len(VALID)} structurally valid and {len(INVALID)} invalid frozen CRLs")
 
 

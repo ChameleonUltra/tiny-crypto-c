@@ -90,10 +90,10 @@ typedef struct {
  * entry passes.
  * Returns OK with out written. ARGUMENT for NULL limits, work or out, or
  * overlap, with all state unchanged. LIMIT for exhausted limits, frames or
- * work. INVALID for schema failures, including an empty revokedCertificates
- * field and entry extensions outside the CRL version. UNSUPPORTED for an
- * unsupported feature in the encoding. out changes only on OK. Frames and
- * work are provisional on failure. */
+ * work. MORE for a truncated outer SEQUENCE. INVALID for schema failures,
+ * including an empty revokedCertificates field and entry extensions outside
+ * the CRL version. UNSUPPORTED for an unsupported feature in the encoding.
+ * out changes only on OK. Frames and work are provisional on failure. */
 TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
                                size_t* work, TC_X509_crl* out);
 #endif
