@@ -250,9 +250,10 @@ exercise individual operations and verify which symbols their native archives co
 
 The [CI workflow](../.github/workflows/ci.yml) runs fast checks on pushes and pull requests
 targeting `master`. To test a release candidate before tagging it, open **Actions → CI →
-Run workflow**, select the candidate branch, and enable `pre_release`. Pushing a `v*` tag
-also runs the pre-release checks. Both paths finish with the single `Release gate` job.
-Publish only after that job succeeds for the exact commit or tag being released.
+Run workflow**, select the candidate branch, and enable `pre_release`. The manual run ends
+with `Full verification`, which requires the release checks, full native suites and
+Rust archive checks. Publishing requires a successful tag push run and its
+`Release gate` for the exact tagged commit.
 
 ### Push and pull-request checks
 
@@ -274,7 +275,14 @@ Pre-release checks also cover RSA selectors, Unicode, AVR and PlatformIO.
 For changes matching the [Flipper workflow](../.github/workflows/flipper.yml)
 paths, the release and dev SDKs build the packaged apps and check resource budgets.
 
-### Pre-release checks
+### Automatic tag checks
+
+Version tags run the routine host and binding checks, both Flipper SDKs, RSA selectors,
+Unicode, AVR, resource budgets and the PlatformIO package builds. The release gate
+requires each of its dependencies to succeed. Select the tag and registry in
+**Actions → Publish packages** after the gate passes.
+
+### Manual pre-release checks
 
 - Run the [full native suites](../.github/workflows/full-tests.yml), including CAVP,
   Wycheproof, extended CTest cases, and the sanitizer configurations. The C host jobs

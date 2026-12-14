@@ -18,13 +18,19 @@ jobs:
       matrix:
         suite: [sanitizers, memory sanitizer]
         compiler: [gcc, clang]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
         exclude:
           - {suite: memory sanitizer, compiler: gcc}
         include:
           - {suite: sanitizers, target: test-sanitize-full, openssl: 'ON', timeout: 210}
-          - {suite: release, compiler: gcc, target: test-full, openssl: 'ON', timeout: 90}
-          - {suite: release, compiler: clang, target: test-full, openssl: 'ON', timeout: 90}
+          - {suite: release, compiler: gcc, shard: 1, target: test-full, openssl: 'ON', timeout: 90}
+          - {suite: release, compiler: gcc, shard: 2, target: test-full, openssl: 'ON', timeout: 90}
+          - {suite: release, compiler: gcc, shard: 3, target: test-full, openssl: 'ON', timeout: 90}
+          - {suite: release, compiler: gcc, shard: 4, target: test-full, openssl: 'ON', timeout: 90}
+          - {suite: release, compiler: clang, shard: 1, target: test-full, openssl: 'ON', timeout: 90}
+          - {suite: release, compiler: clang, shard: 2, target: test-full, openssl: 'ON', timeout: 90}
+          - {suite: release, compiler: clang, shard: 3, target: test-full, openssl: 'ON', timeout: 90}
+          - {suite: release, compiler: clang, shard: 4, target: test-full, openssl: 'ON', timeout: 90}
           - {suite: memory sanitizer, compiler: clang, target: test-msan-full, openssl: 'OFF', timeout: 210}
     env:
       CTEST_PARALLEL_LEVEL: 4
@@ -44,7 +50,7 @@ jobs:
         # The selector probes configure their own uninstrumented Release builds.
         # Keep them on both Release compilers and run all instrumented tests.
         env:
-          TC_SANITIZER_SHARD: ${{ matrix.shard }}
+          TC_REPLAY_SHARD: ${{ matrix.shard }}
           CTEST_ARGS: ${{ matrix.suite != 'release' && '-E ^test_single_features_' || '' }}
         run: >-
           make "${{ matrix.target }}"
@@ -71,19 +77,29 @@ jobs:
           if-no-files-found: error
           retention-days: 2
 
+      - name: Collect checked release results
+        if: matrix.suite == 'release'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ matrix.compiler }}-${{ matrix.shard }}
+          path: build-full/results.json
+          if-no-files-found: error
+          retention-days: 2
+
   coverage:
-    name: Check sanitizer coverage
+    name: Check full test coverage
     needs: full
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: sanitizer-*
+          pattern: '{sanitizer,release}-*'
           path: reports
       - name: Require complete results for each compiler
         run: |
           for compiler in gcc clang; do
+            python3 tests/full_replay.py --merge-release "reports/release-$compiler"
             python3 tests/full_replay.py --merge-sanitizers "reports/sanitizer-$compiler"
           done
           python3 tests/full_replay.py --merge-msan reports/sanitizer-msan

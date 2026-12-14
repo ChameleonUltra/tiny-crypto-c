@@ -10,6 +10,7 @@ entry escapes its directory.
 from collections import Counter
 import hashlib
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -42,7 +43,7 @@ class ReplayChecks(unittest.TestCase):
             with self.subTest(family=family), self.assertRaisesRegex(ValueError, family):
                 full_replay.require_shards({**commands, f"{family}_{total}": commands[f"{family}_0"]})
         name = "test_nist_dss_rsa_keygen_validation_1"
-        for replacement in ([], ["--rsa-keygen-shard", "0", "32"],
+        for replacement in ([], ["--rsa-keygen-shard", "0", commands[name][-1]],
                             ["--rsa-keygen-shard", "1", "8"]):
             with self.subTest(replacement=replacement), self.assertRaisesRegex(ValueError, name):
                 full_replay.require_shards({**commands, name: replacement})
@@ -54,24 +55,24 @@ class ReplayChecks(unittest.TestCase):
         line, = (line for line in workflow.splitlines() if line.strip().startswith("shard:"))
         shards = json.loads(line.split(":", 1)[1])
         actual = Counter(name for shard in shards
-                         for name in full_replay.sanitizer_shard(names, shard))
+                         for name in full_replay.replay_shard(names, shard))
         self.assertEqual(actual, Counter(names))
         for shard in (0, len(shards) + 1):
             with self.assertRaises(ValueError):
-                full_replay.sanitizer_shard(names, shard)
+                full_replay.replay_shard(names, shard)
 
     def test_sanitizer_jobs_balance_replays_and_keep_unicode_together(self):
         names = [f"{family}_{i}" for family, (_, count) in full_replay.SHARDS.items()
                  for i in range(count)]
         unicode = {"test_unicode_reference_data", "test_unicode_normalization", "test_unicode_oracle"}
         names.extend(sorted(unicode))
-        jobs = [full_replay.sanitizer_shard(names, i + 1) for i in range(8)]
+        jobs = [full_replay.replay_shard(names, i + 1) for i in range(full_replay.SANITIZER_JOBS)]
         self.assertEqual(Counter(name for job in jobs for name in job), Counter(names))
         self.assertTrue(unicode.issubset(jobs[0]))
         for job in jobs:
             batches = [int(n.rsplit("_", 1)[1]) for n in job
                        if n.startswith("test_nist_dss_rsa_keygen_validation_")]
-            self.assertEqual(len(batches), 4)
+            self.assertGreaterEqual(len(batches), 4)
             self.assertEqual({i % 4 for i in batches}, set(range(4)))
         loads = [sum(full_replay.replay_cost(n) for n in job) for job in jobs]
         self.assertLess(max(loads), min(loads) * 1.15)
@@ -84,8 +85,40 @@ class ReplayChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 full_replay.check_shards(invalid)
 
+    def test_release_shards_cover_selectors_and_vectors(self):
+        workflow = (PROJECT / ".github/workflows/full-tests.yml").read_text()
+        names = [f"test_single_features_{i}" for i in range(8)]
+        names += [f"{family}_{i}" for family, (_, count) in full_replay.SHARDS.items()
+                  for i in range(count)]
+        for compiler in ("gcc", "clang"):
+            shards = re.findall(rf"suite: release, compiler: {compiler}, shard: (\d+)", workflow)
+            self.assertEqual(list(map(int, shards)), list(range(1, full_replay.RELEASE_JOBS + 1)))
+            reports = []
+            for shard in shards:
+                args, selected, report = full_replay.shard_plan(
+                    names, set(names), ["TINY_CRYPTO_SANITIZE:STRING="], int(shard), release=True)
+                self.assertEqual(len([n for n in selected if n.startswith("test_single_features_")]), 2)
+                self.assertEqual({names[int(i) - 1] for i in args[-1].split(",")[3:]}, selected)
+                reports.append(report)
+            full_replay.check_shards(reports)
+        with self.assertRaises(ValueError):
+            full_replay.shard_plan(names, set(names), ["TINY_CRYPTO_SANITIZE:STRING=memory"],
+                                  1, release=True)
+
+    def test_long_suites_require_explicit_dispatch(self):
+        workflow = (PROJECT / ".github/workflows/ci.yml").read_text()
+        manual = "github.event_name == 'workflow_dispatch' && inputs.pre_release"
+        self.assertIn("TC_PRE_RELEASE: ${{ (" + manual + ") && 'true' || 'false' }}", workflow)
+        for name in ("full-native", "rust-archives"):
+            job = workflow.split(f"\n  {name}:\n", 1)[1].split("\n\n", 1)[0]
+            self.assertIn("    if: " + manual + "\n", job)
+        gate = workflow.split("\n  release-gate:\n", 1)[1].split("\n  full-gate:", 1)[0]
+        self.assertIn("startsWith(github.ref, 'refs/tags/v')", gate)
+        self.assertIn('.value.result != "success"', gate)
+        self.assertIn("needs: [release-gate, full-native, rust-archives]", workflow)
+
     def test_memory_shards_include_every_test_without_guard_fixtures(self):
-        names = [f"case{i}" for i in range(11)]
+        names = [f"case{i}" for i in range(full_replay.SANITIZER_JOBS + 3)]
         cache = ["TINY_CRYPTO_SANITIZE:STRING=memory"]
         reports = []
         for index in range(1, full_replay.SANITIZER_JOBS + 1):
@@ -114,7 +147,7 @@ class ReplayChecks(unittest.TestCase):
         self.assertEqual(report, {"suite": tests, "completed": ["case1"]})
 
     def test_memory_merge_requires_all_artifacts(self):
-        names = [f"case{i}" for i in range(15)]
+        names = [f"case{i}" for i in range(full_replay.SANITIZER_JOBS + 3)]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "sanitizer-msan"
             for index in range(1, full_replay.SANITIZER_JOBS + 1):
@@ -122,7 +155,7 @@ class ReplayChecks(unittest.TestCase):
                 report.parent.mkdir()
                 with self.assertRaises(FileNotFoundError):
                     full_replay.merge_shards(root, null_guard=False)
-                completed = full_replay.sanitizer_shard(names, index)
+                completed = full_replay.replay_shard(names, index)
                 report.write_text(json.dumps({"suite": names, "completed": completed}))
             self.assertEqual(full_replay.merge_shards(root, null_guard=False), len(names))
             with self.assertRaises(FileNotFoundError):

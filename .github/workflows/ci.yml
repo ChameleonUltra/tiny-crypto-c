@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       pre_release:
-        description: Run the full pre-release test suite
+        description: Run full native, sanitizer, Rust and fuzz suites
         type: boolean
         default: false
 
@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  TC_PRE_RELEASE: ${{ (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)) && 'true' || 'false' }}
+  TC_PRE_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.pre_release) && 'true' || 'false' }}
 
 jobs:
   format:
@@ -125,7 +125,7 @@ jobs:
 
   full-native:
     name: Full native tests
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
+    if: github.event_name == 'workflow_dispatch' && inputs.pre_release
     uses: ./.github/workflows/full-tests.yml
 
   ffi:
@@ -626,7 +626,7 @@ jobs:
           done
 
   rust-archives:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
+    if: github.event_name == 'workflow_dispatch' && inputs.pre_release
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -940,18 +940,16 @@ jobs:
       - flipper
       - esp32p4
       - host
-      - full-native
       - ffi
       - rust-host
       - rust
-      - rust-archives
       - rust-rsa-selectors
       - extended
       - resources
       - parser
     runs-on: ubuntu-latest
     steps:
-      - name: Require every pre-release job
+      - name: Require all release checks
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
         run: |
@@ -960,3 +958,14 @@ jobs:
             printf '%s\n' "$failures"
             exit 1
           fi
+
+  full-gate:
+    name: Full verification
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.pre_release
+    needs: [release-gate, full-native, rust-archives]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the release checks and both extended suites
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<<"$JOB_RESULTS"

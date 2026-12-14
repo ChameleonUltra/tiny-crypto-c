@@ -60,16 +60,17 @@ and the [PMO scenarios](twic-replay.md). The fast path verifies the capture inve
 
 Routine tests run the NIST RSA signature verification vectors and the standard-limb
 ECDSA checks. The full suite adds byte-limb ECDSA replay and validates all 2,640 NIST
-RSA private key records in 32 independent groups. To rerun a group, use
+RSA private key records in 128 independent groups. To rerun a group, use
 `ctest --test-dir build-full -R '^test_nist_dss_rsa_keygen_validation_0$' --output-on-failure`.
 The [NIST reader](../tests/vectors/nist_dss/README.md) also offers a focused 28-key check.
 
 The `test_single_features_*` tests divide the selector matrix into eight independently rerunnable
-shards. CTest allows 10 minutes per selector shard. Byte-limb primality checks use eight groups
-with a 40-minute limit each. A single large prime must complete every round on one worker.
-OAEP decryption uses eight groups at 3,072 bits and twelve at 4,096 bits, with 20 minutes
-per group. These limits include vector preparation. Each sanitizer job has 210 minutes
-to build and run its share of the suite.
+shards. CTest allows 10 minutes per selector shard. Byte-limb primality checks use 16 groups.
+Each has 40 minutes. MemorySanitizer allows 90 minutes for the group containing the
+2,878-bit prime because a single worker must complete all its rounds. Byte-limb OAEP
+decryption uses eight groups for 1,024 and 2,048 bits combined, 24 for 3,072 bits and
+32 for 4,096 bits. Each group has 20 minutes. These limits include vector preparation.
+Each sanitizer job has 210 minutes to build and run its share of the suite.
 
 To check a single native selector with Makefiles or Ninja, use a separate build
 directory. The C headers, C++ wrappers and disabled sources use the library's
@@ -111,8 +112,7 @@ RUSTUP_TOOLCHAIN=stable python3 tests/rust/check_packages.py
 ```
 
 GitHub runs the pre-release checks when you select `pre_release` under **Actions → CI → Run
-workflow**, or push a tag that matches `v*`. See the [CI checks](verification.md#ci-verification)
-for the full matrix.
+workflow**. A `v*` tag runs the automatic [release checks](verification.md#ci-verification).
 
 | Target                                  | Runs                                                                         |
 | --------------------------------------- | ---------------------------------------------------------------------------- |
@@ -304,16 +304,16 @@ The [full Linux workflow](../.github/workflows/full-tests.yml) runs
 the uninstrumented single-feature probes with both compilers. The sanitizer jobs
 exclude those probes with `CTEST_ARGS='-E ^test_single_features_'`.
 
-CI uses eight runners each for GCC ASan/UBSan, Clang ASan/UBSan and Clang
-MemorySanitizer. Each runner takes four RSA key validation batches. The scheduler
-assigns the longest remaining tests first to the runner with the least estimated
-work. The Unicode tests share their setup on the first runner. A final job checks
-each suite for exactly one successful result per test. For each ASan/UBSan compiler
-it also combines all eight null-guard reports and checks their coverage.
+Manual full checks use 16 runners per sanitizer configuration and four per Release
+compiler. Each runner starts with four adjacent RSA batches. The scheduler assigns the
+remaining batches and long replays to the lightest runner first. Each Release runner
+also gets two selector builds. The first runner keeps the Unicode tests together.
+The final job verifies one successful result per registration for each configuration
+and combines all 16 null-guard reports for each ASan/UBSan compiler.
 
-To reproduce one job, set `TC_SANITIZER_SHARD` to a number from 1 to 8 and use
-the selector exclusion above. Leave the variable unset to run the complete
-suite and check coverage in one build.
+To reproduce one job, set `TC_REPLAY_SHARD` to 1 through 16 for sanitizer builds or
+1 through 4 for Release. Apply the selector exclusion above only to sanitizer builds.
+Leave the variable unset to run the complete suite and check coverage in one build.
 
 For a shorter local run, the [act workflow](../.github/act/cms-sanitizer.yml) uses
 `make test-sanitize` and `make test-msan`:

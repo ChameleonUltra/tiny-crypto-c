@@ -627,13 +627,16 @@ if(TINY_CRYPTO_BUILD_TESTS)
         add_test(NAME ${name}_${i}
           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
             --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR} --shard ${i} ${parts} ${ARGN})
-        set_tests_properties(${name}_${i} PROPERTIES LABELS extended TIMEOUT ${timeout})
+        set_tests_properties(${name}_${i} PROPERTIES LABELS extended TIMEOUT ${timeout} COST 20)
       endforeach()
     endfunction()
-    # A single 2,878-bit candidate must finish every primality round on
-    # one reader. Give it headroom under byte-limb sanitizer builds.
-    tc_wycheproof_parts(test_wycheproof_primality_small 8 2400
+    tc_wycheproof_parts(test_wycheproof_primality_small 16 2400
       --primality-reader $<TARGET_FILE:test_rsa_prime_1>)
+    # Case 261 is a single 2,878-bit prime. Start its batch before shorter replays.
+    set_tests_properties(test_wycheproof_primality_small_4 PROPERTIES COST 200)
+    if(TINY_CRYPTO_SANITIZE STREQUAL "memory")
+      set_tests_properties(test_wycheproof_primality_small_4 PROPERTIES TIMEOUT 5400)
+    endif()
     foreach(small 0 1)
       foreach(shard "1024;2048" "3072" "4096")
         string(REPLACE ";" "_" shard_name "${shard}")
@@ -643,8 +646,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
           list(APPEND shard_arguments --rsa-oaep-key-size ${bits})
         endforeach()
         if(small AND shard_name STREQUAL "4096")
-          tc_wycheproof_parts(${name} 12 1200 ${shard_arguments})
+          tc_wycheproof_parts(${name} 32 1200 ${shard_arguments})
         elseif(small AND shard_name STREQUAL "3072")
+          tc_wycheproof_parts(${name} 24 1200 ${shard_arguments})
+        elseif(small)
           tc_wycheproof_parts(${name} 8 1200 ${shard_arguments})
         else()
           add_test(NAME ${name}
@@ -706,13 +711,13 @@ if(TINY_CRYPTO_BUILD_TESTS)
             --rsa-dir ${TINY_CRYPTO_TEST_RSA_DSS_DIR}
             --rsa-candidate-reader $<TARGET_FILE:test_rsa_prime_0>)
         set_tests_properties(test_nist_dss_rsa_candidates PROPERTIES LABELS extended)
-        set(tc_keygen_shards 32)
+        set(tc_keygen_shards 128)
         math(EXPR tc_keygen_last "${tc_keygen_shards} - 1")
         foreach(shard RANGE ${tc_keygen_last})
           set(test_name test_nist_dss_rsa_keygen_validation_${shard})
           add_test(NAME ${test_name} COMMAND ${tc_keygen_command}
             --rsa-keygen-shard ${shard} ${tc_keygen_shards})
-          set_tests_properties(${test_name} PROPERTIES LABELS extended)
+          set_tests_properties(${test_name} PROPERTIES LABELS extended COST 25)
         endforeach()
       else()
         add_test(NAME test_nist_dss_rsa_keygen_validation COMMAND ${tc_keygen_command})

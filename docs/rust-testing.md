@@ -109,7 +109,7 @@ TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
 
 In GitHub Actions, choose **CI → Run workflow**, select the branch, and
 enable `pre_release`. The full suite runs the extended Rust tests on Linux,
-macOS, and Windows. A `v*` tag triggers the same checks.
+macOS, and Windows. Version tags run the routine Rust checks.
 
 Use a test filter when you only need one corpus. The AES-EAX replay uses the
 same Wycheproof vectors as the C tests. It checks sealing, opening, and
