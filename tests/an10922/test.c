@@ -59,7 +59,7 @@ TC_TEST(aes128_cmac_identity)
   uint8_t message[1 + TC_AN10922_AES128_INPUT_MAX];
   uint8_t key[TC_AN10922_AES128_KEYLEN];
   uint8_t tag[TC_AES_CMAC_TAG_MAX];
-  size_t length;
+  size_t length, checked = 0;
   tc_test_fill_incrementing(input, sizeof input);
   message[0] = 0x01;
   memcpy(message + 1, input, sizeof input);
@@ -71,7 +71,9 @@ TC_TEST(aes128_cmac_identity)
                                  (TC_bytes){message, 1 + length}, (TC_buffer){tag, sizeof tag}),
                      ==, TC_OK);
     munit_assert_memory_equal(sizeof key, key, tag);
+    ++checked;
   }
+  munit_assert_size(checked, ==, 16);
   return MUNIT_OK;
 }
 #endif
@@ -110,6 +112,7 @@ TC_TEST(tdea_cmac_identity)
   uint8_t key[TC_AN10922_TDEA_3KEY_KEYLEN];
   uint8_t tag[TC_DES_CMAC_TAG_MAX];
   size_t length, part, i;
+  size_t checked[2] = {0};
   tc_test_fill_incrementing(input, sizeof input);
   memcpy(message + 1, input, sizeof input);
   for (length = 8; length <= TC_AN10922_TDEA_INPUT_MAX; ++length) {
@@ -138,8 +141,11 @@ TC_TEST(tdea_cmac_identity)
           munit_assert_memory_equal(TC_DES_BLOCKLEN, key + i * TC_DES_BLOCKLEN, tag);
         }
       }
+      ++checked[part];
     }
   }
+  munit_assert_size(checked[0], ==, TC_AN10922_HAVE_TDEA2 ? 8 : 0);
+  munit_assert_size(checked[1], ==, TC_AN10922_HAVE_TDEA3 ? 8 : 0);
   return MUNIT_OK;
 }
 
@@ -199,6 +205,8 @@ TC_TEST(arguments)
       ==, TC_ERROR);
   munit_assert_int(TC_AN10922_diversify(TC_AN10922_AES128, master, (TC_bytes){input_2k, 0}, out),
                    ==, TC_ERROR);
+  munit_assert_int(TC_AN10922_diversify(TC_AN10922_AES128, master, (TC_bytes){NULL, 0}, out), ==,
+                   TC_ERROR);
   munit_assert_int(TC_AN10922_diversify(TC_AN10922_AES128, master, (TC_bytes){NULL, 1}, out), ==,
                    TC_ERROR);
   munit_assert_int(TC_AN10922_diversify(TC_AN10922_AES128, master, (TC_bytes){inside, 32}, out), ==,

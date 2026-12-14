@@ -1,19 +1,24 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/validation.h>
-#include <string.h>
+#if TC_VALIDATION_NEEDS_WORKSPACE
+#include "internal.h"
+#include "x509_path_workspace_internal.h"
+#endif
 
 #if TC_ENABLE_CMS_VALIDATION
+#include <string.h>
+
 #include "x509_time_internal.h"
 #include "cms_internal.h"
 #include "credential_status_internal.h"
-#include "internal.h"
 #include "validation_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_source_internal.h"
-#include "x509_path_workspace_internal.h"
 #include "x509_revocation_internal.h"
+#endif
 
+#if TC_VALIDATION_NEEDS_WORKSPACE
 typedef struct {
   char byte;
   TC_validation_storage storage;
@@ -68,7 +73,7 @@ TC_result TC_validation_capacity_init(TC_validation_profile profile, TC_validati
                                                     .signature_bytes = 512,
                                                     .crls = 128,
                                                     .revocation_nodes = 256}};
-  if (!out || profile < TC_VALIDATION_MICRO || profile > TC_VALIDATION_DESKTOP)
+  if (!out || (unsigned)profile > TC_VALIDATION_DESKTOP)
     return TC_RESULT_ARGUMENT;
   *out = presets[profile];
   return TC_RESULT_OK;
@@ -90,35 +95,37 @@ typedef char validation_alignment_covers_path[VALIDATION_ALIGNMENT % PATH_ALIGNM
 static TC_result layout(const TC_validation_capacity* c, uint8_t* arena, TC_validation_workspace* w,
                         size_t* bytes)
 {
-  const size_t alignment = TC_validation_workspace_alignment();
+  tc_x509_path_arena storage = {.base = arena, .alignment = TC_validation_workspace_alignment()};
   const TC_X509_path_capacity path = {
       c->frames,       c->oids,         c->name_scalars,    c->name_attributes,
       c->policy_nodes, c->policy_edges, c->policy_expected, c->policy_mappings,
       c->policies,     c->path};
-  size_t offset = 0, start;
   if (!c->frames || !c->oids || !c->name_scalars || !c->name_attributes || !c->path ||
       !c->certificates)
     return TC_RESULT_ARGUMENT;
-  if (!tc_x509_path_workspace_layout(&path, arena, alignment, &offset, &w->path.validation))
+  if (!tc_x509_path_workspace_layout(&path, &storage, &w->path.validation))
     return TC_RESULT_LIMIT;
-#define ARRAY(field, type, count)                                                                  \
-  do {                                                                                             \
-    if (!tc_x509_path_arena_reserve(&offset, (count), sizeof(type), alignment, &start))            \
-      return TC_RESULT_LIMIT;                                                                      \
-    w->field = arena && (count) ? (type*)(void*)(arena + start) : NULL;                            \
-  } while (0)
-  ARRAY(path.search.path, TC_bytes, c->path);
-  ARRAY(path.search.frames, TC_X509_search_frame, c->path);
-  ARRAY(path.certificates, TC_bytes, c->certificates);
-  ARRAY(path.signature, uint8_t, c->signature_bytes);
-  ARRAY(path.signed_digest, uint8_t, TC_CMS_SIGNED_DIGEST_BYTES);
-  ARRAY(credential.held_path, TC_bytes, c->path);
-  ARRAY(credential.crl_states, uint8_t, c->crls);
-  ARRAY(credential.nodes, TC_X509_revocation_node, c->revocation_nodes);
-  ARRAY(credential.scopes, TC_X509_revocation_scope, c->crls);
-  ARRAY(credential.signer_path, TC_bytes, c->path);
-  ARRAY(credential.signer_policies, TC_bytes, c->policies);
-#undef ARRAY
+
+  w->path.search.path = tc_x509_path_array(&storage, c->path, sizeof *w->path.search.path);
+  w->path.search.frames = tc_x509_path_array(&storage, c->path, sizeof *w->path.search.frames);
+  w->path.certificates =
+      tc_x509_path_array(&storage, c->certificates, sizeof *w->path.certificates);
+  w->path.signature = tc_x509_path_array(&storage, c->signature_bytes, sizeof *w->path.signature);
+  w->path.signed_digest =
+      tc_x509_path_array(&storage, TC_CMS_SIGNED_DIGEST_BYTES, sizeof *w->path.signed_digest);
+  w->credential.held_path = tc_x509_path_array(&storage, c->path, sizeof *w->credential.held_path);
+  w->credential.crl_states =
+      tc_x509_path_array(&storage, c->crls, sizeof *w->credential.crl_states);
+  w->credential.nodes =
+      tc_x509_path_array(&storage, c->revocation_nodes, sizeof *w->credential.nodes);
+  w->credential.scopes = tc_x509_path_array(&storage, c->crls, sizeof *w->credential.scopes);
+  w->credential.signer_path =
+      tc_x509_path_array(&storage, c->path, sizeof *w->credential.signer_path);
+  w->credential.signer_policies =
+      tc_x509_path_array(&storage, c->policies, sizeof *w->credential.signer_policies);
+  if (storage.overflow)
+    return TC_RESULT_LIMIT;
+
   w->path.search.capacity = c->path;
   w->path.certificate_capacity = c->certificates;
   w->path.signature_capacity = c->signature_bytes;
@@ -129,7 +136,7 @@ static TC_result layout(const TC_validation_capacity* c, uint8_t* arena, TC_vali
   w->credential.scope_capacity = c->crls;
   w->credential.signer_path_capacity = c->path;
   w->credential.signer_policy_capacity = c->policies;
-  *bytes = offset;
+  *bytes = storage.offset;
   return TC_RESULT_OK;
 }
 
@@ -162,10 +169,30 @@ TC_result TC_validation_workspace_init(const TC_validation_capacity* capacity, T
     return result;
   if (arena.capacity < size)
     return TC_RESULT_LIMIT;
-  /* The sizing pass succeeded, so this pass cannot overflow. */
-  (void)layout(capacity, arena.data, &workspace, &size);
+  result = layout(capacity, arena.data, &workspace, &size);
+  if (result != TC_RESULT_OK)
+    return result;
   workspace.credential.path = &out->path;
   *out = workspace;
+  return TC_RESULT_OK;
+}
+#endif
+
+#if TC_ENABLE_CMS_VALIDATION
+TC_result TC_validation_options_set_compatibility(TC_validation_options* options, uint32_t flags)
+{
+  if (!options || !tc_validation_compatibility_valid(flags))
+    return TC_RESULT_ARGUMENT;
+  options->order_policy =
+      flags & TC_COMPAT_CRL_THIS_UPDATE ? TC_X509_CRL_ORDER_THIS_UPDATE : TC_X509_CRL_ORDER_NUMBER;
+  options->verification.envelope =
+      flags & TC_COMPAT_CMS_BER_ENVELOPE ? TC_CMS_ENVELOPE_BER : TC_CMS_ENVELOPE_DER;
+  options->verification.attributes = flags & TC_COMPAT_CMS_BER_ATTRIBUTES
+                                         ? TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER
+                                         : TC_CMS_ATTRIBUTES_DER;
+  options->verification.rsa_parameters = flags & TC_COMPAT_CMS_ABSENT_RSA_PARAMETERS
+                                             ? TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT
+                                             : TC_CMS_RSA_PARAMETERS_NULL;
   return TC_RESULT_OK;
 }
 
@@ -194,42 +221,53 @@ TC_result TC_validation_context_init(const TC_validation_trust* trust,
   return TC_RESULT_OK;
 }
 
-static TC_X509_path_options path_policy(const TC_validation_options* options,
-                                        const TC_validation_certificate_policy* policy)
+static void path_policy(TC_X509_path_options* path, const TC_validation_options* options,
+                        const TC_validation_certificate_policy* policy)
 {
-  TC_X509_path_options path = {0};
-  path.at = options->at;
-  path.signatures = options->signatures;
-  path.parsing = options->parsing;
-  path.max_certificates = options->max_certificates;
-  path.max_input = options->max_input;
-  path.initial_policies = policy->initial_policies;
-  path.initial_policy_count = policy->initial_policy_count;
-  path.anchor_names = policy->anchor_names;
-  path.purpose = policy->purpose;
-  path.key_usage = policy->key_usage;
-  path.flags = policy->flags;
-  return path;
+  *path = (TC_X509_path_options){0};
+  path->at = options->at;
+  path->signatures = options->signatures;
+  path->parsing = options->parsing;
+  path->max_certificates = options->max_certificates;
+  path->max_input = options->max_input;
+  path->initial_policies = policy->initial_policies;
+  path->initial_policy_count = policy->initial_policy_count;
+  path->anchor_names = policy->anchor_names;
+  path->purpose = policy->purpose;
+  path->key_usage = policy->key_usage;
+  path->flags = policy->flags;
 }
 
-int tc_validation_policies(const TC_validation_context* context, TC_CMS_path_options* cms,
-                           TC_X509_path_options* crl, TC_CMS_revocation_policy* revocation)
+static int validation_context_valid(const TC_validation_context* context)
 {
-  if (!context || !context->options || !context->trust.certificates || !context->trust.crls ||
-      !context->workspace || !context->workspace->path ||
-      !tc_validation_revocation_valid(context->options->revocation))
-    return 0;
+  return context && context->options && context->trust.certificates && context->trust.crls &&
+         context->workspace && context->workspace->path &&
+         tc_validation_revocation_valid(context->options->revocation);
+}
+
+static void revocation_policy(const TC_validation_context* context, TC_X509_path_options* crl,
+                              TC_CMS_revocation_policy* revocation)
+{
   const TC_validation_options* options = context->options;
-  cms->path = path_policy(options, &options->certificate);
-  cms->max_candidates = options->max_candidates;
-  cms->max_candidate_bytes = options->max_candidate_bytes;
-  cms->verification = options->verification;
-  *crl = path_policy(options, &options->crl_signer);
+  path_policy(crl, options, &options->crl_signer);
   revocation->index = context->trust.crls;
   revocation->signer_policy = crl;
   revocation->max_candidate_bytes = options->max_candidate_bytes;
   revocation->delta_policy = options->delta_policy;
   revocation->order_policy = options->order_policy;
+}
+
+int tc_validation_policies(const TC_validation_context* context, TC_CMS_path_options* cms,
+                           TC_X509_path_options* crl, TC_CMS_revocation_policy* revocation)
+{
+  if (!validation_context_valid(context))
+    return 0;
+  const TC_validation_options* options = context->options;
+  path_policy(&cms->path, options, &options->certificate);
+  cms->max_candidates = options->max_candidates;
+  cms->max_candidate_bytes = options->max_candidate_bytes;
+  cms->verification = options->verification;
+  revocation_policy(context, crl, revocation);
   return 1;
 }
 
@@ -331,13 +369,10 @@ TC_credential_status tc_x509_validate_evidence(TC_bytes encoded,
                                                size_t* work, TC_X509_validation_report* out,
                                                int* path_valid)
 {
-  TC_CMS_path_options cms;
-  TC_X509_path_options crl;
-  TC_CMS_revocation_policy revocation;
   if (!encoded.data || !encoded.length || !out || !work || !evidence ||
-      !tc_validation_policies(context, &cms, &crl, &revocation))
+      !validation_context_valid(context))
     return TC_CREDENTIAL_ERROR;
-  if (context->trust.certificates->candidate_count > cms.max_candidates)
+  if (context->trust.certificates->candidate_count > context->options->max_candidates)
     return TC_CREDENTIAL_LIMIT;
   const TC_bytes inputs[] = {encoded, evidence->ocsp};
   TC_bytes writes[TC_VALIDATION_WRITES];
@@ -353,8 +388,10 @@ TC_credential_status tc_x509_validate_evidence(TC_bytes encoded,
   const TC_X509_store_source source = tc_pki_source_guard_bind(&guard);
   const TC_CMS_credential_workspace* workspace = context->workspace;
   TC_X509_search_report path;
+  TC_X509_path_options policy;
+  path_policy(&policy, context->options, &context->options->certificate);
   const TC_X509_path_status found =
-      tc_x509_path_build_work(encoded, &source, &cms.path, &workspace->path->validation,
+      tc_x509_path_build_work(encoded, &source, &policy, &workspace->path->validation,
                               &workspace->path->search, work, &path);
   if (found != TC_X509_PATH_VALID)
     return tc_validation_status(tc_x509_path_result_status(found));
@@ -365,6 +402,10 @@ TC_credential_status tc_x509_validate_evidence(TC_bytes encoded,
   /* Revocation signer searches reuse the certificate cache. Hold the target
    * descriptor while its encoded bytes remain owned by the caller. */
   result.certificate = workspace->path->validation.certificates[path.count - 1];
+  /* The path report borrows the store and search arrays. The same policy
+   * storage can now describe the CRL signer search. */
+  TC_CMS_revocation_policy revocation;
+  revocation_policy(context, &policy, &revocation);
   tc_cms_revocation_evidence rule = *evidence;
   rule.checked = &result.revocation_checked;
   TC_credential_status revocation_status =

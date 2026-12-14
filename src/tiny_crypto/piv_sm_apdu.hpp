@@ -18,7 +18,7 @@
 
 namespace tiny_crypto {
 
-/* TC_PIV_SM_key_request. The link holds a pointer to session until it is
+/** TC_PIV_SM_key_request. The link holds a pointer to session until it is
  * unbound, so declare the PIVSM before the PIVLink: the link is then
  * destroyed first and clears the session while it still exists. peer borrows
  * response. */
@@ -31,7 +31,7 @@ piv_sm_key_request(PIVLink& link, PIVSM& session, piv_sm_suite suite, const uint
                                  &peer, &workspace);
 }
 
-/* TC_PIV_link_secure. workspace and sm_scratch stay borrowed while the
+/** TC_PIV_link_secure. workspace and sm_scratch stay borrowed while the
  * session is bound. */
 TC_CPP_NODISCARD inline piv_result piv_link_secure(PIVLink& link, piv_sm_workspace& workspace,
                                                    buffer sm_scratch) noexcept
@@ -39,7 +39,7 @@ TC_CPP_NODISCARD inline piv_result piv_link_secure(PIVLink& link, piv_sm_workspa
   return ::TC_PIV_link_secure(link.native(), &workspace, sm_scratch);
 }
 
-/* TC_PIV_link_unsecure. */
+/** TC_PIV_link_unsecure. */
 inline void piv_link_unsecure(PIVLink& link) noexcept
 {
   ::TC_PIV_link_unsecure(link.native());

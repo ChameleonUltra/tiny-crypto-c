@@ -26,7 +26,7 @@
 extern "C" {
 #endif
 
-/* Result of every PIV card-interaction function. The first six values follow
+/** Result of every PIV card-interaction function. The first six values follow
  * the TC_APDU_result order and meaning. INVALID is a malformed card answer.
  * LIMIT is a short response buffer, scratch, card size limit or exhausted
  * exchange budget. ERROR is a transport failure or a stopped link.
@@ -46,11 +46,11 @@ typedef TC_result TC_PIV_result;
 #define TC_PIV_CARD_STATUS TC_RESULT_CARD_STATUS
 #define TC_PIV_REFUSED TC_RESULT_REFUSED
 
-/* Card interface of the link. The application states it, since the PIN and
+/** Card interface of the link. The application states it, since the PIN and
  * pairing-code rules depend on it (SP 800-73-5 Part 1 Table 4). */
 typedef enum { TC_PIV_CONTACT, TC_PIV_CONTACTLESS } TC_PIV_interface;
 
-/* Card application. NONE means no application is selected on the link. TWIC
+/** Card application. NONE means no application is selected on the link. TWIC
  * requires TC_ENABLE_TWIC. */
 typedef enum {
   TC_PIV_APPLICATION_NONE,
@@ -58,7 +58,7 @@ typedef enum {
   TC_PIV_APPLICATION_TWIC
 } TC_PIV_application_id;
 
-/* Command kinds for TC_PIV_status_classify. */
+/** Command kinds for TC_PIV_status_classify. */
 typedef enum {
   TC_PIV_COMMAND_SELECT,
   TC_PIV_COMMAND_GET_DATA,
@@ -99,7 +99,7 @@ typedef enum {
 #define TC_PIV_RESPONSE_BYTES(nr)                                                                  \
   (TC_PIV_PADDED_BYTES(nr) + 5u + 4u + 10u + (size_t)TC_APDU_STATUS_BYTES)
 
-/* Link configuration.
+/** Link configuration.
  * channel      APDU channel options: format, exchange budget and card limits.
  *              TC_PIV_select replaces the GET RESPONSE flags.
  * interface    the interface the card is reached over.
@@ -119,6 +119,7 @@ typedef struct {
  * also borrows a bound secure messaging session, its workspace and scratch
  * (piv_sm_apdu.h). */
 struct tc_piv_link_security;
+/** Card transport, buffers and remaining exchange budget for one application connection. */
 typedef struct {
   TC_APDU_channel channel;
   const struct tc_piv_link_security* security;
@@ -131,7 +132,7 @@ typedef struct {
   uint8_t interface, application, profile, command, sm_suite, flags;
 } TC_PIV_link;
 
-/* Link state for access decisions. secured, sm_lost, vci and pin_verified
+/** Link state for access decisions. secured, sm_lost, vci and pin_verified
  * are 0 or 1. sm_suite is the secure messaging suite (0x27, 0x2E) the
  * selected application announced in its property template, or 0. */
 typedef struct {
@@ -142,7 +143,8 @@ typedef struct {
 } TC_PIV_link_info;
 
 #if TC_ENABLE_PIV_COMMAND
-/* Start a link. command_scratch holds one encoded command fragment and is
+#if TC_PIV_COMMAND_NEEDS_LINK
+/** Start a link. command_scratch holds one encoded command fragment and is
  * wiped after every transmit. SHORT needs TC_APDU_SHORT_COMMAND_MAX_BYTES.
  * EXTENDED needs TC_PIV_EXTENDED_SCRATCH_BYTES, or the channel's
  * max_command_bytes when smaller. No application is selected until
@@ -154,17 +156,17 @@ typedef struct {
  *                  TC_APDU_channel_init rejects.
  *
  * *link changes only on TC_PIV_OK. */
-#if TC_PIV_COMMAND_NEEDS_LINK
 TC_PIV_result TC_PIV_link_init(TC_PIV_link* link, TC_APDU_transport transport,
                                const TC_PIV_link_options* options, TC_buffer command_scratch);
 #endif
 
-/* Copy the link state to *out. Does nothing when either pointer is NULL. */
 #if TC_PIV_COMMAND_SELECTED(LINK_STATE)
+/** Copy the link state to *out. Does nothing when either pointer is NULL. */
 void TC_PIV_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out);
 #endif
 
-/* Status word of the last command the card completed, as returned with
+#if TC_PIV_COMMAND_SELECTED(LINK_STATE)
+/** Status word of the last command the card completed, as returned with
  * TC_PIV_OK or TC_PIV_CARD_STATUS. Under secure messaging it is the
  * authenticated status inside DO 99, or the outer status when the card
  * reported a secure messaging error (piv_sm_apdu.h). After a PIN refusal for
@@ -172,24 +174,21 @@ void TC_PIV_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out);
  * command, after a malformed or unauthenticated answer, a transport failure or
  * LIMIT, and for a NULL link. A call rejected or refused before sending
  * leaves it unchanged. */
-#if TC_PIV_COMMAND_SELECTED(LINK_STATE)
 uint16_t TC_PIV_link_status(const TC_PIV_link* link);
 #endif
 
-/* Wipe the scratch buffer and the link state, and clear a bound secure
- * messaging session and its scratch. Accepts NULL. */
 #if TC_PIV_COMMAND_NEEDS_LINK
+/** Wipe the scratch buffer and the link state, and clear a bound secure
+ * messaging session and its scratch. Accepts NULL. */
 void TC_PIV_link_clear(TC_PIV_link* link);
 #endif
 #endif
 
-/* Accept a TWIC application version 01 with a sub-version other than 01
- * (Legacy) and 03 (NEXGEN) as TC_TWIC_LEGACY_CARD. TWIC Part 3 v4 Appendix
- * D.3 states that version 01 is backward compatible with the Legacy data
- * model and leaves the decision to the reader. Requires TC_ENABLE_TWIC. */
+/* Read an unrecognized TWIC version 01 sub-version using the Legacy data
+ * model (TWIC Part 3 Appendix D.3). Requires TC_ENABLE_TWIC. */
 #define TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE (1u << 0)
 
-/* Application property template of a selected application.
+/** Application property template of a selected application.
  * aid         the complete AID from 4F: 9-byte prefix and 2 version bytes.
  * label, url  50 and 5F50 values, or empty.
  * algorithms  the AC value (80 algorithm identifiers and 06 01 00), or empty.
@@ -208,7 +207,8 @@ typedef struct {
 } TC_PIV_application;
 
 #if TC_ENABLE_PIV_COMMAND
-/* Read a SELECT response data field for the expected application (SP
+#if TC_PIV_COMMAND_SELECTED(PIV_APPLICATION) || TC_PIV_COMMAND_SELECTED(TWIC_APPLICATION)
+/** Read a SELECT response data field for the expected application (SP
  * 800-73-5 Part 2 3.1.1 Tables 3 to 5, TWIC Part 2 v5 5.1.1). Framing uses the
  * ISO/IEC 7816-4 profile with at most 4096 bytes, 64 elements and depth 4.
  *
@@ -220,9 +220,9 @@ typedef struct {
  * and exactly one 06 01 00 are present, and at most one of 27 and 2E is
  * listed (Table 5). Unknown DOs inside the templates are skipped.
  *
- * Profiles: PIV version 01 00 is TC_PIV_CARD. TWIC version 01 01 is Legacy
- * and 01 03 is NEXGEN (TWIC Part 2 v5 4.1). Another TWIC sub-version is
- * UNSUPPORTED unless flags has TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE.
+ * Profiles: PIV version 01 00 is TC_PIV_CARD. TWIC version 01 01 is Legacy.
+ * TWIC versions 01 03 and 01 04 are NEXGEN (TWIC Part 2 v11 section 4).
+ * Another TWIC sub-version requires TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE.
  *
  * TC_TLV_ARGUMENT     NULL out, response with NULL data and a nonzero
  *                     length, an unknown application or flag, or out
@@ -233,12 +233,12 @@ typedef struct {
  * TC_TLV_UNSUPPORTED  another application version.
  *
  * out changes only on TC_TLV_OK. */
-#if TC_PIV_COMMAND_SELECTED(PIV_APPLICATION) || TC_PIV_COMMAND_SELECTED(TWIC_APPLICATION)
 TC_TLV_result TC_PIV_application_read(TC_bytes response, TC_PIV_application_id expected,
                                       unsigned flags, TC_PIV_application* out);
 #endif
 
-/* SELECT the application by AID (SP 800-73-5 Part 2 3.1.1, TWIC Part 2 v5
+#if TC_PIV_COMMAND_SELECTED(PIV_SELECT) || TC_PIV_COMMAND_SELECTED(TWIC_SELECT)
+/** SELECT the application by AID (SP 800-73-5 Part 2 3.1.1, TWIC Part 2 v5
  * 5.1): the complete PIV AID, or the 9-byte TWIC AID prefix, with Le 00. The
  * command is always plain. The link follows the card's selection state
  * (Part 2 2.4.2 and 3.1.1). A 9000 for another application clears the
@@ -263,17 +263,16 @@ TC_TLV_result TC_PIV_application_read(TC_bytes response, TC_PIV_application_id e
  *
  * out borrows response and changes only on TC_PIV_OK. Every failure after
  * the argument checks wipes response. */
-#if TC_PIV_COMMAND_SELECTED(PIV_SELECT) || TC_PIV_COMMAND_SELECTED(TWIC_SELECT)
 TC_PIV_result TC_PIV_select(TC_PIV_link* link, TC_PIV_application_id application, unsigned flags,
                             TC_buffer response, TC_PIV_application* out);
 #endif
 #endif
 
-/* Form of a GET DATA answer. CONTAINER is 53, TEMPLATE is a DO with the
+/** Form of a GET DATA answer. CONTAINER is 53, TEMPLATE is a DO with the
  * requested tag, NONE is a TWIC 9000 without data. */
 typedef enum { TC_PIV_FORM_CONTAINER, TC_PIV_FORM_TEMPLATE, TC_PIV_FORM_NONE } TC_PIV_object_form;
 
-/* One data object read with GET DATA. encoded is the complete returned TLV
+/** One data object read with GET DATA. encoded is the complete returned TLV
  * and value its value, both borrowed from the response buffer. An empty
  * object has an empty value. FORM_NONE has both spans empty. status is 9000
  * or 6282. form is a TC_PIV_object_form value. */
@@ -284,7 +283,8 @@ typedef struct {
 } TC_PIV_data_object;
 
 #if TC_ENABLE_PIV_COMMAND
-/* GET DATA for one tag of 1 to 3 bytes (SP 800-73-5 Part 2 3.1.2): CLA 00,
+#if TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) || TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA)
+/** GET DATA for one tag of 1 to 3 bytes (SP 800-73-5 Part 2 3.1.2): CLA 00,
  * INS CB, P1 P2 3F FF, data 5C L tag and Ne = response_ne. A secured link
  * sends it under secure messaging and frames the decrypted answer, which
  * stays in the response buffer (piv_sm_apdu.h). The answer to 9000
@@ -313,13 +313,12 @@ typedef struct {
  *
  * out borrows response and changes only on TC_PIV_OK. Every failure after
  * the argument checks wipes response. */
-#if TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) || TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA)
 TC_PIV_result TC_PIV_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
                               TC_PIV_data_object* out);
 #endif
 #endif
 
-/* Verification state of one key reference. verified is 1 when the security
+/** Verification state of one key reference. verified is 1 when the security
  * status is TRUE. retries holds X of 63CX when retries_known is 1. submitted
  * is 1 when TC_PIV_pin_verify sent the PIN. */
 typedef struct {
@@ -328,7 +327,8 @@ typedef struct {
 } TC_PIV_reference_status;
 
 #if TC_ENABLE_PIV_COMMAND
-/* VERIFY without data (SP 800-73-5 Part 2 3.2.1): P1 00, no Lc, no Le. It
+#if TC_PIV_COMMAND_SELECTED(VERIFY_STATUS)
+/** VERIFY without data (SP 800-73-5 Part 2 3.2.1): P1 00, no Lc, no Le. It
  * reports whether reference is verified or how many retries remain.
  * reference is 80 (PIV PIN), 00 (Global PIN) or 98 (pairing code). 9000 sets
  * verified, and for 80 and 00 marks the PIN verified on the link. Any other
@@ -348,12 +348,12 @@ typedef struct {
  *                     channel results.
  *
  * out changes only on TC_PIV_OK. */
-#if TC_PIV_COMMAND_SELECTED(VERIFY_STATUS)
 TC_PIV_result TC_PIV_verify_status(TC_PIV_link* link, uint8_t reference,
                                    TC_PIV_reference_status* out);
 #endif
 
-/* Verify the PIV PIN (80) or Global PIN (00) (SP 800-73-5 Part 2 2.4.3,
+#if TC_PIV_COMMAND_SELECTED(PIN_VERIFY)
+/** Verify the PIV PIN (80) or Global PIN (00) (SP 800-73-5 Part 2 2.4.3,
  * 3.2.1.1). pin holds 6 to 8 ASCII digits. The call first queries the retry
  * counter. A reference already verified returns TC_PIV_OK with submitted 0.
  * Otherwise the PIN is sent once, padded with FF to 8 bytes, only when the
@@ -379,13 +379,12 @@ TC_PIV_result TC_PIV_verify_status(TC_PIV_link* link, uint8_t reference,
  *                     the submission failed this way.
  *
  * out changes only on TC_PIV_OK. */
-#if TC_PIV_COMMAND_SELECTED(PIN_VERIFY)
 TC_PIV_result TC_PIV_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
                                 unsigned minimum_retries, TC_PIV_reference_status* out);
 #endif
 #endif
 
-/* Meanings of PIV and TWIC status words (SP 800-73-5 Part 1 5.6 Table 7). */
+/** Meanings of PIV and TWIC status words (SP 800-73-5 Part 1 5.6 Table 7). */
 typedef enum {
   TC_PIV_SW_SUCCESS,             /* 9000 */
   TC_PIV_SW_END_OF_OBJECT,       /* 6282 on GET DATA */
@@ -405,12 +404,12 @@ typedef enum {
 } TC_PIV_status;
 
 #if TC_ENABLE_PIV_COMMAND
-/* Classify sw as the answer to command on application. 6A88 is
+#if TC_PIV_COMMAND_SELECTED(PIV_STATUS) || TC_PIV_COMMAND_SELECTED(TWIC_STATUS)
+/** Classify sw as the answer to command on application. 6A88 is
  * REFERENCE_NOT_FOUND except on TWIC GET DATA, where it means the object is
  * absent (TWIC Part 2 v5 5.2). 63CX on VERIFY writes X to *retries when
  * retries is non-NULL. 6300 leaves *retries unchanged, since the pairing
  * code has no counter (Part 2 footnote 7). */
-#if TC_PIV_COMMAND_SELECTED(PIV_STATUS) || TC_PIV_COMMAND_SELECTED(TWIC_STATUS)
 TC_PIV_status TC_PIV_status_classify(uint16_t sw, TC_PIV_command command,
                                      TC_PIV_application_id application, unsigned* retries);
 #endif

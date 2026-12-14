@@ -23,6 +23,8 @@
 extern "C" {
 #endif
 
+/** Responder's protocol status, distinct from the certificate status inside a successful
+ * reply. */
 typedef enum {
   TC_X509_OCSP_SUCCESSFUL = 0,
   TC_X509_OCSP_MALFORMED_REQUEST = 1,
@@ -33,6 +35,8 @@ typedef enum {
 } TC_X509_ocsp_response_code;
 
 #if TC_ENABLE_X509_OCSP_READ
+/** Parsed OCSP reply backed by the original input. Authenticate it before using the reported
+ * status. */
 typedef struct {
   TC_X509_ocsp_response_code code;
   /* The remaining fields are present only for SUCCESSFUL. Spans borrow the input. */
@@ -47,7 +51,7 @@ typedef struct {
   size_t response_count;
 } TC_X509_ocsp_response;
 
-/* Read one complete DER OCSPResponse (RFC 6960 section 4.2.1). Check the
+/** Read one complete DER OCSPResponse (RFC 6960 section 4.2.1). Check the
  * BasicOCSPResponse and SingleResponse syntax. Retain certificate and
  * extension collections for the caller. The reader does not check their
  * schemas, signatures, issuer or CertID matches, or freshness.
@@ -63,6 +67,7 @@ TC_TLV_result TC_X509_ocsp_response_read(TC_bytes encoded, const TC_TLV_limits* 
                                          TC_X509_ocsp_response* out);
 #endif
 
+/** Findings from checking the responder, target certificate and freshness of the reply. */
 typedef struct {
   /* TC_X509_REVOCATION_GOOD or TC_X509_REVOCATION_REVOKED. */
   TC_X509_revocation_status status;
@@ -83,6 +88,7 @@ typedef struct {
   int responder_nocheck;
 } TC_X509_ocsp_report;
 
+/** Target identity, response and trust inputs for verifying an OCSP reply. */
 typedef struct {
   /* A complete DER OCSPResponse and the certificate it should cover. */
   TC_bytes response;
@@ -112,7 +118,7 @@ typedef struct {
 } TC_X509_ocsp_verify_request;
 
 #if TC_X509_NEEDS_OCSP_VERIFY
-/* Verify a complete DER OCSPResponse, including one received by stapling
+/** Verify a complete DER OCSPResponse, including one received by stapling
  * (RFC 6960 section 4.2). Response, certificate, store records and issuer
  * remain borrowed and unchanged during the call and while
  * out->responder_certificate is used. The certificate path and issuer must
@@ -166,7 +172,7 @@ TC_TLV_result TC_X509_ocsp_response_verify(const TC_X509_ocsp_verify_request* re
 #endif
 
 #if TC_ENABLE_X509_OCSP_REQUEST
-/* CertID inputs for one certificate. Hash the DER issuer Name from that
+/** CertID inputs for one certificate. Hash the DER issuer Name from that
  * certificate and its issuer's public key BIT STRING payload with hash
  * (TC_HASH_SHA1 or TC_HASH_SHA256). serial holds the positive DER INTEGER
  * contents, including any leading sign octet. */
@@ -177,7 +183,7 @@ typedef struct {
   TC_bytes serial;
 } TC_X509_ocsp_cert_id;
 
-/* Write an unsigned DER OCSPRequest for id. Supply an empty nonce span or
+/** Write an unsigned DER OCSPRequest for id. Supply an empty nonce span or
  * 32..128 random bytes. The inputs, encoded, and length must occupy
  * separate storage where writable. On success, length gives the bytes
  * written, and the rest of encoded is untouched.
@@ -190,7 +196,7 @@ TC_TLV_result TC_X509_ocsp_request_write(const TC_X509_ocsp_cert_id* id, TC_byte
                                          TC_buffer encoded, size_t* length);
 #endif
 
-/* One OCSPRequest for a single certificate. issuer names and holds the key
+/** One OCSPRequest for a single certificate. issuer names and holds the key
  * of the certificate's issuer. hash selects the CertID hash: SHA-256 is
  * recommended, and TC_HASH_SHA1 serves responders that
  * accept only SHA-1 CertIDs. A present nonce is
@@ -204,7 +210,7 @@ typedef struct {
 } TC_X509_ocsp_encode_request;
 
 #if TC_X509_NEEDS_OCSP_REQUEST_ENCODE
-/* Encode one unsigned OCSPRequest (RFC 6960 4.1.1) into encoded and write its
+/** Encode one unsigned OCSPRequest (RFC 6960 4.1.1) into encoded and write its
  * size to length. The certificate, issuer and nonce stay borrowed and unchanged
  * during the call and must be disjoint from encoded. workspace supplies frames,
  * oids and names to parse the certificate and compare its issuer.

@@ -88,7 +88,7 @@ TC_DRBG_result tc_drbg_hmac_generate(TC_DRBG* drbg, uint8_t* output, size_t leng
     result = update(drbg, &additional, 1);
 #if TC_RESOURCE_PROFILE != TC_RESOURCE_MICRO && !defined(__AVR__)
   if (result == TC_DRBG_OK && length > 0) {
-    /* Key HMAC once for all output blocks instead of rekeying every block. */
+    /* Reuse the keyed HMAC state across all output blocks. */
     const tc_hash_algorithm_info* info = tc_hash_core_lookup((TC_hash_algorithm)drbg->hash);
     /* SHA-224 and SHA-384 keep the full compression state. */
 #if TC_DRBG_HMAC_FOR(SHA384) || TC_DRBG_HMAC_FOR(SHA512)

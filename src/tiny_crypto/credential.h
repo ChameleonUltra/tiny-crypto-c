@@ -29,6 +29,7 @@
 extern "C" {
 #endif
 
+/** Inputs for authenticating the signed cardholder identifier under a selected profile. */
 typedef struct {
   TC_bytes encoded;
   TC_PIV_CHUID_encoding encoding;
@@ -42,7 +43,7 @@ typedef struct {
   const TC_X509_time* card_expiration;
 } TC_PIV_CHUID_validation_request;
 
-/* Borrowed views of an accepted CHUID. The profile and time record the
+/** Borrowed views of an accepted CHUID. The profile and time record the
  * validation that produced the result. Dependent validators take the FASC-N,
  * GUID and signer from it and reject a result from another profile or time.
  * revocation_checked is 1 when CRL evidence covered the signer path and 0
@@ -56,13 +57,13 @@ typedef struct {
 } TC_PIV_CHUID_report;
 
 #if TC_ENABLE_CREDENTIAL
-/* Authenticate a signed CHUID and bind it to the validated card certificate
+/** Authenticate a signed CHUID and bind it to the validated card certificate
  * (SP 800-73-5 Part 1 sections 3.1.2 and 3.1.2.1, TWIC Part 2 v5 section 6).
  * - request->profile selects the card profile. PIV, PIV-I and CIV take the
  *   PIV or PIV_SP800_73_4 CHUID profile. TWIC takes TWIC_SIGNED for the TWIC
  *   application, or PIV_SP800_73_4 for the PIV application of a TWIC card,
  *   whose CHUID keeps the SP 800-73-2 Authentication Key Map (3D).
- *   TWIC NEXGEN requires SHA-256. TWIC Legacy allows SHA-1 and SHA-256.
+ *   TWIC NEXGEN allows SHA-256 and SHA-384. TWIC Legacy allows SHA-1 and SHA-256.
  *   twic_reader_policy is 0 or 1 and applies to the PIV profile only.
  * - card and card_expiration come from the already validated card
  *   certificate. The CHUID expiration date must be on or after the context
@@ -76,6 +77,8 @@ typedef struct {
  *   Path and CRL checks use the context and the selected profile's policy.
  * - Request, card, context objects and their bytes stay stable and disjoint
  *   from the workspace, work and out. out borrows the CHUID and signer bytes.
+ *   The first path certificate slot holds the signer during policy checks.
+ *   Path validation reuses that slot. Keep the original DER stable.
  *
  * Work: one unit per storage comparison, the encoded length, then the CHUID,
  * CMS, identifier, signer policy, path and revocation steps.
@@ -94,6 +97,7 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
                                            TC_PIV_CHUID_report* out);
 #endif
 
+/** Binds a biometric record to the expected card and its signing credentials. */
 typedef struct {
   /* Complete BC value, after any outer TWIC privacy-key decryption. */
   TC_bytes encoded;
@@ -109,7 +113,7 @@ typedef struct {
   int require_current;
 } TC_PIV_biometric_validation_request;
 
-/* Borrowed views of an authenticated biometric object. record and
+/** Borrowed views of an authenticated biometric object. record and
  * metadata.creator borrow request->encoded. signer borrows the embedded CMS
  * certificate or the CHUID signer. revocation_checked follows
  * TC_PIV_CHUID_report. */
@@ -124,7 +128,7 @@ typedef struct {
 } TC_PIV_biometric_report;
 
 #if TC_ENABLE_CREDENTIAL
-/* Authenticate a biometric object's CBEFF header and record and bind the
+/** Authenticate a biometric object's CBEFF header and record and bind the
  * FASC-N and GUID of the accepted CHUID (SP 800-76-2 sections 9.2 and 9.3).
  * An omitted CMS certificate selects the CHUID signer. An embedded
  * certificate must carry a different key (SP 800-76-2 section 9.3). The
@@ -152,7 +156,7 @@ TC_credential_status TC_PIV_biometric_validate(const TC_PIV_biometric_validation
                                                TC_PIV_biometric_report* out);
 #endif
 
-/* One card object as hashed for the Security Object (SP 800-73-5 Part 1
+/** One card object as hashed for the Security Object (SP 800-73-5 Part 1
  * section 3.1.7). parts supply its bytes in hash order. */
 typedef struct {
   uint16_t container;
@@ -160,12 +164,14 @@ typedef struct {
   size_t count;
 } TC_PIV_security_data;
 
+/** Temporary storage for checking the Security Object and its referenced data groups. */
 typedef struct {
   /* Decoded LDS content scratch. Capacity is bounded by the application. */
   uint8_t* content;
   size_t content_capacity;
 } TC_PIV_security_validation_workspace;
 
+/** Inputs for authenticating the signature over a card Security Object. */
 typedef struct {
   TC_bytes encoded;
   TC_PIV_security_encoding encoding;
@@ -176,7 +182,7 @@ typedef struct {
   const TC_X509_time* card_expiration;
 } TC_PIV_security_signature_request;
 
-/* An authenticated Security Object: its container map, the signed LDS
+/** An authenticated Security Object: its container map, the signed LDS
  * digests and the parsing limits used for digest checks. object borrows the
  * request's encoded bytes. lds borrows those bytes or workspace->content.
  * Keep both stable and unchanged while the map is in use. The map survives
@@ -193,7 +199,7 @@ typedef struct {
 } TC_PIV_security_map;
 
 #if TC_ENABLE_CREDENTIAL
-/* Authenticate a Security Object with the accepted CHUID signer and decode
+/** Authenticate a Security Object with the accepted CHUID signer and decode
  * its signed LDS digests (SP 800-73-5 Part 1 section 3.1.7). The CMS and LDS
  * hashes follow the TWIC profile rules of TC_PIV_CHUID_validate. The container
  * map must name exactly the signed data groups. Objects are checked
@@ -219,7 +225,7 @@ TC_credential_status TC_PIV_security_authenticate(
     const TC_PIV_security_signature_request* request, const TC_validation_context* context,
     const TC_PIV_security_validation_workspace* workspace, size_t* work, TC_PIV_security_map* out);
 
-/* Check one object against the signed digest of its container in an
+/** Check one object against the signed digest of its container in an
  * authenticated map. object->parts supply the bytes in hash order, usually
  * the value of the GET DATA 53 container. The map, the object, its parts and
  * their bytes stay stable and disjoint from work. Parse frames and hash
@@ -237,6 +243,7 @@ TC_credential_status TC_PIV_security_digest_check(const TC_PIV_security_map* map
                                                   const TC_PIV_security_data* object, size_t* work);
 #endif
 
+/** Supplies the Security Object and the data needed to check its integrity claims. */
 typedef struct {
   TC_bytes encoded;
   TC_PIV_security_encoding encoding;
@@ -250,7 +257,7 @@ typedef struct {
   size_t count;
 } TC_PIV_security_validation_request;
 
-/* Inventory descriptors and their bytes remain borrowed and immutable through
+/** Inventory descriptors and their bytes remain borrowed and immutable through
  * subsequent checks. This result survives reuse of the validation workspace.
  * revocation_checked follows TC_PIV_CHUID_report. */
 typedef struct {
@@ -263,7 +270,7 @@ typedef struct {
 } TC_PIV_security_report;
 
 #if TC_ENABLE_CREDENTIAL
-/* Authenticate a Security Object with TC_PIV_security_authenticate, then
+/** Authenticate a Security Object with TC_PIV_security_authenticate, then
  * check the exact inventory against its signed LDS digests with
  * TC_PIV_security_digest_check (SP 800-73-5 Part 1 section 3.1.7). Every
  * signed data group must appear once in the inventory.
@@ -293,6 +300,7 @@ TC_credential_status TC_PIV_security_validate(const TC_PIV_security_validation_r
 #if TC_ENABLE_TWIC
 enum { TC_TWIC_UNSIGNED_CHUID_CONTAINER = 0x3002 };
 
+/** Inputs for evaluating an unsigned TWIC identifier under the selected card policy. */
 typedef struct {
   TC_bytes encoded;
   TC_PIV_CHUID_encoding encoding;
@@ -304,7 +312,7 @@ typedef struct {
 } TC_TWIC_unsigned_CHUID_validation_request;
 
 #if TC_ENABLE_CREDENTIAL
-/* Check an unsigned TWIC CHUID against an inventory accepted by
+/** Check an unsigned TWIC CHUID against an inventory accepted by
  * TC_PIV_security_validate at the same evaluation time. Container 3002 of the
  * inventory must match encoded byte for byte. The CHUID must be current and
  * its identifiers must match card under TWIC reader rules. The inventory and
@@ -325,7 +333,7 @@ TC_TWIC_unsigned_CHUID_validate(const TC_TWIC_unsigned_CHUID_validation_request*
 #endif
 
 #if TC_ENABLE_CREDENTIAL
-/* Validate a content signer certificate, such as the secure-messaging
+/** Validate a content signer certificate, such as the secure-messaging
  * Certificate Signer of container 5FC122 (SP 800-73-5 Part 1 section 3.3.7),
  * under the content-signer policy of TC_PIV_CHUID_validate for profile: a
  * content-signing EKU for the profile, digitalSignature, and for PIV
@@ -348,6 +356,7 @@ TC_credential_status TC_PIV_content_signer_validate(TC_bytes certificate,
 #endif
 
 #if TC_ENABLE_PIV_CVC
+/** Certificate and identity inputs for validating a PIV card-verifiable certificate. */
 typedef struct {
   TC_bytes card, intermediate, expected_uuid, signer_certificate;
   TC_EC_curve curve;
@@ -355,7 +364,7 @@ typedef struct {
 } TC_PIV_CVC_validation_request;
 
 #if TC_ENABLE_CREDENTIAL
-/* Validate the X.509 signer of a PIV secure-messaging CVC chain with
+/** Validate the X.509 signer of a PIV secure-messaging CVC chain with
  * TC_PIV_content_signer_validate, then verify the chain with
  * TC_PIV_CVC_chain_verify (SP 800-73-5 Part 1 section 3.3.7, Part 2 section
  * 4.1.5). The card profile selects the accepted content-signing OIDs. point

@@ -14,15 +14,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Native header version. Feature selection and the host ABI are independent. */
+#define TC_VERSION_MAJOR 3
+#define TC_VERSION_MINOR 0
+#define TC_VERSION_PATCH 0
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* One result type is shared by every public status-returning operation.
- * Modules expose descriptive compatibility names, such as TC_RSA_INVALID and
- * TC_TLV_MORE, for these values. Domain state, such as a card status word or
- * a revocation decision, remains a separate enum. */
+/** Modules share TC_result through names such as TC_RSA_INVALID and TC_TLV_MORE.
+ * Keep card status words and revocation decisions separate from operation results. */
 typedef enum {
+  TC_RESULT_AUTH = -8,  /* Peer authentication failed and cleared the session. */
+  TC_RESULT_STATE = -7, /* Operation requested in the wrong phase. */
   TC_RESULT_ERROR = -6,
   TC_RESULT_IO = -5,
   TC_RESULT_ARGUMENT = -4,
@@ -45,53 +50,59 @@ typedef enum {
   TC_RESULT_SOURCE_ERROR
 } TC_result;
 
-/* Symmetric, hash, MAC and KDF APIs use the shared result type with compact
+/* C99 and C++ clients must match the library's enum ABI. A direct-source
+ * project can pin the target width in its shared TC_USER_CONFIG header. */
+#ifdef TC_EXPECTED_RESULT_BYTES
+typedef char tc_result_width_mismatch[(sizeof(TC_result) == TC_EXPECTED_RESULT_BYTES) ? 1 : -1];
+#endif
+
+/** Symmetric, hash, MAC and KDF APIs use the shared result type with compact
  * names. A failed authentication or comparison is INVALID. */
 typedef TC_result TC_status;
 #define TC_ERROR TC_RESULT_ERROR
 #define TC_OK TC_RESULT_OK
 #define TC_MISMATCH TC_RESULT_INVALID
-/* Random-fill callback. user is the TC_random_source context. Fill all
+/** Random-fill callback. user is the TC_random_source context. Fill all
  * length bytes of output from a cryptographically secure source and return
  * TC_OK, or return another status when the request cannot be filled in
  * full. Library operations treat any other status as a failed source and
  * discard output. */
 typedef TC_status (*TC_random_fn)(void* user, uint8_t* output, size_t length);
-/* Borrowed immutable bytes. Keep the backing storage alive and unchanged while
+/** Borrowed immutable bytes. Keep the backing storage alive and unchanged while
  * a reader or parsed view uses it. NULL data is valid only for an empty span. */
 typedef struct {
   const uint8_t* data;
   size_t length;
 } TC_bytes;
 
-/* Caller-owned writable storage. capacity counts bytes. */
+/** Caller-owned writable storage. capacity counts bytes. */
 typedef struct {
   uint8_t* data;
   size_t capacity;
 } TC_buffer;
 
-/* A random callback and its context. The caller owns context and keeps it
+/** A random callback and its context. The caller owns context and keeps it
  * alive while any operation holds the source. */
 typedef struct {
   TC_random_fn fill;
   void* context;
 } TC_random_source;
 
-/* Remaining algorithm units for EC, RSA and key challenges. Each header gives
+/** Remaining algorithm units for EC, RSA and key challenges. Each header gives
  * its unit and cost functions. Operations consume the budget on success and
  * on failure (docs/api.md, Work budgets). */
 typedef struct {
   uint32_t remaining;
 } TC_work_budget;
 
-/* Shared execution resources for randomized public-key operations. */
+/** Shared execution resources for randomized public-key operations. */
 typedef struct {
   TC_random_source random;
   size_t random_attempts;
   TC_work_budget work;
 } TC_execution;
 
-/* Credential validation combines signatures, trust policy and status evidence. */
+/** Credential validation combines signatures, trust policy and status evidence. */
 typedef TC_result TC_credential_status;
 #define TC_CREDENTIAL_VALID TC_RESULT_OK
 #define TC_CREDENTIAL_INVALID TC_RESULT_INVALID
@@ -102,7 +113,7 @@ typedef TC_result TC_credential_status;
 /* A required trust or evidence source is unavailable. */
 #define TC_CREDENTIAL_UNAVAILABLE TC_RESULT_UNAVAILABLE
 
-/* Each identifier exists whether or not its hash is enabled. */
+/** Each identifier exists whether or not its hash is enabled. */
 typedef enum {
   TC_HASH_UNKNOWN,
   TC_HASH_SHA1,
@@ -112,6 +123,7 @@ typedef enum {
   TC_HASH_SHA512
 } TC_hash_algorithm;
 
+/** Selects the curve and field width for point operations, signatures and key agreement. */
 typedef enum {
   TC_EC_UNKNOWN,
   TC_EC_P256,
@@ -125,14 +137,14 @@ typedef enum {
   TC_EC_P192
 } TC_EC_curve;
 
-/* Best-effort secret wipe: write zero to length bytes of memory through
+/** Best-effort secret wipe: write zero to length bytes of memory through
  * volatile stores. GCC and Clang builds add a compiler memory barrier. This
  * defeats common dead-store removal. memory must be writable for length bytes.
  * NULL memory is a no-op for any length. Copies already held in CPU registers
  * or elsewhere remain. */
 void TC_secure_zero(void* memory, size_t length);
 
-/* Constant-time comparison of two spans. Lengths are public, and the scan
+/** Constant-time comparison of two spans. Lengths are public, and the scan
  * always covers every byte in the shorter span. a and b may overlap.
  * Returns TC_OK when the bytes are equal, TC_MISMATCH when any byte differs
  * or the lengths differ, and TC_ERROR for an invalid span. */

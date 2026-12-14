@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "munit.h"
 
@@ -34,6 +35,14 @@
   static MunitResult name##_test_body(void)
 #define TC_TEST(name) TC_TEST_DEFINE(static, name)
 #define TC_TEST_SHARED(name) TC_TEST_DEFINE(extern, name)
+
+/* Report the completed count after checking every verdict and closing the input. */
+static inline void tc_test_report_records(size_t count)
+{
+  munit_assert_size(count, >, 0);
+  /* munit writes the current test name without a trailing newline. */
+  printf("\nTC_RECORDS=%zu\n", count);
+}
 
 void tc_test_fill_bytes(uint8_t* output, size_t length, uint8_t seed, uint8_t stride);
 void tc_test_fill_incrementing(uint8_t* output, size_t length);

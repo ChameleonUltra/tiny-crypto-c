@@ -9,5 +9,8 @@ pub mod hkdf;
 #[cfg(tc_kbkdf)]
 pub mod kbkdf;
 
+#[cfg(tc_pbkdf2)]
+pub mod pbkdf2;
+
 #[cfg(tc_sskdf)]
 pub mod sskdf;

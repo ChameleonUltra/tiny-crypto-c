@@ -10,6 +10,7 @@
  * runs put the hardware transmit guard of tests/piv/hardware/guard.h
  * between the example and the card. */
 #include "../../examples/piv_inspect.h"
+#include "../../examples/piv_inspect_print.h"
 #include "card_simulator.h"
 #include "hardware/guard.h"
 #include "test_io.h"
@@ -555,6 +556,28 @@ TC_TEST(arguments)
   return MUNIT_OK;
 }
 
+TC_TEST(status_labels)
+{
+  munit_assert_string_equal(example_piv_result_text(TC_PIV_OK), "ok");
+  munit_assert_string_equal(example_piv_result_text(TC_PIV_INVALID), "invalid");
+  munit_assert_string_equal(example_piv_result_text(TC_PIV_LIMIT), "limit");
+  munit_assert_string_equal(example_piv_result_text(TC_PIV_ARGUMENT), "argument");
+  munit_assert_string_equal(example_piv_result_text(TC_PIV_UNSUPPORTED), "unsupported");
+  munit_assert_string_equal(example_piv_result_text(TC_PIV_ERROR), "error");
+  munit_assert_string_equal(example_piv_result_text(TC_PIV_CARD_STATUS), "card status");
+  munit_assert_string_equal(example_piv_result_text(TC_PIV_REFUSED), "refused");
+  munit_assert_string_equal(example_piv_result_text(TC_RESULT_IN_PROGRESS), "unknown");
+  munit_assert_string_equal(example_piv_status_text(TC_CREDENTIAL_VALID), "valid");
+  munit_assert_string_equal(example_piv_status_text(TC_CREDENTIAL_INVALID), "invalid");
+  munit_assert_string_equal(example_piv_status_text(TC_CREDENTIAL_REVOKED), "revoked");
+  munit_assert_string_equal(example_piv_status_text(TC_CREDENTIAL_UNSUPPORTED), "unsupported");
+  munit_assert_string_equal(example_piv_status_text(TC_CREDENTIAL_LIMIT), "limit");
+  munit_assert_string_equal(example_piv_status_text(TC_CREDENTIAL_ERROR), "error");
+  munit_assert_string_equal(example_piv_status_text(TC_CREDENTIAL_UNAVAILABLE), "unavailable");
+  munit_assert_string_equal(example_piv_status_text(TC_RESULT_IN_PROGRESS), "unknown");
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
@@ -571,6 +594,7 @@ int main(int argc, char** argv)
       {"/card2-guarded", card2_guarded, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/card2-guard-identity", card2_guard_identity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/arguments", arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/status-labels", status_labels, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/piv/inspect", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

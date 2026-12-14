@@ -74,7 +74,7 @@ impl Workspace {
         work: &mut WorkBudget,
     ) -> Result<&'out mut [u8], Error> {
         let mut written = 0;
-        // The decoder initializes scratch before use and retains no pointers.
+        // SAFETY: The decoder initializes scratch before use and retains no pointers.
         status(unsafe {
             sys::TC_GZIP_decode(
                 span(input),

@@ -5,7 +5,7 @@
  * Opt-in CAVP response-file validation. Test-only translation unit.
  */
 
-#include <tiny_crypto/aes.h>
+#include "../../src/aes_internal.h"
 #include "cavp.h"
 #include "munit.h"
 #include "test_util.h"

@@ -158,9 +158,8 @@ TC_TEST(invalid)
 TC_TEST(face)
 {
   static const uint8_t encoded[] = {
-      'F', 'A', 'C', 0,    '0', '1',  '0', 0, 0, 0, 0, 50, 0,    1,    0,    0,   0,
-      36,  0,   0,   0,    0,   0,    0,   0, 0, 0, 1, 0,  0,    0,    0,    0,   0,
-      1,   0,   1,   0xa5, 2,   0x58, 1,   2, 0, 0, 0, 0,  0xff, 0xd8, 0xff, 0xd9};
+#include "face.inc"
+  };
   TC_PIV_face_record record;
   TC_PIV_face_image image;
   munit_assert_int(

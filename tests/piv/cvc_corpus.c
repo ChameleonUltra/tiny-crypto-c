@@ -185,7 +185,7 @@ TC_TEST(records)
     ++record_count;
   }
   munit_assert_int(ferror(stdin), ==, 0);
-  munit_assert_size(record_count, >, 0);
+  tc_test_report_records(record_count);
   printf("%zu CVC corpus records checked: %zu parsed, %zu chains accepted, %zu rejected\n",
          record_count, parse_count, accepted_count, rejected_count);
   return MUNIT_OK;

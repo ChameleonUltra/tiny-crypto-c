@@ -7,6 +7,7 @@
 #include <tiny_crypto/x509_crl_source.h>
 #include "munit.h"
 #include "test_util.h"
+#include "fixture_pair.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <limits.h>
@@ -432,14 +433,11 @@ TC_TEST(single_pass)
 
 TC_TEST(public_crl)
 {
-  const char* crl_path = getenv("TC_CRL_FILE");
-  const char* issuer_path = getenv("TC_CRL_ISSUER");
-  if (!crl_path && !issuer_path) {
+  const char *crl_path, *issuer_path;
+  if (!tc_test_fixture_pair("TC_CRL_FILE", "TC_CRL_ISSUER", &crl_path, &issuer_path)) {
     crl_path = TC_DEFAULT_CRL_FILE;
     issuer_path = TC_DEFAULT_CRL_ISSUER;
   }
-  if (!crl_path || !issuer_path)
-    return MUNIT_SKIP;
   enum {
     METADATA_BYTES = 4096,
     CERTIFICATE_BYTES = 8192,

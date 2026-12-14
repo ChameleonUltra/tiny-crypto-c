@@ -2,7 +2,7 @@
 use super::{AlgorithmIdentifier, UtcTime};
 use crate::optional_borrowed_span;
 use crate::tlv::{Frames, Limits};
-use crate::{borrowed_span, span, status, Error};
+use crate::{borrowed_span, read_status, span, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
@@ -22,6 +22,7 @@ pub struct RevocationList<'der> {
 }
 
 impl<'der> RevocationList<'der> {
+    /// Complete original certificate revocation list encoding.
     pub const fn encoded(&self) -> &'der [u8] {
         self.encoded
     }
@@ -41,6 +42,7 @@ impl<'der> RevocationList<'der> {
         self.signature
     }
 
+    /// Algorithm identifier for the signature, including any parameters.
     pub const fn signature_algorithm(&self) -> AlgorithmIdentifier<'der> {
         self.signature_algorithm
     }
@@ -55,10 +57,12 @@ impl<'der> RevocationList<'der> {
         self.extensions
     }
 
+    /// Time for which the issuer asserted this status.
     pub const fn this_update(&self) -> UtcTime {
         self.this_update
     }
 
+    /// Time a newer status is expected, if supplied.
     pub const fn next_update(&self) -> Option<UtcTime> {
         self.next_update
     }
@@ -75,6 +79,7 @@ impl<'der> RevocationList<'der> {
 /// in `work`. The result borrows `encoded`, so you can reuse `frames` as soon
 /// as the call returns. Check the CRL's signature, issuer trust, freshness and
 /// applicability before using it.
+/// A truncated outer sequence returns [Error::Truncated].
 pub fn read_revocation_list<'der, const DEPTH: usize>(
     encoded: &'der [u8],
     limits: Limits,
@@ -82,8 +87,8 @@ pub fn read_revocation_list<'der, const DEPTH: usize>(
     work: &mut usize,
 ) -> Result<RevocationList<'der>, Error> {
     let mut output = MaybeUninit::uninit();
-    // The output and both writable scratch arguments are disjoint.
-    status(unsafe {
+    // SAFETY: The output and both writable scratch arguments are disjoint.
+    read_status(unsafe {
         sys::TC_X509_crl_read(
             span(encoded),
             &limits.into(),
@@ -92,6 +97,7 @@ pub fn read_revocation_list<'der, const DEPTH: usize>(
             output.as_mut_ptr(),
         )
     })?;
+    // SAFETY: The CRL decoder populated its borrowed record on success.
     let native = unsafe { output.assume_init() };
     Ok(RevocationList {
         encoded: borrowed_span(encoded, native.encoded)?,

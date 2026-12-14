@@ -6,6 +6,107 @@
 use crate::{buffer, span, status, Error};
 use tiny_crypto_c_sys as sys;
 
+/// Scratch for standalone derivation and cryptograms. Each native operation
+/// wipes the scratch it used before returning. Reuse it across both protocols.
+pub struct Workspace(sys::TC_SCP_TDEA_workspace);
+
+impl Workspace {
+    /// Initialize clear TDEA storage for the selected session.
+    pub const fn new() -> Self {
+        // SAFETY: The workspace consists of integer and byte arrays.
+        Self(unsafe { core::mem::zeroed() })
+    }
+}
+
+impl Default for Workspace {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+macro_rules! key_storage {
+    ($keys:ident, $clear:ident) => {
+        /// Caller-owned session keys. Derivation writes directly into this
+        /// storage. Dropping or clearing the storage wipes every key.
+        pub struct KeyStorage(sys::$keys);
+
+        impl KeyStorage {
+            /// Initialize clear TDEA storage for the selected session.
+            pub const fn new() -> Self {
+                // SAFETY: Native key storage contains only fixed-size byte arrays.
+                Self(unsafe { core::mem::zeroed() })
+            }
+
+            /// Erase derived keys once the last borrowed view is no longer used.
+            pub fn clear(&mut self) {
+                // SAFETY: The owner lends its entire key storage exclusively for clearing.
+                unsafe { sys::$clear(&mut self.0) }
+            }
+        }
+
+        impl Default for KeyStorage {
+            fn default() -> Self {
+                Self::new()
+            }
+        }
+
+        impl Drop for KeyStorage {
+            fn drop(&mut self) {
+                self.clear();
+            }
+        }
+    };
+}
+
+// Both native calls take the same challenge fields in the same argument order.
+// Keep generation and peer verification together under the same role selector.
+macro_rules! cryptograms {
+    ($generate:ident => $write:ident, $verify:ident => $check:ident, $($field:ident),+) => {
+        /// Generate this role's authentication cryptogram with the session encryption key.
+        pub fn $generate(
+            self,
+            workspace: &mut Workspace,
+            encryption: &[u8; 16],
+        ) -> Result<[u8; 8], Error> {
+            let mut proof = [0; 8];
+            // SAFETY: The fixed-size output and scratch cannot overlap the borrowed challenges.
+            status(unsafe {
+                sys::$write(
+                    &mut workspace.0,
+                    span(encryption),
+                    $(span(self.$field),)+
+                    buffer(&mut proof),
+                )
+            })?;
+            Ok(proof)
+        }
+
+        /// Check the peer's cryptogram in constant time. A mismatch returns [`Error::Invalid`].
+        /// Verify the EXTERNAL AUTHENTICATE command MAC separately.
+        pub fn $verify(
+            self,
+            workspace: &mut Workspace,
+            encryption: &[u8; 16],
+            received: &[u8; 8],
+        ) -> Result<(), Error> {
+            // SAFETY: The workspace is exclusive and every input spans a fixed-size array.
+            status(unsafe {
+                sys::$check(
+                    &mut workspace.0,
+                    span(encryption),
+                    $(span(self.$field),)+
+                    span(received),
+                )
+            })
+        }
+    };
+}
+
+#[cfg(tc_scp01)]
+pub mod scp01;
+#[cfg(tc_scp02)]
+pub mod scp02;
+
 /// A short command's header and data, with Le handled by the transport.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Command<'a> {
@@ -101,7 +202,7 @@ enum Native {
 /// Pending and active stages borrow the storage exclusively and wipe it on drop.
 pub struct SessionStorage {
     session: Native,
-    scratch: sys::TC_SCP_TDEA_workspace,
+    scratch: Workspace,
 }
 
 impl SessionStorage {
@@ -109,7 +210,7 @@ impl SessionStorage {
     pub const fn new() -> Self {
         Self {
             session: Native::Empty,
-            scratch: unsafe { core::mem::zeroed() },
+            scratch: Workspace::new(),
         }
     }
 
@@ -123,9 +224,10 @@ impl SessionStorage {
         application_aid: &[u8],
     ) -> Result<[u8; 6], Error> {
         let mut challenge = [0; 6];
+        // SAFETY: The six-byte challenge output is separate from scratch and key material.
         status(unsafe {
             sys::TC_SCP02_pseudorandom_challenge(
-                &mut self.scratch,
+                &mut self.scratch.0,
                 span(command_mac_key),
                 span(application_aid),
                 buffer(&mut challenge),
@@ -134,27 +236,27 @@ impl SessionStorage {
         Ok(challenge)
     }
 
-    fn clear(&mut self) {
-        // The native session can contain a pointer to scratch. Wipe its bytes
-        // directly so cleanup is also safe if a forgotten guard let storage move.
+    /// Erase the session and scratch. Dropping a session stage does this automatically.
+    pub fn clear(&mut self) {
+        // SAFETY: A forgotten guard can let storage move. Replace the native scratch
+        // pointer before cleanup so C only accesses the current, exclusive borrow.
         unsafe {
             match &mut self.session {
-                Native::Empty => {}
+                Native::Empty => sys::TC_secure_zero(
+                    (&mut self.scratch.0 as *mut sys::TC_SCP_TDEA_workspace).cast(),
+                    core::mem::size_of::<sys::TC_SCP_TDEA_workspace>(),
+                ),
                 #[cfg(tc_scp01)]
-                Native::Scp01(raw) => sys::TC_secure_zero(
-                    (raw as *mut sys::TC_SCP01_session).cast(),
-                    core::mem::size_of_val(raw),
-                ),
+                Native::Scp01(raw) => {
+                    raw.workspace = &mut self.scratch.0;
+                    sys::TC_SCP01_session_clear(raw);
+                }
                 #[cfg(tc_scp02)]
-                Native::Scp02(raw) => sys::TC_secure_zero(
-                    (raw as *mut sys::TC_SCP02_session).cast(),
-                    core::mem::size_of_val(raw),
-                ),
+                Native::Scp02(raw) => {
+                    raw.workspace = &mut self.scratch.0;
+                    sys::TC_SCP02_session_clear(raw);
+                }
             }
-            sys::TC_secure_zero(
-                (&mut self.scratch as *mut sys::TC_SCP_TDEA_workspace).cast(),
-                core::mem::size_of_val(&self.scratch),
-            );
         }
         self.session = Native::Empty;
     }
@@ -179,6 +281,19 @@ struct State<'a> {
 }
 
 impl<'a> State<'a> {
+    fn abort(self) {
+        // SAFETY: The stage still exclusively borrows both the session and its scratch.
+        unsafe {
+            match &mut self.storage.session {
+                #[cfg(tc_scp01)]
+                Native::Scp01(raw) => sys::TC_SCP01_session_abort(raw),
+                #[cfg(tc_scp02)]
+                Native::Scp02(raw) => sys::TC_SCP02_session_abort(raw),
+                Native::Empty => {}
+            }
+        }
+    }
+
     fn explicit(
         storage: &'a mut SessionStorage,
         input: Explicit<'_>,
@@ -224,6 +339,7 @@ impl<'a> State<'a> {
         card: &[u8; 8],
         role: sys::TC_SCP_role,
     ) -> Result<(), Error> {
+        // SAFETY: The native session permits zeroed integers, byte arrays and null scratch.
         self.storage.session = Native::Scp01(unsafe { core::mem::zeroed() });
         let Native::Scp01(session) = &mut self.storage.session else {
             unreachable!()
@@ -236,16 +352,21 @@ impl<'a> State<'a> {
             host_challenge: span(host),
             card_challenge: span(card),
         };
-        status(unsafe { sys::TC_SCP01_session_init(session, &request, &mut self.storage.scratch) })
+        // SAFETY: State keeps scratch stationary while C retains its pointer.
+        status(unsafe {
+            sys::TC_SCP01_session_init(session, &request, &mut self.storage.scratch.0)
+        })
     }
 
     #[cfg(tc_scp02)]
     fn init_scp02(&mut self, request: &sys::TC_SCP02_session_request) -> Result<(), Error> {
+        // SAFETY: The unkeyed session permits zeroed fields and a null scratch pointer.
         self.storage.session = Native::Scp02(unsafe { core::mem::zeroed() });
         let Native::Scp02(session) = &mut self.storage.session else {
             unreachable!()
         };
-        status(unsafe { sys::TC_SCP02_session_init(session, request, &mut self.storage.scratch) })
+        // SAFETY: The request is consumed inline and State pins the retained scratch.
+        status(unsafe { sys::TC_SCP02_session_init(session, request, &mut self.storage.scratch.0) })
     }
 
     #[cfg(tc_scp02)]
@@ -285,6 +406,7 @@ macro_rules! dispatch {
             #[cfg(tc_scp01)]
             Native::Scp01(raw) => {
                 #[cfg(tc_capability = $one)]
+                // SAFETY: The matched SCP01 stage owns the session and its backing scratch.
                 { status(unsafe { sys::$f1(raw $(, $arg)+) }) }
                 #[cfg(not(tc_capability = $one))]
                 { let _ = raw; Err(Error::Unsupported) }
@@ -292,6 +414,7 @@ macro_rules! dispatch {
             #[cfg(tc_scp02)]
             Native::Scp02(raw) => {
                 #[cfg(tc_capability = $two)]
+                // SAFETY: The matched SCP02 stage owns the session and its backing scratch.
                 { status(unsafe { sys::$f2(raw $(, $arg)+) }) }
                 #[cfg(not(tc_capability = $two))]
                 { let _ = raw; Err(Error::Unsupported) }
@@ -349,7 +472,7 @@ impl<'a> HostAuthentication<'a> {
         dispatch!(self.0, "scp01-host" => TC_SCP01_host_external_command,
                   "scp02-host" => TC_SCP02_host_external_command,
                   cla, security_level, buffer(&mut data), native.as_mut_ptr())?;
-        // On success the native function initializes the command descriptor.
+        // SAFETY: On success the native function initializes the command descriptor.
         let native = unsafe { native.assume_init() };
         let command = ExternalAuthenticate {
             header: [native.cla, native.ins, native.p1, native.p2],
@@ -405,6 +528,11 @@ pub struct Host<'a>(State<'a>);
 
 #[cfg(tc_scp_tdea_host)]
 impl<'a> Host<'a> {
+    /// Terminate an uncertain exchange and release the wiped session storage.
+    pub fn abort(self) {
+        self.0.abort();
+    }
+
     /// Start an implicit SCP02 host session with the selected AID and counter.
     #[cfg(tc_capability = "scp02-host")]
     pub fn implicit(storage: &'a mut SessionStorage, input: Implicit<'_>) -> Result<Self, Error> {
@@ -439,6 +567,7 @@ impl<'a> Host<'a> {
         };
         let mut written = 0;
         let mut status_word = 0;
+        // SAFETY: The command and response stay borrowed while C writes separate outputs.
         status(unsafe {
             sys::TC_SCP02_response_unprotect(
                 raw,
@@ -474,6 +603,7 @@ impl<'a> Host<'a> {
         let Native::Scp02(raw) = &mut self.0.storage.session else {
             return Err(Error::Unsupported);
         };
+        // SAFETY: C reads the original command and response MAC during this call only.
         status(unsafe {
             sys::TC_SCP02_host_end_rmac(raw, command.native(), status_word, span(received))
         })
@@ -486,6 +616,11 @@ pub struct Card<'a>(State<'a>);
 
 #[cfg(tc_scp_tdea_card)]
 impl<'a> Card<'a> {
+    /// Terminate an uncertain exchange and release the wiped session storage.
+    pub fn abort(self) {
+        self.0.abort();
+    }
+
     /// Start an implicit SCP02 card session with the selected AID and counter.
     #[cfg(tc_capability = "scp02-card")]
     pub fn implicit(storage: &'a mut SessionStorage, input: Implicit<'_>) -> Result<Self, Error> {
@@ -502,7 +637,7 @@ impl<'a> Card<'a> {
         dispatch!(self.0, "scp01-card" => TC_SCP01_command_unprotect,
                   "scp02-card" => TC_SCP02_command_unprotect,
                   span(apdu), buffer(plaintext), decoded.as_mut_ptr())?;
-        // The native command borrows a prefix of the caller's plaintext buffer.
+        // SAFETY: The native command borrows a prefix of the caller's plaintext buffer.
         let decoded = unsafe { decoded.assume_init() };
         Ok(Command {
             header: [decoded.cla, decoded.ins, decoded.p1, decoded.p2],
@@ -526,6 +661,7 @@ impl<'a> Card<'a> {
             return Err(Error::Unsupported);
         };
         let mut written = 0;
+        // SAFETY: C receives actual output capacity and disjoint command and data spans.
         status(unsafe {
             sys::TC_SCP02_response_protect(
                 raw,
@@ -552,6 +688,7 @@ impl<'a> Card<'a> {
             return Err(Error::Unsupported);
         };
         let mut value = [0; 8];
+        // SAFETY: The session exclusively borrows scratch and the output holds a full MAC.
         status(unsafe { sys::TC_SCP02_card_end_rmac(raw, command.native(), buffer(&mut value)) })?;
         Ok(value)
     }
@@ -563,6 +700,7 @@ impl State<'_> {
         let Native::Scp02(raw) = &mut self.storage.session else {
             return Err(Error::Unsupported);
         };
+        // SAFETY: The command spans remain live while C updates the owned session.
         status(unsafe { sys::TC_SCP02_begin_rmac(raw, command.native()) })
     }
 }

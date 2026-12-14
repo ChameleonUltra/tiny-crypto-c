@@ -4,7 +4,10 @@
 import argparse
 from pathlib import Path
 import struct
-import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from munit_runner import run_reader
 from corpus import fields_of
 
 
@@ -46,7 +49,7 @@ def main():
     if count < 30:
         raise AssertionError(f"Incomplete SD33 corpus: {count} certificates")
     print(f"Checking {count} captured certificates across container profiles", flush=True)
-    subprocess.run([str(args.reader)], input=records, check=True)
+    run_reader([args.reader], input_bytes=records, expected_records=9 * count)
 
 
 if __name__ == "__main__":

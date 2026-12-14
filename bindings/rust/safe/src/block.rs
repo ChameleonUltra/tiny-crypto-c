@@ -26,6 +26,7 @@ use tiny_crypto_c_sys as sys;
 macro_rules! key_width {
     ($name:ident, $storage:literal, $encrypt:literal, $decrypt:literal) => {
         #[cfg(any(tc_capability = $encrypt, tc_capability = $decrypt))]
+        /// Key for encrypting or decrypting individual AES blocks.
         pub type $name = AesKey<$storage>;
 
         #[cfg(any(tc_capability = $encrypt, tc_capability = $decrypt))]
@@ -33,14 +34,14 @@ macro_rules! key_width {
             #[cfg(tc_capability = $encrypt)]
             /// Encrypt one complete block in place.
             pub fn encrypt_block(&self, block: &mut [u8; 16]) -> Result<(), Error> {
-                // The initialized key and exclusively borrowed block are disjoint.
+                // SAFETY: The initialized key and exclusively borrowed block are disjoint.
                 status(unsafe { sys::tc_aes_binding_encrypt_block(span(&self.0), buffer(block)) })
             }
 
             #[cfg(tc_capability = $decrypt)]
             /// Decrypt one complete block in place.
             pub fn decrypt_block(&self, block: &mut [u8; 16]) -> Result<(), Error> {
-                // The initialized key and exclusively borrowed block are disjoint.
+                // SAFETY: The initialized key and exclusively borrowed block are disjoint.
                 status(unsafe { sys::tc_aes_binding_decrypt_block(span(&self.0), buffer(block)) })
             }
         }

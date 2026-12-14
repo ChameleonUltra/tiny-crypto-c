@@ -24,7 +24,7 @@
 extern "C" {
 #endif
 
-/* Access rule for reading an object on one interface (SP 800-73-5 Part 1
+/** Access rule for reading an object on one interface (SP 800-73-5 Part 1
  * Table 2, TWIC Part 2 v5 4.5). VCI is the security condition of Part 1
  * Table 2 footnote 9, reported by TC_PIV_link_info as vci. */
 typedef enum {
@@ -37,12 +37,12 @@ typedef enum {
   TC_PIV_ACCESS_NEVER
 } TC_PIV_access;
 
-/* Presence requirement: M, C and O of Part 1 Table 2, and Y and O of TWIC
+/** Presence requirement: M, C and O of Part 1 Table 2, and Y and O of TWIC
  * Part 2 v5 4.5. Conditional objects are the digital signature and key
  * management certificates. */
 typedef enum { TC_PIV_MANDATORY, TC_PIV_CONDITIONAL, TC_PIV_OPTIONAL } TC_PIV_requirement;
 
-/* What an object holds, for choosing its reader. On the TWIC application
+/** What an object holds, for choosing its reader. On the TWIC application
  * the fingerprints, face, printed information, iris, personal information
  * and signature image are encrypted with the TWIC Privacy Key (TWIC Part 2
  * v5 4.6.4 and 4.7). */
@@ -70,7 +70,7 @@ typedef enum {
  * (Part 1 Table 44) or the TWIC Privacy Key (TWIC Part 2 v5 4.6.2). */
 #define TC_PIV_OBJECT_SECRET (1u << 0)
 
-/* One catalog entry.
+/** One catalog entry.
  * tag, tag_length    the GET DATA tag, 1 to 3 bytes.
  * kind               a TC_PIV_object_kind value.
  * contact            TC_PIV_access value on the contact interface.
@@ -108,21 +108,21 @@ typedef struct {
  * the program. */
 
 #if TC_PIV_HAS_CATALOG
-/* Entries in the catalog, or 0 when the pair has none. */
+/** Entries in the catalog, or 0 when the pair has none. */
 size_t TC_PIV_catalog_count(TC_PIV_application_id application, TC_PIV_card_profile profile);
 
-/* Entry index of the catalog, or NULL when index is out of range or the
+/** Entry index of the catalog, or NULL when index is out of range or the
  * pair has no catalog. */
 const TC_PIV_object_info* TC_PIV_catalog_at(TC_PIV_application_id application,
                                             TC_PIV_card_profile profile, size_t index);
 
-/* The entry with GET DATA tag tag, or NULL. tag with NULL data is never
+/** The entry with GET DATA tag tag, or NULL. tag with NULL data is never
  * found. */
 const TC_PIV_object_info* TC_PIV_catalog_find(TC_PIV_application_id application,
                                               TC_PIV_card_profile profile, TC_bytes tag);
 #endif
 
-/* Result of reading one catalog object.
+/** Result of reading one catalog object.
  * PRESENT     the card returned the object, with a nonempty value.
  * EMPTY       an empty object: 53 00 (Part 1 4.1.1), a TWIC empty form (TWIC
  *             Part 2 v5 3.3.6) or a TWIC 9000 without data for an optional
@@ -146,7 +146,7 @@ typedef enum {
   TC_PIV_OBJECT_SKIPPED
 } TC_PIV_object_state;
 
-/* One inventory entry.
+/** One inventory entry.
  * info     the catalog entry.
  * encoded  PRESENT and EMPTY: the complete returned TLV. Otherwise empty.
  * value    PRESENT: its value. Otherwise empty.
@@ -166,7 +166,7 @@ typedef struct {
  * its rule is met. Without the flag it is SKIPPED. */
 #define TC_PIV_INVENTORY_PAIRING_CODE (1u << 0)
 
-/* Inventory options. max_object_bytes caps the data bytes of one object,
+/** Inventory options. max_object_bytes caps the data bytes of one object,
  * and each read gets TC_PIV_RESPONSE_BYTES(max_object_bytes) of the pool at
  * most. 0 offers the rest of the pool. A NULL plan selects flags 0 and no
  * cap. */
@@ -175,7 +175,7 @@ typedef struct {
   size_t max_object_bytes;
 } TC_PIV_inventory_plan;
 
-/* Inventory of one application. Set objects and capacity before
+/** Inventory of one application. Set objects and capacity before
  * TC_PIV_inventory_read. The read writes the other members.
  * objects    caller array of capacity entries. TC_PIV_catalog_count gives
  *            the entries a catalog needs.
@@ -199,7 +199,7 @@ typedef struct {
 #define TC_PIV_INVENTORY_POOL_BYTES 77620ul
 
 #if TC_PIV_NEEDS_INVENTORY
-/* Read the catalog of the application selected on link, in catalog order,
+/** Read the catalog of the application selected on link, in catalog order,
  * with TC_PIV_get_data. Each object's rule for the link interface is checked
  * against the link state first: PIN needs pin_verified, VCI needs vci, and
  * the VCI rules need both. OCC is never met. An object whose rule is unmet is
@@ -253,11 +253,11 @@ typedef struct {
 TC_PIV_result TC_PIV_inventory_read(TC_PIV_link* link, const TC_PIV_inventory_plan* plan,
                                     TC_buffer pool, size_t* work, TC_PIV_inventory* inventory);
 
-/* The entry for container ID container, or NULL when inventory is NULL or
+/** The entry for container ID container, or NULL when inventory is NULL or
  * holds none. */
 const TC_PIV_object* TC_PIV_inventory_find(const TC_PIV_inventory* inventory, uint16_t container);
 
-/* Wipe pool_used bytes of the pool and the objects array, and reset count,
+/** Wipe pool_used bytes of the pool and the objects array, and reset count,
  * pool_used, pool and link. objects and capacity stay, so the inventory can
  * be read again. The pool holds PIN-gated data and possibly the pairing code
  * or the TWIC Privacy Key, so call this on every exit path. Accepts NULL. */

@@ -3,7 +3,8 @@
 /* Stepwise CRL preparation from a byte source: bounded reads, parsing and a
  * prepared lookup structure.
  * Standards: RFC 5280 section 5.
- * Configuration: TC_ENABLE_X509_CRL_PREPARE_MEMORY or TC_ENABLE_X509_REVOCATION.
+ * Configuration: TC_ENABLE_X509_CRL_PREPARE_SOURCE for byte sources or
+ * TC_ENABLE_X509_CRL_PREPARE_MEMORY for memory spans.
  * TC_ENABLE_X509_CRL_VERIFY_PREPARED adds signature verification under a supplied key.
  * Contracts: docs/api.md. Guide: docs/x509-crl.md. */
 #ifndef TINY_CRYPTO_X509_CRL_SOURCE_H_
@@ -14,17 +15,20 @@
 extern "C" {
 #endif
 
+/** State retained between bounded reads of a certificate revocation list. */
 typedef struct TC_X509_crl_job TC_X509_crl_job;
-/* Alignment for statically allocated job storage. */
+/** Alignment for statically allocated job storage. */
 typedef union {
   uint64_t integer;
   void* pointer;
-  long double real;
+  TC_source_read_fn read;
 } TC_X509_crl_storage;
+/** Limits and selection rules for preparing a revocation list. */
 typedef struct {
   TC_TLV_limits parsing;
   uint64_t max_input, max_read_bytes, max_reads, max_entries;
 } TC_X509_crl_prepare_options;
+/** Caller storage retained until CRL preparation finishes or is abandoned. */
 typedef struct {
   TC_buffer state, window, metadata, entry, issuer;
   TC_X509_workspace parsing;
@@ -34,16 +38,17 @@ typedef struct {
 } TC_X509_crl_prepare_workspace;
 
 #if TC_X509_NEEDS_CRL_PREPARE
-/* Bytes and alignment that workspace.state needs for one job. An array of
+/** Bytes and alignment that workspace.state needs for one job. An array of
  * TC_X509_crl_storage meets the alignment. Both charge no work. */
 size_t TC_X509_crl_prepare_size(void);
+/** Return the alignment in bytes required for CRL preparation storage. */
 size_t TC_X509_crl_prepare_alignment(void);
-/* Wipe the job and invalidate every record borrowed from it. Accepts NULL. */
+/** Wipe the job and invalidate every record borrowed from it. Accepts NULL. */
 void TC_X509_crl_prepare_clear(TC_X509_crl_job* job);
 #endif
 
 #if TC_ENABLE_X509_CRL_PREPARE_SOURCE
-/* Start a CRL job over a byte source for the supplied issuer and serial
+/** Start a CRL job over a byte source for the supplied issuer and serial
  * targets (RFC 5280 section 5). begin reads the CRL layout, its metadata and
  * extensions, then prepares the entry scan and the TBSCertList hash.
  * - Hold the source immutable until preparation finishes. Keep state,
@@ -74,7 +79,7 @@ TC_TLV_result TC_X509_crl_prepare_begin(const TC_source* source, const TC_X509_c
                                         size_t count, const TC_X509_crl_prepare_options* options,
                                         const TC_X509_crl_prepare_workspace* workspace,
                                         size_t* work, TC_X509_crl_job** out);
-/* Advance a job by at most max_entries entries and max_bytes of the
+/** Advance a job by at most max_entries entries and max_bytes of the
  * TBSCertList bytes around the entries. Both limits are nonzero. One pass
  * scans the entries and hashes the TBSCertList: each entry is hashed from the
  * bytes its parser reads, and every other byte is read once and compared with
@@ -90,11 +95,12 @@ TC_TLV_result TC_X509_crl_prepare_begin(const TC_source* source, const TC_X509_c
  * overlap, with the job unchanged. LIMIT when work cannot cover the storage
  * comparisons, with the job and work unchanged. LIMIT, IO, INVALID and
  * UNSUPPORTED for exhausted budgets, failed reads and rejected entries during
- * the step. INVALID also when a byte differs from the copy that begin read. Those step failures mark the job failed and wipe its hash state,
- * and a new job is needed. complete changes only on OK. */
+ * the step. INVALID also applies when a byte differs from the copy that begin
+ * read. These step failures wipe the hash state and require a new job.
+ * complete changes only on OK. */
 TC_TLV_result TC_X509_crl_prepare_step(TC_X509_crl_job* job, size_t max_entries, size_t max_bytes,
                                        size_t* work, int* complete);
-/* Write the prepared record of a complete job for use in a
+/** Write the prepared record of a complete job for use in a
  * TC_X509_crl_index. The record borrows job storage. The resolver verifies
  * its signature and applies trust, scope and time policy. Lookups for targets
  * outside the job return UNSUPPORTED. Charges no work.
@@ -104,7 +110,7 @@ TC_TLV_result TC_X509_crl_prepare_finish(const TC_X509_crl_job* job, TC_X509_crl
 #endif
 
 #if TC_ENABLE_X509_CRL_PREPARE_MEMORY
-/* Prepare one complete CertificateList from a stable memory span, within one
+/** Prepare one complete CertificateList from a stable memory span, within one
  * work budget. The encoded bytes and all writable regions are disjoint.
  * The returned record borrows state, metadata, targets and matches.
  * Input bytes and remaining scratch can be reused after the call.
@@ -118,7 +124,7 @@ TC_TLV_result TC_X509_crl_prepare_memory(TC_bytes encoded, const TC_X509_crl_tar
 #endif
 
 #if TC_ENABLE_X509_CRL_VERIFY_PREPARED
-/* Verify the retained TBSCertList digest and signature under key. Pass an
+/** Verify the retained TBSCertList digest and signature under key. Pass an
  * unchanged record from successful CRL preparation, with all its borrowed
  * storage still valid. Work and provider scratch are separate from this
  * storage, the key, and the provider descriptor. The provider's verify_digest

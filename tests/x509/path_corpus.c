@@ -11,7 +11,10 @@
 #include <string.h>
 
 enum {
-  MAX_CERTIFICATES = 16,
+  /* The candidate pool can be wider than a single constructed path. */
+  MAX_PATH_CERTIFICATES = 16,
+  MAX_CANDIDATES = 100,
+  MAX_ANCHORS = 16,
   MAX_CRLS = 16,
   OID_CAPACITY = 32,
   MAX_INITIAL_POLICIES = 8,
@@ -19,8 +22,9 @@ enum {
 };
 
 typedef struct {
-  TC_bytes candidates[MAX_CERTIFICATES];
-  TC_X509_store_anchor anchors[MAX_CERTIFICATES];
+  /* Revocation searches also consider the encoded trust anchors. */
+  TC_bytes candidates[MAX_CANDIDATES + MAX_ANCHORS];
+  TC_X509_store_anchor anchors[MAX_ANCHORS];
   size_t candidate_count, anchor_count, candidate_calls, anchor_calls;
 } corpus_source;
 
@@ -68,18 +72,46 @@ static TC_bytes load_file(const char* name)
   return (TC_bytes){data, (size_t)length};
 }
 
-static size_t load_numbered(const char* prefix, TC_bytes* out, size_t capacity)
+static const char* numbered_value(const char* prefix, size_t index)
 {
-  char variable[64];
-  size_t count = 0;
-  while (count < capacity) {
-    munit_assert_int(snprintf(variable, sizeof variable, "%s_%zu", prefix, count), >, 0);
-    const char* path = getenv(variable);
-    if (!path)
-      break;
-    out[count++] = load_file(path);
+  char name[64];
+  const int length = snprintf(name, sizeof name, "%s_%zu", prefix, index);
+  munit_assert_int(length, >, 0);
+  munit_assert_size((size_t)length, <, sizeof name);
+  return getenv(name);
+}
+
+/* Check the contiguous prefix against the runner's independent count before
+ * loading any files. A shorter case can have the same verdict. */
+static int input_count(const char* prefix, size_t capacity, size_t* count)
+{
+  size_t present = 0;
+  while (numbered_value(prefix, present)) {
+    if (present == capacity) {
+      fprintf(stderr, "%s exceeds capacity %zu\n", prefix, capacity);
+      return 0;
+    }
+    ++present;
   }
-  return count;
+  char name[64], actual[32];
+  const int length = snprintf(name, sizeof name, "%s_COUNT", prefix);
+  munit_assert_int(length, >, 0);
+  munit_assert_size((size_t)length, <, sizeof name);
+  const char* expected = getenv(name);
+  munit_assert_not_null(expected);
+  snprintf(actual, sizeof actual, "%zu", present);
+  if (strcmp(expected, actual) != 0) {
+    fprintf(stderr, "%s expected %s entries, found %s\n", prefix, expected, actual);
+    return 0;
+  }
+  *count = present;
+  return 1;
+}
+
+static void load_numbered(const char* prefix, TC_bytes* out, size_t count)
+{
+  for (size_t i = 0; i < count; ++i)
+    out[i] = load_file(numbered_value(prefix, i));
 }
 
 static void free_bytes(TC_bytes* values, size_t count)
@@ -147,24 +179,24 @@ static TC_X509_path_options path_options(const TC_X509_signature_provider* signa
     munit_assert_int(TC_X509_time_compare(&options.at, &options.at, &order), ==, TC_TLV_OK);
   }
   options.parsing = (TC_TLV_limits){65536, 65536, 4096, 32};
-  options.max_certificates = MAX_CERTIFICATES;
+  options.max_certificates = MAX_PATH_CERTIFICATES;
   /* Optional path length bound, counting the target and each intermediate. */
   const char* maximum = getenv("TC_X509_MAX_CERTIFICATES");
   if (maximum) {
     options.max_certificates = strtoul(maximum, NULL, 10);
     munit_assert_size(options.max_certificates, >, 0);
-    munit_assert_size(options.max_certificates, <=, MAX_CERTIFICATES);
+    munit_assert_size(options.max_certificates, <=, MAX_PATH_CERTIFICATES);
   }
   /* Optional extendedKeyUsage purpose as hexadecimal OID contents. */
   options.purpose = hex_variable("TC_X509_PURPOSE", purpose, OID_CAPACITY);
   /* User-initial-policy-set as consecutive hexadecimal OID contents. */
-  for (size_t i = 0; i < MAX_INITIAL_POLICIES; ++i) {
+  munit_assert_true(
+      input_count("TC_X509_POLICY", MAX_INITIAL_POLICIES, &options.initial_policy_count));
+  for (size_t i = 0; i < options.initial_policy_count; ++i) {
     char name[32];
     snprintf(name, sizeof name, "TC_X509_POLICY_%u", (unsigned)i);
     policies[i] = hex_variable(name, policy[i], OID_CAPACITY);
-    if (policies[i].length == 0)
-      break;
-    ++options.initial_policy_count;
+    munit_assert_size(policies[i].length, >, 0);
   }
   if (options.initial_policy_count)
     options.initial_policies = policies;
@@ -234,7 +266,7 @@ TC_TEST(corpus_case)
   const char* target_path = getenv("TC_X509_TARGET");
   const char* expected_path = getenv("TC_X509_EXPECT_PATH");
   TC_bytes target;
-  TC_bytes anchor_bytes[MAX_CERTIFICATES], crls[MAX_CRLS];
+  TC_bytes anchor_bytes[MAX_ANCHORS], crls[MAX_CRLS];
   corpus_source records = {0}, revocation_records = {0};
   TC_X509_store_source source = {&records, 0, 0, read_candidate, read_anchor};
   TC_X509_store_source revocation_source = {&revocation_records, 0, 0, read_candidate, read_anchor};
@@ -247,17 +279,17 @@ TC_TEST(corpus_case)
   TC_X509_policy_edge edges[128];
   TC_X509_policy_expected expected[64];
   TC_X509_policy_mapping mappings[32];
-  TC_bytes policies[64], path[MAX_CERTIFICATES], held[MAX_CERTIFICATES];
-  TC_X509_search_frame search_frames[MAX_CERTIFICATES];
-  TC_X509_certificate certificate_cache[MAX_CERTIFICATES];
-  TC_X509_extension_summary summaries[MAX_CERTIFICATES];
+  TC_bytes policies[64], path[MAX_PATH_CERTIFICATES], held[MAX_PATH_CERTIFICATES];
+  TC_X509_search_frame search_frames[MAX_PATH_CERTIFICATES];
+  TC_X509_certificate certificate_cache[MAX_PATH_CERTIFICATES];
+  TC_X509_extension_summary summaries[MAX_PATH_CERTIFICATES];
   TC_X509_path_workspace validation =
       TC_X509_PATH_WORKSPACE_INIT(path_frames, path_oids, left, right, matched, nodes, edges,
                                   expected, mappings, policies, certificate_cache, summaries);
-  TC_X509_search_workspace search = {path, search_frames, MAX_CERTIFICATES};
-  TC_X509_revocation_node dependencies[MAX_CERTIFICATES];
+  TC_X509_search_workspace search = {path, search_frames, MAX_PATH_CERTIFICATES};
+  TC_X509_revocation_node dependencies[MAX_PATH_CERTIFICATES];
   TC_X509_revocation_scope scopes[MAX_CRLS];
-  TC_bytes signer_path[MAX_CERTIFICATES], signer_policies[64];
+  TC_bytes signer_path[MAX_PATH_CERTIFICATES], signer_policies[64];
   TC_X509_crl_record crl_records[MAX_CRLS];
   TC_X509_crl_index crl_index;
   TC_ECDSA_workspace ec;
@@ -273,13 +305,15 @@ TC_TEST(corpus_case)
 
   munit_assert_not_null(target_path);
   munit_assert_not_null(expected_path);
-  target = load_file(target_path);
-
-  records.candidate_count =
-      load_numbered("TC_X509_CANDIDATE", records.candidates, MAX_CERTIFICATES);
-  anchor_count = load_numbered("TC_X509_ANCHOR", anchor_bytes, MAX_CERTIFICATES);
-  crl_count = load_numbered("TC_X509_CRL", crls, MAX_CRLS);
+  if (!input_count("TC_X509_CANDIDATE", MAX_CANDIDATES, &records.candidate_count) ||
+      !input_count("TC_X509_ANCHOR", MAX_ANCHORS, &anchor_count) ||
+      !input_count("TC_X509_CRL", MAX_CRLS, &crl_count))
+    return MUNIT_FAIL;
   munit_assert_size(anchor_count, >, 0);
+  target = load_file(target_path);
+  load_numbered("TC_X509_CANDIDATE", records.candidates, records.candidate_count);
+  load_numbered("TC_X509_ANCHOR", anchor_bytes, anchor_count);
+  load_numbered("TC_X509_CRL", crls, crl_count);
   TC_X509_path_status path_status = read_anchors(anchor_bytes, anchor_count, &options.parsing,
                                                  &parser, records.anchors, &records.anchor_count);
   source.anchor_count = records.anchor_count;
@@ -316,10 +350,9 @@ TC_TEST(corpus_case)
 
   if (path_status == TC_X509_PATH_VALID && getenv("TC_X509_EXPECT_REVOCATION")) {
     const char* expected_revocation = getenv("TC_X509_EXPECT_REVOCATION");
-    munit_assert_size(result.count, <=, MAX_CERTIFICATES);
+    munit_assert_size(result.count, <=, MAX_PATH_CERTIFICATES);
     /* CRL signer discovery needs encoded certificates so it can enforce the
      * signer's certificate constraints. Trust anchors carry only name/key trust. */
-    munit_assert_size(records.candidate_count, <=, MAX_CERTIFICATES - anchor_count);
     for (size_t i = 0; i < records.candidate_count; ++i)
       revocation_records.candidates[revocation_records.candidate_count++] = records.candidates[i];
     for (size_t i = 0; i < anchor_count; ++i)
@@ -356,8 +389,9 @@ TC_TEST(corpus_case)
                                              {options.at, options.clock_skew_seconds, 0},
                                              {NULL, 0, 0, 0}};
     TC_X509_revocation_workspace workspace = {
-        &validation, &search,  states,      sizeof states,    dependencies,    MAX_CERTIFICATES,
-        scopes,      MAX_CRLS, signer_path, MAX_CERTIFICATES, signer_policies, 64};
+        &validation,           &search, states,   sizeof states, dependencies,
+        MAX_PATH_CERTIFICATES, scopes,  MAX_CRLS, signer_path,   MAX_PATH_CERTIFICATES,
+        signer_policies,       64};
     TC_X509_revocation_report evidence, saved_evidence;
     TC_TLV_result expected_checked;
     if (strcmp(expected_revocation, "unsupported") == 0)

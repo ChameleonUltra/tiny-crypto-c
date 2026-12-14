@@ -37,6 +37,7 @@ pub enum SignerIdentifier<'input> {
         issuer: &'input [u8],
         /// INTEGER contents, including the original sign octet when present.
         serial: &'input [u8],
+        /// Whether the ASN.1 INTEGER sign bit indicates a negative serial.
         serial_negative: bool,
     },
     /// A version 3 identifier. Holds the complete implicit OCTET STRING.
@@ -46,9 +47,13 @@ pub enum SignerIdentifier<'input> {
 /// Borrowed SignerInfo. Signature and attribute fields retain their wire encoding.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SignerInfo<'input> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'input [u8],
+    /// Issuer and serial or subject key identifier used to locate the signer.
     pub identifier: SignerIdentifier<'input>,
+    /// Algorithm used to hash the content.
     pub digest_algorithm: AlgorithmIdentifier<'input>,
+    /// Algorithm identifier for the signature, including any parameters.
     pub signature_algorithm: AlgorithmIdentifier<'input>,
     /// Complete OCTET STRING, including any BER chunks.
     pub signature: &'input [u8],
@@ -94,7 +99,7 @@ pub fn read_signer_info<'input, const DEPTH: usize>(
     work: &mut usize,
 ) -> Result<SignerInfo<'input>, Error> {
     let mut output = MaybeUninit::uninit();
-    // Output and scratch are exclusive, and input stays borrowed for the call.
+    // SAFETY: Output and scratch are exclusive, and input stays borrowed for the call.
     status(unsafe {
         sys::TC_CMS_signer_info_read(
             span(encoded),
@@ -105,6 +110,7 @@ pub fn read_signer_info<'input, const DEPTH: usize>(
             output.as_mut_ptr(),
         )
     })?;
+    // SAFETY: The decoder populated the signer descriptor on success.
     SignerInfo::from_native(encoded, unsafe { output.assume_init() })
 }
 
@@ -156,7 +162,7 @@ impl<'input> Signers<'input> {
         work: &mut usize,
     ) -> Result<Self, Error> {
         let mut reader = MaybeUninit::uninit();
-        // The cursor borrows the encoded SET; native copies the parsing limits.
+        // SAFETY: The cursor borrows the encoded SET; native copies the parsing limits.
         status(unsafe {
             sys::TC_CMS_signers_init(
                 span(encoded),
@@ -169,6 +175,7 @@ impl<'input> Signers<'input> {
         })?;
         Ok(Self {
             encoded,
+            // SAFETY: Successful cursor initialization captured the borrowed input range.
             reader: unsafe { reader.assume_init() },
         })
     }
@@ -183,7 +190,7 @@ impl<'input> Signers<'input> {
         work: &mut usize,
     ) -> Result<Option<SignerInfo<'input>>, Error> {
         let mut output = MaybeUninit::uninit();
-        // The cursor keeps its borrowed input alive; scratch and output are exclusive.
+        // SAFETY: The cursor keeps its borrowed input alive; scratch and output are exclusive.
         let result = unsafe {
             sys::TC_CMS_signer_next(&mut self.reader, frames.native(), work, output.as_mut_ptr())
         };
@@ -191,6 +198,7 @@ impl<'input> Signers<'input> {
             return Ok(None);
         }
         status(result)?;
+        // SAFETY: The end result was handled above, so success denotes a complete signer.
         SignerInfo::from_native(self.encoded, unsafe { output.assume_init() }).map(Some)
     }
 }

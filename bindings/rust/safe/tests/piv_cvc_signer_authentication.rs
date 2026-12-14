@@ -221,6 +221,66 @@ fn authenticates_the_sm_signer_and_verifies_the_exact_card_cvc() {
         Err(Error::Invalid)
     ));
 
+    #[cfg(all(
+        tc_capability = "piv-credential-validation",
+        tc_capability = "piv-cvc-read"
+    ))]
+    {
+        use tiny_crypto_rust::{
+            piv::{certificate_profile::Profile, cvc::ValidationRequest},
+            validation,
+        };
+        let context =
+            validation::Context::new(source, &index, policy(at), Default::default()).unwrap();
+        let capacity = validation::Capacity::preset(validation::Profile::Desktop).unwrap();
+        let mut slots: Vec<_> = (0..capacity.storage_len().unwrap())
+            .map(|_| validation::Storage::new())
+            .collect();
+        let mut workspace = validation::Workspace::new(&capacity, &mut slots).unwrap();
+        let mut validate = |chain, work: &mut SignatureBudget| {
+            ValidationRequest {
+                chain,
+                signer,
+                profile: Profile::Piv,
+                curve: VerificationCurve::P256,
+            }
+            .validate(
+                &context,
+                &mut workspace,
+                &mut points,
+                work,
+                |input, key, remaining| match input {
+                    SignatureInput::Message(message) => {
+                        native.verify_message(message, key, remaining)
+                    }
+                    SignatureInput::Digest(digest) => native.verify_digest(digest, key, remaining),
+                },
+            )
+        };
+        let good = validate(Chain::direct(&card), &mut budget).unwrap();
+        assert_eq!(good.certificate(), verified.certificate());
+        assert!(core::ptr::eq(
+            good.certificate().public_key,
+            verified.certificate().public_key
+        ));
+        assert_eq!(
+            validate(Chain::direct(&altered), &mut budget).err(),
+            Some(Error::Invalid)
+        );
+        assert_eq!(
+            validate(
+                Chain::direct(&card).with_expected_uuid(&[0; 16]),
+                &mut budget
+            )
+            .err(),
+            Some(Error::Invalid)
+        );
+        assert_eq!(
+            validate(Chain::direct(&card), &mut SignatureBudget::new(0)).err(),
+            Some(Error::Limit)
+        );
+    }
+
     let missing = Context::new(source, &empty, policy(at)).unwrap();
     let optional = Context::new(
         source,

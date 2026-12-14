@@ -5,7 +5,10 @@ import argparse
 import json
 from pathlib import Path
 import struct
-import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from munit_runner import run_reader
 
 
 PARSE_ONLY = 0
@@ -104,7 +107,8 @@ def main():
 
     print(f"Checking {len(captures)} parse-only captures, {direct} accepted direct chains, "
           f"and {intermediate_count} rejected intermediate chains", flush=True)
-    subprocess.run([str(args.reader)], input=records, check=True)
+    run_reader([args.reader], input_bytes=records,
+               expected_records=len(captures) + direct + intermediate_count)
 
 
 if __name__ == "__main__":

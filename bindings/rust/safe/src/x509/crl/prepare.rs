@@ -7,7 +7,9 @@
 use super::{name::NameWorkspace, AlgorithmIdentifier, CertificateWorkspace, UtcTime};
 #[cfg(tc_capability = "x509-crl-verify-prepared")]
 use super::{resolved_digest_provider, PublicKey, SignatureBudget, SignedDigest};
-use crate::{borrowed_span, buffer, span, status, tlv::Limits, DigestAlgorithm, Error};
+#[cfg(tc_x509_crl_prepare_memory)]
+use crate::span;
+use crate::{borrowed_span, buffer, status, tlv::Limits, DigestAlgorithm, Error};
 use core::{
     marker::PhantomData,
     mem::{size_of, MaybeUninit},
@@ -19,34 +21,28 @@ use tiny_crypto_c_sys as sys;
 #[path = "prepare/source.rs"]
 pub mod source;
 
-/// One certificate serial number and complete issuer Name.
-#[repr(transparent)]
-pub struct Target<'a>(sys::TC_X509_crl_target, PhantomData<&'a [u8]>);
-
-impl<'a> Target<'a> {
-    /// `serial` contains the DER INTEGER value octets, including sign padding.
-    pub const fn new(serial: &'a [u8], issuer: &'a [u8]) -> Self {
-        Self(
-            sys::TC_X509_crl_target {
-                serial: span(serial),
-                issuer: span(issuer),
-            },
-            PhantomData,
-        )
-    }
-}
+pub use super::CrlTarget as Target;
 
 /// Storage unit with alignment suitable for the native preparation state.
 #[repr(transparent)]
 pub struct State(MaybeUninit<sys::TC_X509_crl_storage>);
 
 impl State {
+    /// Initialize fresh CRL preparation state.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
 
+    /// Minimum byte alignment required by the native CRL preparation state.
+    /// A slice of `State` already meets this requirement.
+    pub fn alignment() -> usize {
+        // SAFETY: The alignment query only returns the native type's alignment.
+        unsafe { sys::TC_X509_crl_prepare_alignment() }
+    }
+
     /// Required number of state storage units for one prepared record.
     pub fn units() -> usize {
+        // SAFETY: The size query takes no caller pointers and describes this build's state type.
         let bytes = unsafe { sys::TC_X509_crl_prepare_size() };
         bytes.div_ceil(size_of::<Self>())
     }
@@ -63,6 +59,7 @@ impl Default for State {
 pub struct MatchSlot(MaybeUninit<sys::TC_X509_crl_match>);
 
 impl MatchSlot {
+    /// Reserve storage for one CRL target match.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -76,19 +73,38 @@ impl Default for MatchSlot {
 
 /// Buffers retained while a prepared CRL is in use.
 pub struct Storage<'a> {
+    /// Persistent state reused while preparing the CRL.
     pub state: &'a mut [State],
+    /// Storage for CRL metadata retained after preparation.
     pub metadata: &'a mut [u8],
+    /// Storage for entries matching the requested certificates.
     pub matches: &'a mut [MatchSlot],
+}
+
+// Native preparation retains these pointers across incremental scan steps.
+// Store raw spans so moving the Rust job does not retag the original mutable
+// references while native code still uses their provenance.
+struct StorageLease<'a> {
+    state: *mut State,
+    state_len: usize,
+    metadata: *mut u8,
+    metadata_len: usize,
+    matches: *mut MatchSlot,
+    matches_len: usize,
+    _borrow: PhantomData<(&'a mut [State], &'a mut [u8], &'a mut [MatchSlot])>,
 }
 
 /// Temporary workspace reused between preparations.
 pub struct Scratch<'a, const DEPTH: usize, const OIDS: usize> {
+    /// Reusable read buffer for the CRL source.
     pub window: &'a mut [u8],
     /// Largest revoked entry whose bytes cross a read-window boundary.
     pub entry: &'a mut [u8],
     /// Largest certificateIssuer GeneralNames value for indirect CRLs.
     pub issuer: &'a mut [u8],
+    /// Storage for parsing structure while scanning the list.
     pub parsing: &'a mut CertificateWorkspace<DEPTH, OIDS>,
+    /// Scratch space for issuer name comparisons.
     pub names: NameWorkspace<'a>,
 }
 
@@ -96,17 +112,22 @@ pub struct Scratch<'a, const DEPTH: usize, const OIDS: usize> {
 pub struct PrepareLimits {
     /// Limits for each metadata or revoked entry object.
     pub parsing: Limits,
+    /// Maximum input size in bytes.
     pub max_input: u64,
     /// Bounds all reads, including read-ahead and rereads.
     pub max_read_bytes: u64,
+    /// Maximum number of reads from the source.
     pub max_reads: u64,
+    /// Maximum number of entries to inspect.
     pub max_entries: u64,
 }
 
 /// Date and reason recorded for a matched certificate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RevokedEntry {
+    /// Revocation time reported by the issuer.
     pub revoked_at: UtcTime,
+    /// Earlier time at which the key may have become invalid, if reported.
     pub invalidity_date: Option<UtcTime>,
     /// RFC 5280 reason code. Zero also represents an omitted reason.
     pub reason: u8,
@@ -126,7 +147,7 @@ fn copy_span(raw: &sys::TC_bytes) -> sys::TC_bytes {
 
 impl Drop for HeldState<'_> {
     fn drop(&mut self) {
-        // The workspace stays borrowed until the record and its views expire.
+        // SAFETY: The workspace stays borrowed until the record and its views expire.
         unsafe { sys::TC_X509_crl_prepare_clear(self.job) };
     }
 }
@@ -150,7 +171,7 @@ impl PreparedCrl<'_> {
 
     /// Digest of the complete encoded TBSCertList and its algorithm.
     pub fn signed_digest(&self) -> (DigestAlgorithm, &[u8]) {
-        // prepare checked the initialized digest span against the held state.
+        // SAFETY: prepare checked the initialized digest span against the held state.
         (self.digest_algorithm, unsafe {
             slice::from_raw_parts(self.digest.data, self.digest.length)
         })
@@ -188,7 +209,7 @@ impl PreparedCrl<'_> {
         ) -> Result<(), Error>,
     ) -> Result<(), Error> {
         let provider = resolved_digest_provider(&mut verify);
-        // The prepared record, key bytes and provider stay live for this call.
+        // SAFETY: The prepared record, key bytes and provider stay live for this call.
         status(unsafe {
             sys::TC_X509_crl_verify_prepared(
                 &self.record,
@@ -204,10 +225,12 @@ impl PreparedCrl<'_> {
         borrowed_span(self.metadata, copy_span(&self.record.crl.issuer))
     }
 
+    /// Time for which the issuer asserted this status.
     pub fn this_update(&self) -> Result<UtcTime, Error> {
         UtcTime::from_native_ref(&self.record.crl.this_update)
     }
 
+    /// Time a newer status is expected, if supplied.
     pub fn next_update(&self) -> Result<Option<UtcTime>, Error> {
         (self.record.crl.has_next_update != 0)
             .then(|| UtcTime::from_native_ref(&self.record.crl.next_update))
@@ -226,7 +249,7 @@ impl PreparedCrl<'_> {
     pub fn match_target(&self, index: usize) -> Result<Option<RevokedEntry>, Error> {
         self.extension_policy()?;
         let slot = self.matches.get(index).ok_or(Error::Unsupported)?;
-        // Preparation initializes the match slots for every supplied target.
+        // SAFETY: Preparation initializes the match slots for every supplied target.
         let result = unsafe { slot.0.assume_init_ref() };
         if result.found == 0 {
             return Ok(None);
@@ -241,24 +264,46 @@ impl PreparedCrl<'_> {
     }
 }
 
-impl Storage<'_> {
+impl<'a> Storage<'a> {
+    fn into_lease(self) -> StorageLease<'a> {
+        let Self {
+            state,
+            metadata,
+            matches,
+        } = self;
+        StorageLease {
+            state: state.as_mut_ptr(),
+            state_len: state.len(),
+            metadata: metadata.as_mut_ptr(),
+            metadata_len: metadata.len(),
+            matches: matches.as_mut_ptr(),
+            matches_len: matches.len(),
+            _borrow: PhantomData,
+        }
+    }
+}
+
+impl StorageLease<'_> {
     fn workspace<const DEPTH: usize, const OIDS: usize>(
-        &mut self,
+        &self,
         scratch: &mut Scratch<'_, DEPTH, OIDS>,
     ) -> sys::TC_X509_crl_prepare_workspace {
         sys::TC_X509_crl_prepare_workspace {
             state: sys::TC_buffer {
-                data: self.state.as_mut_ptr().cast(),
-                capacity: core::mem::size_of_val(self.state),
+                data: self.state.cast(),
+                capacity: self.state_len * size_of::<State>(),
             },
             window: buffer(scratch.window),
-            metadata: buffer(self.metadata),
+            metadata: sys::TC_buffer {
+                data: self.metadata,
+                capacity: self.metadata_len,
+            },
             entry: buffer(scratch.entry),
             issuer: buffer(scratch.issuer),
             parsing: scratch.parsing.native(),
             names: scratch.names.native(),
-            matches: self.matches.as_mut_ptr().cast(),
-            match_capacity: self.matches.len(),
+            matches: self.matches.cast(),
+            match_capacity: self.matches_len,
         }
     }
 }
@@ -277,30 +322,39 @@ impl PrepareLimits {
 
 fn prepared<'a>(
     held: HeldState<'a>,
-    storage: Storage<'a>,
+    storage: StorageLease<'a>,
     targets: &'a [Target<'a>],
     record: sys::TC_X509_crl_record,
 ) -> Result<PreparedCrl<'a>, Error> {
-    // A successful native prepare or finish initialized the record in held state.
+    // SAFETY: A successful native prepare or finish initialized the record in held state.
     let evidence = unsafe { record.crl.prepared.as_ref() }.ok_or(Error::NativeFailure)?;
     let digest = copy_span(&evidence.digest);
     let digest_end = (digest.data as usize)
-        .checked_sub(storage.state.as_ptr() as usize)
+        .checked_sub(storage.state as usize)
         .and_then(|offset| offset.checked_add(digest.length))
         .ok_or(Error::NativeFailure)?;
+    let state_bytes = storage
+        .state_len
+        .checked_mul(size_of::<State>())
+        .ok_or(Error::NativeFailure)?;
     if digest.length == 0
-        || digest_end > core::mem::size_of_val(storage.state)
-        || evidence.matches.cast() != storage.matches.as_ptr()
+        || digest_end > state_bytes
+        || evidence.matches.cast() != storage.matches
         || evidence.count != targets.len()
-        || evidence.count > storage.matches.len()
+        || evidence.count > storage.matches_len
     {
         return Err(Error::NativeFailure);
     }
     let digest_algorithm = DigestAlgorithm::from_native(evidence.hash)?;
+    // SAFETY: Preparation is complete. Native retains only the state pointer needed
+    // by clear, so the initialized metadata and match buffers can be shared.
+    let metadata = unsafe { slice::from_raw_parts(storage.metadata, storage.metadata_len) };
+    // SAFETY: The count matches the initialized target prefix and fits the held match storage.
+    let matches = unsafe { slice::from_raw_parts(storage.matches, evidence.count) };
     Ok(PreparedCrl {
         _state: held,
-        metadata: storage.metadata,
-        matches: &storage.matches[..evidence.count],
+        metadata,
+        matches,
         _targets: targets,
         record,
         digest_algorithm,
@@ -318,13 +372,14 @@ pub fn prepare<'a, const DEPTH: usize, const OIDS: usize>(
     encoded: &[u8],
     targets: &'a [Target<'a>],
     limits: PrepareLimits,
-    mut storage: Storage<'a>,
+    storage: Storage<'a>,
     scratch: &mut Scratch<'_, DEPTH, OIDS>,
     work: &mut usize,
 ) -> Result<PreparedCrl<'a>, Error> {
+    let storage = storage.into_lease();
     let workspace = storage.workspace(scratch);
     let mut record = MaybeUninit::uninit();
-    // All writable buffers are disjoint. No input or scratch pointer is used
+    // SAFETY: All writable buffers are disjoint. No input or scratch pointer is used
     // after the synchronous C preparation returns.
     status(unsafe {
         sys::TC_X509_crl_prepare_memory(
@@ -341,6 +396,30 @@ pub fn prepare<'a, const DEPTH: usize, const OIDS: usize>(
         job: workspace.state.data.cast(),
         _storage: PhantomData,
     };
-    // Native memory preparation initializes the record on success.
+    // SAFETY: Native memory preparation initializes the record on success.
     prepared(held, storage, targets, unsafe { record.assume_init() })
+}
+
+#[cfg(all(test, miri))]
+mod miri_tests {
+    use super::{MatchSlot, State, Storage};
+
+    #[test]
+    fn storage_lease_keeps_raw_provenance_when_moved() {
+        let mut state = [State::new()];
+        let mut metadata = [0u8; 1];
+        let mut matches = [MatchSlot::new()];
+        let lease = Storage {
+            state: &mut state,
+            metadata: &mut metadata,
+            matches: &mut matches,
+        }
+        .into_lease();
+        let lease = core::hint::black_box(lease);
+
+        // SAFETY: The lease exclusively borrows at least one writable metadata byte.
+        unsafe { lease.metadata.write(0x5a) };
+        drop(lease);
+        assert_eq!(metadata[0], 0x5a);
+    }
 }

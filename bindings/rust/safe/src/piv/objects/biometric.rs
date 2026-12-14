@@ -15,12 +15,17 @@ use tiny_crypto_c_sys as ffi;
 pub struct FingerprintRecord<'a> {
     /// The complete validated FMR record.
     pub encoded: &'a [u8],
+    /// Registered vendor identifier of the capture product.
     pub product_owner: u16,
+    /// Vendor-assigned capture product identifier.
     pub product_type: u16,
     /// The encoded equipment identifier and compliance bits.
     pub capture_equipment: u16,
+    /// Image width in pixels.
     pub width: u16,
+    /// Image height in pixels.
     pub height: u16,
+    /// Number of fingerprint views in this record.
     pub view_count: u8,
 }
 
@@ -73,7 +78,9 @@ impl FaceProfile {
 #[cfg(tc_piv_face)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ImageEncoding {
+    /// JPEG-compressed image bytes.
     Jpeg,
+    /// JPEG 2000 image data.
     Jpeg2000,
 }
 
@@ -81,15 +88,25 @@ pub enum ImageEncoding {
 #[cfg(tc_piv_face)]
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct FaceImage<'a> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Compression format of the image bytes.
     pub encoding: ImageEncoding,
+    /// Number of feature point entries preceding the image.
     pub feature_count: u16,
+    /// Image width in pixels.
     pub width: u16,
+    /// Image height in pixels.
     pub height: u16,
+    /// Device type recorded by the capture system.
     pub device_type: u16,
+    /// Quality value carried in the record.
     pub quality: u16,
+    /// Facial image category declared by the record.
     pub image_type: u8,
+    /// Color space code declared by the record.
     pub color_space: u8,
+    /// Image acquisition method code declared by the record.
     pub source_type: u8,
 }
 

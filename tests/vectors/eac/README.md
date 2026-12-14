@@ -95,6 +95,8 @@ not have the defect.
 `parse-only` = well formed but semantically or cryptographically bad,
 `reject` = a strict parser must refuse it), `reason`, `verify` (the
 `tools/verify_cvc.py` verdict), `sha256`, `size`.
+`tiny_crypto_parse` records the expected library reader result for each
+generated certificate. The corpus runner checks this explicitly.
 
 ### `malformed/`
 

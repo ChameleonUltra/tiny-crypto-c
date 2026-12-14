@@ -30,6 +30,7 @@ pub struct NameWorkspace<'a> {
 }
 
 impl<'a> NameWorkspace<'a> {
+    /// Borrow separate scalar buffers and an attribute match table for comparing names.
     pub fn new(
         left: &'a mut [u32],
         right: &'a mut [u32],
@@ -68,6 +69,7 @@ pub fn equal(
     work: &mut usize,
 ) -> Result<bool, Error> {
     let mut matched = 0;
+    // SAFETY: Both names stay readable while the workspace and comparison flag are exclusive.
     status(unsafe {
         sys::TC_X509_name_equal(
             span(left),
@@ -93,6 +95,7 @@ pub fn within(
     work: &mut usize,
 ) -> Result<bool, Error> {
     let mut matched = 0;
+    // SAFETY: The name and subtree remain borrowed separately from comparison scratch.
     status(unsafe {
         sys::TC_X509_name_within(
             span(name),
@@ -140,6 +143,7 @@ pub fn general_within(
         has_maximum: subtree.maximum.is_some().into(),
     };
     let mut matched = 0;
+    // SAFETY: The name descriptors borrow live inputs and the match flag is local.
     status(unsafe {
         sys::TC_X509_general_name_within(
             &name,
@@ -161,7 +165,9 @@ pub fn general_within(
 #[cfg(tc_capability = "x509-name-constraints-check")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ConstraintLists<'a> {
+    /// Allowed name subtrees.
     pub permitted: &'a [u8],
+    /// Name subtrees excluded by the issuer.
     pub excluded: &'a [u8],
 }
 
@@ -191,6 +197,69 @@ pub fn check_constraints<const N: usize>(
     workspace: Option<&mut NameWorkspace<'_>>,
     work: &mut usize,
 ) -> Result<bool, Error> {
+    check_with_scratch(
+        constraints,
+        frames,
+        workspace,
+        // SAFETY: The lists retain their backing bytes while scratch and the verdict are exclusive.
+        |lists, scratch, permitted| unsafe {
+            sys::TC_X509_name_constraints_check(
+                &general_value(name),
+                lists,
+                &limits.into(),
+                scratch,
+                work,
+                permitted,
+            )
+        },
+    )
+}
+
+/// Apply one issuer's constraints to the subject and every subject alternative name.
+///
+/// Without subjectAltName, the check includes email addresses in the subject.
+/// Repeat for each relevant issuer. Path validation handles the self-issued exception.
+#[cfg(all(
+    tc_capability = "x509-certificate-read",
+    tc_capability = "x509-name-constraints-check"
+))]
+pub fn check_certificate_names<const N: usize>(
+    certificate: &crate::x509::Certificate<'_>,
+    constraints: ConstraintLists<'_>,
+    limits: Limits,
+    frames: &mut Frames<N>,
+    workspace: &mut NameWorkspace<'_>,
+    work: &mut usize,
+) -> Result<bool, Error> {
+    check_with_scratch(
+        constraints,
+        frames,
+        Some(workspace),
+        // SAFETY: The certificate and lists outlive this check and the workspace is exclusive.
+        |lists, scratch, permitted| unsafe {
+            sys::TC_X509_certificate_names_check(
+                &certificate.native(),
+                lists,
+                &limits.into(),
+                scratch,
+                work,
+                permitted,
+            )
+        },
+    )
+}
+
+#[cfg(tc_capability = "x509-name-constraints-check")]
+fn check_with_scratch<const N: usize>(
+    constraints: ConstraintLists<'_>,
+    frames: &mut Frames<N>,
+    workspace: Option<&mut NameWorkspace<'_>>,
+    check: impl FnOnce(
+        &sys::TC_X509_name_constraints,
+        &sys::TC_X509_constraint_workspace,
+        &mut core::ffi::c_int,
+    ) -> sys::TC_TLV_result,
+) -> Result<bool, Error> {
     let workspace = workspace.map(NameWorkspace::native);
     let scratch = sys::TC_X509_constraint_workspace {
         frames: frames.native(),
@@ -203,15 +272,6 @@ pub fn check_constraints<const N: usize>(
         excluded: span(constraints.excluded),
     };
     let mut permitted = 0;
-    status(unsafe {
-        sys::TC_X509_name_constraints_check(
-            &general_value(name),
-            &constraints,
-            &limits.into(),
-            &scratch,
-            work,
-            &mut permitted,
-        )
-    })?;
+    status(check(&constraints, &scratch, &mut permitted))?;
     Ok(permitted != 0)
 }

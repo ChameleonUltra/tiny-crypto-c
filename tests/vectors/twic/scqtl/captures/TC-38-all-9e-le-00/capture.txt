@@ -1,0 +1,11 @@
+schema=1
+label=TC-38
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=legacy
+atr=3bdf960081b1fe451f838073cc91cbf9a0000003080000100079
+twic_chain_le=00
+unix_time=1796758501
+physical_label=Golden V7
+identification=operator-confirmed
+piv_9e_chain=verified

@@ -20,6 +20,7 @@ pub use crate::byte_part::BytePart as OcspResponse;
 /// member to the leaf. Use an empty response for a member covered only by CRLs.
 #[cfg(tc_capability = "x509-revocation-ocsp")]
 pub struct OcspEvidence<'a> {
+    /// OCSP responses available for checking the path.
     pub responses: &'a [OcspResponse<'a>],
     /// Maximum number of SingleResponses in each response.
     pub max_responses: core::num::NonZeroUsize,
@@ -46,6 +47,7 @@ impl OcspEvidence<'_> {
     tc_capability = "x509-trust-validate"
 ))]
 pub struct LeafOcspEvidence<'der, 'scratch> {
+    /// Complete DER-encoded OCSP response for the leaf certificate.
     pub response: &'der [u8],
     /// Scratch descriptors, one per discovered path member excluding the anchor.
     /// The check overwrites the descriptors and borrows them only for the call.
@@ -139,16 +141,42 @@ pub fn discover_from_source<'input, 'storage, const DEPTH: usize>(
 /// Evidence selection when a complete CRL and delta CRLs can cover the target.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DeltaPolicy {
+    /// Use complete CRLs without delta lists.
     CompleteOnly,
+    /// Apply a compatible delta list when available.
     IfAvailable,
+    /// Require a matching delta CRL.
     Required,
 }
 
 /// Order CRLs in the same scope by number, or opt into ordering by `thisUpdate`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OrderPolicy {
+    /// CRL sequence number assigned by the issuer.
     Number,
+    /// Order applicable CRLs by their thisUpdate time.
     ThisUpdate,
+}
+
+impl DeltaPolicy {
+    pub(crate) fn native(self) -> sys::TC_X509_crl_delta_policy {
+        match self {
+            DeltaPolicy::CompleteOnly => sys::TC_X509_crl_delta_policy_TC_X509_CRL_COMPLETE_ONLY,
+            DeltaPolicy::IfAvailable => {
+                sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_IF_AVAILABLE
+            }
+            DeltaPolicy::Required => sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_REQUIRED,
+        }
+    }
+}
+
+impl OrderPolicy {
+    pub(crate) fn native(self) -> sys::TC_X509_crl_order_policy {
+        match self {
+            OrderPolicy::Number => sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_NUMBER,
+            OrderPolicy::ThisUpdate => sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_THIS_UPDATE,
+        }
+    }
 }
 
 /// Policy for CRL freshness, applicability and signer path validation.
@@ -156,9 +184,13 @@ pub enum OrderPolicy {
 pub struct Options<'a> {
     /// Requirements for CRL signers. Use the held path's evaluation time.
     pub signer_policy: PathOptions<'a>,
+    /// Limit on bytes fetched for candidate certificates.
     pub max_candidate_bytes: usize,
+    /// Rule for pairing a delta CRL with a complete list.
     pub delta_policy: DeltaPolicy,
+    /// Rule used to select the most recent applicable list.
     pub order_policy: OrderPolicy,
+    /// Clock difference allowed by the time checks, in seconds.
     pub clock_skew_seconds: u32,
     /// Maximum evidence age in seconds. Zero disables the age bound and
     /// requires OCSP responses to supply nextUpdate when OCSP is selected.
@@ -187,6 +219,7 @@ pub struct Workspace<
 impl<const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize>
     Workspace<CRLS, NODES, DEPTH, POLICIES>
 {
+    /// Initialize empty storage for reuse by the caller.
     pub const fn new() -> Self {
         Self {
             states: [0; CRLS],
@@ -216,8 +249,11 @@ pub struct Scratch<
     const DEPTH: usize,
     const POLICIES: usize,
 > {
+    /// Workspace for validating the issuer and selected path.
     pub validation: &'work mut PathWorkspace<'arena>,
+    /// Scratch storage for exploring candidate paths.
     pub search: &'work mut SearchWorkspace<DEPTH>,
+    /// Workspace for evaluating evidence from the supplied lists and responses.
     pub revocation: &'work mut Workspace<CRLS, NODES, DEPTH, POLICIES>,
 }
 
@@ -226,11 +262,15 @@ pub struct Scratch<
 pub enum Decision {
     /// Every path member has complete reason coverage.
     Good,
+    /// Evidence records this certificate as revoked.
     Revoked {
         /// Position in the held path, counting from the anchor-issued member.
         certificate_index: usize,
+        /// Revocation time reported by the issuer.
         revoked_at: UtcTime,
+        /// Earlier time at which the key may have become invalid, if reported.
         invalidity_date: Option<UtcTime>,
+        /// Reason code reported by the issuer, when present.
         reason: u8,
     },
 }
@@ -266,14 +306,17 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
         })
     }
 
+    /// Return the certificates retained for this validated path.
     pub fn certificates(&self) -> &[CertificateDer<'input>] {
         self.chain
     }
 
+    /// Return the selected trust anchor position.
     pub const fn anchor_index(&self) -> usize {
         self.anchor_index
     }
 
+    /// Return the evaluation time for this retained path.
     pub const fn evaluation_time(&self) -> UtcTime {
         self.at
     }
@@ -415,23 +458,8 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
                 signer_policy: &signer_policy,
                 anchor_index: self.anchor_index,
                 max_candidate_bytes: options.max_candidate_bytes,
-                delta_policy: match options.delta_policy {
-                    DeltaPolicy::CompleteOnly => {
-                        sys::TC_X509_crl_delta_policy_TC_X509_CRL_COMPLETE_ONLY
-                    }
-                    DeltaPolicy::IfAvailable => {
-                        sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_IF_AVAILABLE
-                    }
-                    DeltaPolicy::Required => {
-                        sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_REQUIRED
-                    }
-                },
-                order_policy: match options.order_policy {
-                    OrderPolicy::Number => sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_NUMBER,
-                    OrderPolicy::ThisUpdate => {
-                        sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_THIS_UPDATE
-                    }
-                },
+                delta_policy: options.delta_policy.native(),
+                order_policy: options.order_policy.native(),
                 time: sys::TC_X509_revocation_time {
                     at: self.at.native(),
                     clock_skew_seconds: options.clock_skew_seconds,
@@ -453,7 +481,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
                 signer_policies: workspace.signer_policies.as_mut_ptr().cast(),
                 signer_policy_capacity: POLICIES,
             };
-            // Only scratch and the budget are writable. All evidence and the callback
+            // SAFETY: Only scratch and the budget are writable. All evidence and the callback
             // stay live through this synchronous call. The report owns its fields.
             read_native(|out| unsafe {
                 #[cfg(tc_capability = "x509-trust-validate")]

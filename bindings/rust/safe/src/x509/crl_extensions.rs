@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::{AuthorityKeyIdentifier, OidWorkspace};
 use crate::tlv::{Frames, Limits};
-use crate::{borrowed_span, optional_borrowed_span, span, status, Error};
+use crate::{borrowed_span, optional_borrowed_span, read_status, span, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
@@ -9,20 +9,30 @@ use tiny_crypto_c_sys as sys;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum CrlExtension {
+    /// CRL sequence number assigned by the issuer.
     Number = sys::TC_X509_CRL_EXT_NUMBER,
+    /// Identifies the base number required by a delta CRL.
     DeltaIndicator = sys::TC_X509_CRL_EXT_DELTA,
+    /// Identifies the public key used to sign the CRL.
     AuthorityKeyIdentifier = sys::TC_X509_CRL_EXT_AUTHORITY,
+    /// CRL scope and issuer restrictions carried by this extension.
     IssuingDistributionPoint = sys::TC_X509_CRL_EXT_DISTRIBUTION,
+    /// Identifies where to obtain delta CRLs.
     FreshestCrl = sys::TC_X509_CRL_EXT_FRESHEST,
+    /// Additional names for the CRL issuer.
     IssuerAlternativeName = sys::TC_X509_CRL_EXT_ISSUER_ALT,
 }
 
 /// Certificate classes covered by an issuing distribution point.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DistributionScope {
+    /// Covers all applicable certificate classes.
     Any,
+    /// Restrict the scope to end-entity certificates.
     EndEntity,
+    /// Restrict the scope to certification authority certificates.
     CertificateAuthority,
+    /// Restrict the scope to attribute certificates.
     AttributeCertificate,
 }
 
@@ -38,11 +48,15 @@ pub enum DistributionName<'der> {
 /// An issuing distribution point and the scope it declares.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct IssuingDistributionPoint<'der> {
+    /// Full encoding borrowed from the input.
     pub encoded: &'der [u8],
+    /// Distribution point name limiting the CRL scope.
     pub name: Option<DistributionName<'der>>,
+    /// Certificate classes covered by this distribution point.
     pub scope: DistributionScope,
     /// Bitmap of ReasonFlags positions, with bit 0 reserved by RFC 5280.
     pub reasons: Option<u16>,
+    /// Whether this list may cover certificates from other issuers.
     pub indirect: bool,
 }
 
@@ -53,7 +67,9 @@ pub struct CrlExtensions<'der> {
     pub number: Option<&'der [u8]>,
     /// Base CRL number from a delta indicator, as DER INTEGER contents.
     pub base_number: Option<&'der [u8]>,
+    /// Identifier of the key used to sign this list.
     pub authority_key_identifier: Option<AuthorityKeyIdentifier<'der>>,
+    /// Issuer-defined scope of the list.
     pub issuing_distribution_point: Option<IssuingDistributionPoint<'der>>,
     /// DER CRLDistributionPoints SEQUENCE.
     pub freshest: Option<&'der [u8]>,
@@ -76,6 +92,7 @@ impl CrlExtensions<'_> {
 /// Pass `None` if the CRL omits the extension sequence. Reserve one scratch
 /// slot per extension. Results borrow the DER and release both scratch
 /// buffers at return. The caller applies criticality and scope policy.
+/// A truncated outer sequence returns [Error::Truncated].
 pub fn read_crl_extensions<'der, const DEPTH: usize, const OIDS: usize>(
     encoded: Option<&'der [u8]>,
     limits: Limits,
@@ -93,8 +110,8 @@ pub fn read_crl_extensions<'der, const DEPTH: usize, const OIDS: usize>(
         length: 0,
     };
     let mut output = MaybeUninit::uninit();
-    // C borrows the immutable DER and writes only to exclusive scratch and output.
-    status(unsafe {
+    // SAFETY: C borrows the immutable DER and writes only to exclusive scratch and output.
+    read_status(unsafe {
         sys::TC_X509_crl_extensions_read(
             encoded.map_or(absent, span),
             &limits.into(),
@@ -103,6 +120,7 @@ pub fn read_crl_extensions<'der, const DEPTH: usize, const OIDS: usize>(
             output.as_mut_ptr(),
         )
     })?;
+    // SAFETY: The reader initialized the extension view, including any absent fields.
     let raw = unsafe { output.assume_init() };
     let input = encoded.unwrap_or_default();
     let authority = if raw.present & sys::TC_X509_CRL_EXT_AUTHORITY != 0 {

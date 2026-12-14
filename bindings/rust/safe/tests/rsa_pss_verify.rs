@@ -79,17 +79,18 @@ fn exercise<const N: usize, const H: usize>(
 }
 
 macro_rules! verification_case {
-    (verify, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident) => {
+    (verify, $module:ident, $width:ident, $hash:ident, $bytes:ident, $mgf:ident) => {
         #[test]
         fn one_shot() {
             use super::*;
 
-            type Verifier = Pss<$width, $hash, $mgf>;
+            const WIDTH: usize = sys::$width as usize;
+            type Verifier = Pss<WIDTH, $hash, $mgf>;
             use tiny_crypto_rust::rsa::$module::PublicKey;
-            let (n, e) = public_components::<$width>();
+            let (n, e) = public_components::<WIDTH>();
             let key = PublicKey::from_components(&n, &e).unwrap();
-            let signature = fixture::vector::<$width>(VECTORS, stringify!($hash), stringify!($mgf));
-            exercise::<$width, $bytes>(
+            let signature = fixture::vector::<WIDTH>(VECTORS, stringify!($hash), stringify!($mgf));
+            exercise::<WIDTH, { sys::$bytes as usize }>(
                 &signature,
                 Verifier::verify_workspace_words(),
                 Verifier::verify_work(&key, 32).unwrap(),
@@ -99,14 +100,15 @@ macro_rules! verification_case {
             );
         }
     };
-    (verify_prepared, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident) => {
+    (verify_prepared, $module:ident, $width:ident, $hash:ident, $bytes:ident, $mgf:ident) => {
         #[test]
         fn prepared() {
             use super::*;
 
-            type Verifier = Pss<$width, $hash, $mgf>;
+            const WIDTH: usize = sys::$width as usize;
+            type Verifier = Pss<WIDTH, $hash, $mgf>;
             use tiny_crypto_rust::rsa::$module::{PreparedPublicKey, PublicKey};
-            let (n, e) = public_components::<$width>();
+            let (n, e) = public_components::<WIDTH>();
             let key = PublicKey::from_components(&n, &e).unwrap();
             let mut cache = [0; PreparedPublicKey::cache_words()];
             let mut scratch = [0; PreparedPublicKey::prepare_workspace_words()];
@@ -114,8 +116,9 @@ macro_rules! verification_case {
             let prepared =
                 PreparedPublicKey::prepare(&key, &mut cache, &mut scratch, &mut work).unwrap();
             assert_eq!(work.remaining(), 0);
-            let signature = fixture::vector::<$width>(VECTORS, stringify!($hash), stringify!($mgf));
-            exercise::<$width, $bytes>(
+            assert_eq!(prepared.public_work(), 16 * e.len() as u32 + 4);
+            let signature = fixture::vector::<WIDTH>(VECTORS, stringify!($hash), stringify!($mgf));
+            exercise::<WIDTH, { sys::$bytes as usize }>(
                 &signature,
                 Verifier::verify_prepared_workspace_words(),
                 Verifier::verify_prepared_work(&prepared, 32).unwrap(),
@@ -125,11 +128,11 @@ macro_rules! verification_case {
             );
         }
     };
-    ($operation:ident, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident) => {};
+    ($operation:ident, $module:ident, $width:ident, $hash:ident, $bytes:ident, $mgf:ident) => {};
 }
 
 macro_rules! pss_profiles {
-    ($(($test:ident, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident,
+    ($(($test:ident, $module:ident, $width:ident, $hash:ident, $bytes:ident, $mgf:ident,
       $words:ident, [$($operation:ident),+], [$($sign_words:ident)?])),+ $(,)?) => {
         $(
             mod $test {
@@ -137,7 +140,7 @@ macro_rules! pss_profiles {
             }
         )+
         const SELECTED: &[(usize, &str, &str, &[&str])] =
-            &[$(($width, stringify!($hash), stringify!($mgf), &[$(stringify!($operation)),+])),+];
+            &[$((sys::$width as usize, stringify!($hash), stringify!($mgf), &[$(stringify!($operation)),+])),+];
     };
 }
 

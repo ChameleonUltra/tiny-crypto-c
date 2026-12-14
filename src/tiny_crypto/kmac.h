@@ -20,6 +20,7 @@
  * Members are private to the implementation: state is the Keccak-f[1600]
  * lane array, position is the next byte within the 136-byte rate, and active
  * is 1 between a successful init and final or clear. */
+/** State retained between KMAC256 message updates and final tag generation. */
 struct TC_KMAC256_ctx {
   uint64_t state[25];
   uint8_t position;
@@ -31,7 +32,7 @@ extern "C" {
 #endif
 
 #if TC_KMAC256_CAN_GENERATE_STREAM
-/* Inputs are borrowed TC_bytes spans. A span may have NULL data only when it
+/** Inputs are borrowed TC_bytes spans. A span may have NULL data only when it
  * is empty. Key and customization lengths are in bytes, at most UINT64_MAX / 8
  * so their bit lengths fit the encodings of SP 800-185 section 2.3.1. Either
  * may be empty. Use a strong key in real protocols.
@@ -43,11 +44,11 @@ extern "C" {
  * string inside ctx leaves ctx unchanged. Every other failed init wipes ctx,
  * including an earlier live key. A successful init restarts it. */
 TC_status TC_KMAC256_init(struct TC_KMAC256_ctx* ctx, TC_bytes key, TC_bytes custom);
-/* Absorb data into an active context. data must be disjoint from ctx.
+/** Absorb data into an active context. data must be disjoint from ctx.
  * Returns TC_ERROR for a NULL or inactive ctx, an invalid span or an overlap.
  * Rejected calls leave ctx unchanged. */
 TC_status TC_KMAC256_update(struct TC_KMAC256_ctx* ctx, TC_bytes data);
-/* Write out.capacity bytes of output. The requested length L is part of the
+/** Write out.capacity bytes of output. The requested length L is part of the
  * KMAC computation (SP 800-185 section 4.3), so changing it changes every
  * output byte. out.capacity is TC_MIN_TAG_LEN..UINT64_MAX / 8 bytes. A successful final
  * wipes the context. Call init again before reuse. Returns TC_OK, or
@@ -55,26 +56,29 @@ TC_status TC_KMAC256_update(struct TC_KMAC256_ctx* ctx, TC_bytes data);
  * capacity, or output that overlaps ctx. On error, neither ctx nor out
  * changes. */
 TC_status TC_KMAC256_final(struct TC_KMAC256_ctx* ctx, TC_buffer out);
-/* Finish with an explicitly short authentication tag. */
+/** Finish with an explicitly short authentication tag. */
 TC_status TC_KMAC256_final_short_tag(struct TC_KMAC256_ctx* ctx, TC_buffer out);
-/* Wipe the context, including its key-dependent state. NULL is accepted. */
+/** Wipe the context, including its key-dependent state. NULL is accepted. */
 void TC_KMAC256_ctx_clear(struct TC_KMAC256_ctx* ctx);
 #endif
 #if TC_KMAC256_CAN_GENERATE_ONESHOT
-/* One-shot KMAC256(key, data, out.capacity * 8, custom). Returns TC_OK, or
+/** One-shot KMAC256(key, data, out.capacity * 8, custom). Returns TC_OK, or
  * TC_ERROR for an invalid span, a NULL out.data, an empty output or an
  * oversized length, and leaves out unchanged. Output may overlap inputs
  * because all input is read before any output is written. The internal
  * context lives on the stack and is wiped before return. */
 TC_status TC_KMAC256_digest(TC_bytes key, TC_bytes data, TC_bytes custom, TC_buffer out);
+/** Generate a KMAC256 tag using the short-tag policy. Output length is part of the
+ * computation. */
 TC_status TC_KMAC256_digest_short_tag(TC_bytes key, TC_bytes data, TC_bytes custom, TC_buffer out);
 #endif
 #if TC_KMAC256_CAN_VERIFY
-/* Compute KMAC with tag.length as L and compare in constant time with
+/** Compute KMAC with tag.length as L and compare in constant time with
  * TC_ct_equal. Returns TC_OK, TC_MISMATCH, or TC_ERROR for an invalid span or
  * tag length. The output is squeezed in 32-byte chunks, so any tag length
  * uses fixed stack storage. Key-dependent state is wiped before return. */
 TC_status TC_KMAC256_verify(TC_bytes key, TC_bytes data, TC_bytes custom, TC_bytes tag);
+/** Check a KMAC256 tag under the short-tag policy using the original customization string. */
 TC_status TC_KMAC256_verify_short_tag(TC_bytes key, TC_bytes data, TC_bytes custom, TC_bytes tag);
 #endif
 

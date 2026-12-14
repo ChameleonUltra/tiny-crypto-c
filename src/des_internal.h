@@ -9,6 +9,16 @@
 #include <tiny_crypto/des.h>
 #include "block_cipher_internal.h"
 
+/* 8 bytes selects single DES. 16 and 24 bytes select TDEA when it is built. */
+static inline int tc_des_ctx_keylen_supported(size_t keylen)
+{
+#if TC_DES_ENABLE_TDES
+  if (keylen == TC_DES_KEYLEN_2KEY || keylen == TC_DES_KEYLEN_3KEY)
+    return 1;
+#endif
+  return keylen == TC_DES_KEYLEN;
+}
+
 /* CMAC and ISO 9797-1 select TDEA independently of the cipher mode gate. */
 #define TC_DES_TDEA_PRIMITIVE                                                                      \
   (TC_SCP_TDEA_CORE || (TC_DES_PUBLIC && TC_DES_ENABLE_TDES) || TC_DES_ISO9797_CBC_MASK ||         \

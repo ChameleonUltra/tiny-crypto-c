@@ -30,22 +30,40 @@ fn security_object_rejects_its_own_container() {
 #[ignore = "requires the checked-out PIV and TWIC card fixtures"]
 fn security_object_borrows_the_card_map_and_cms() {
     use tiny_crypto_rust::piv::objects::{
-        security::{MappingEntry, SecurityObject},
+        security::{DataGroupMap, MappingEntry, SecurityObject},
         ContainerEncoding,
     };
+
+    fn check_order(map: DataGroupMap<'_>, expected: &[(u8, u16)]) {
+        let mut entries = map.entries();
+        for &(group, container_id) in expected {
+            assert_eq!(
+                entries.next(),
+                Some(Ok(MappingEntry {
+                    group,
+                    container_id
+                }))
+            );
+        }
+        assert_eq!(entries.next(), None);
+        assert_eq!(entries.next(), None);
+    }
 
     let mut piv = vector("piv/sd33/card02/security_object_5FC106.bin");
     let object = SecurityObject::read(&piv, ContainerEncoding::Container).unwrap();
     assert_eq!(object.mapping.encoded(), &piv[6..24]);
     assert_eq!(object.mapping.encoded().as_ptr(), piv[6..].as_ptr());
     assert_eq!(object.mapping.group_mask(), 0x0c69);
-    assert_eq!(object.mapping.entries().len(), 6);
-    assert_eq!(
-        object.mapping.entries().next(),
-        Some(MappingEntry {
-            group: 1,
-            container_id: 0xdb00
-        })
+    check_order(
+        object.mapping,
+        &[
+            (1, 0xdb00),
+            (4, 0x6010),
+            (6, 0x3001),
+            (7, 0x6030),
+            (11, 0x6050),
+            (12, 0x6060),
+        ],
     );
     assert_eq!(object.mapping.group_for(0x6030), Some(7));
     assert_eq!(object.mapping.group_for(0x0203), None);
@@ -63,7 +81,16 @@ fn security_object_borrows_the_card_map_and_cms() {
 
     let twic = vector("twic/synthetic/nexgen/security.bin");
     let object = SecurityObject::read(&twic[4..], ContainerEncoding::Contents).unwrap();
-    assert_eq!(object.mapping.entries().len(), 5);
+    check_order(
+        object.mapping,
+        &[
+            (9, 0x3002),
+            (2, 0x3000),
+            (7, 0x6030),
+            (6, 0x3001),
+            (4, 0x2003),
+        ],
+    );
     assert_eq!(object.mapping.group_for(0x3002), Some(9));
 }
 

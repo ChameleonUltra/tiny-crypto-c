@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![no_std]
-#![deny(unsafe_op_in_unsafe_fn)]
+#![deny(unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]
 
 //! Heap-free Rust APIs for tiny-crypto-c.
 //!
@@ -33,6 +33,8 @@ assert_eq!(digest[..4], [0xba, 0x78, 0x16, 0xbf]);
 /// The capabilities, native configuration, and layouts selected for this build.
 pub use tiny_crypto_c_sys::BUILD_REPORT;
 
+pub mod constants;
+
 /// Build the shared AES tables for the `runtime` or `runtime-words` S-box mode.
 ///
 /// Call during startup before any operation that uses AES, including operations
@@ -46,7 +48,7 @@ pub use tiny_crypto_c_sys::BUILD_REPORT;
 /// startup synchronization before allowing other callers to use AES.
 #[cfg(tc_aes_runtime_sbox)]
 pub unsafe fn initialize_aes_sbox() {
-    // The caller keeps all other AES operations outside the initialization.
+    // SAFETY: The caller keeps all other AES operations outside the initialization.
     unsafe { tiny_crypto_c_sys::TC_AES_init_sbox() };
 }
 
@@ -69,6 +71,10 @@ pub enum Error {
     Limit,
     /// The operation, parameter, or evidence is unsupported in this context.
     Unsupported,
+    /// A certificate on the path was revoked.
+    Revoked,
+    /// Required trust or revocation evidence is unavailable.
+    Unavailable,
     /// The native implementation reported an unexpected failure.
     NativeFailure,
     /// The input ended inside an encoded object.
@@ -84,6 +90,8 @@ impl core::fmt::Display for Error {
             Self::Invalid => "authentication or validation failed",
             Self::Limit => "operation limit exceeded",
             Self::Unsupported => "operation or parameter is unsupported",
+            Self::Revoked => "certificate revoked",
+            Self::Unavailable => "required evidence unavailable",
             Self::NativeFailure => "native operation failed",
             Self::Truncated => "input ends inside an object",
         })
@@ -229,6 +237,7 @@ fn map_optional_native_span<T>(
 }
 
 #[cfg(any(
+    tc_piv_certificate_identity,
     tc_capability = "piv-chuid-authenticate",
     tc_cms_signer_path,
     tc_capability = "x509-extension-iterate",
@@ -272,6 +281,10 @@ fn optional_span(bytes: Option<&[u8]>) -> tiny_crypto_c_sys::TC_bytes {
     tc_des_cipher,
     tc_drbg,
     tc_hmac_generate_oneshot,
+    tc_pbkdf2,
+    tc_capability = "chacha20",
+    tc_capability = "salsa20",
+    tc_capability = "blake2",
     tc_hkdf_output,
     tc_kbkdf,
     tc_rsa_raw_public,
@@ -287,6 +300,7 @@ fn optional_span(bytes: Option<&[u8]>) -> tiny_crypto_c_sys::TC_bytes {
     tc_capability = "apdu-channel",
     tc_piv_link,
     tc_piv_sm,
+    tc_cms_verify_content,
     tc_tlv_encode,
     tc_capability = "x509-ocsp-request",
     tc_x509_ocsp_derive,
@@ -344,6 +358,9 @@ fn borrowed_in_place(
     tc_tlv_read,
     tc_tlv_cursor,
     tc_tlv_tree,
+    tc_capability = "x509-crl-read",
+    tc_capability = "x509-crl-extensions",
+    tc_capability = "x509-ocsp-read",
     tc_piv_object_reads,
     tc_piv_cms
 ))]
@@ -356,6 +373,9 @@ fn read_status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
     tc_tlv_read,
     tc_tlv_cursor,
     tc_tlv_tree,
+    tc_capability = "x509-crl-read",
+    tc_capability = "x509-crl-extensions",
+    tc_capability = "x509-ocsp-read",
     tc_piv_object_reads,
     tc_piv_cms,
     tc_x509_certificate,
@@ -381,6 +401,8 @@ fn status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
         tiny_crypto_c_sys::TC_result_TC_RESULT_ARGUMENT => Err(Error::Argument),
         tiny_crypto_c_sys::TC_result_TC_RESULT_ENTROPY => Err(Error::Entropy),
         tiny_crypto_c_sys::TC_result_TC_RESULT_IO => Err(Error::Io),
+        tiny_crypto_c_sys::TC_result_TC_RESULT_REVOKED => Err(Error::Revoked),
+        tiny_crypto_c_sys::TC_result_TC_RESULT_UNAVAILABLE => Err(Error::Unavailable),
         _ => Err(Error::NativeFailure),
     }
 }
@@ -410,6 +432,8 @@ mod aes_key;
     tc_capability = "apdu-channel"
 ))]
 pub mod apdu;
+#[cfg(tc_capability = "blake2")]
+pub mod blake2;
 #[cfg(any(tc_aes_block_encrypt, tc_aes_block_decrypt))]
 pub mod block;
 #[cfg(any(
@@ -454,9 +478,15 @@ pub mod der;
 ))]
 mod der_algorithm;
 #[cfg(any(
+    tc_cms_attributes,
+    all(tc_cms_signed_data, tc_cms_signers),
     tc_lds,
     tc_x509_crl_prepare,
     tc_capability = "der-rsa-key-signature-check",
+    all(
+        tc_capability = "scp11-gp-certificates-core",
+        any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
+    ),
     tc_x509_digest_input
 ))]
 mod digest_algorithm;
@@ -469,6 +499,8 @@ pub mod osdp_sc;
     tc_capability = "scp11-card-core"
 ))]
 mod scp;
+#[cfg(any(tc_capability = "chacha20", tc_capability = "salsa20"))]
+pub mod stream;
 #[cfg(any(
     tc_capability = "scp03-host-core",
     tc_capability = "scp03-card-core",
@@ -483,6 +515,8 @@ pub mod scp11;
 #[cfg(any(tc_scp01, tc_scp02))]
 pub mod scp_tdea;
 #[cfg(any(
+    tc_cms_attributes,
+    all(tc_cms_signed_data, tc_cms_signers),
     tc_lds,
     tc_x509_crl_prepare,
     tc_capability = "der-rsa-key-signature-check",
@@ -525,7 +559,7 @@ pub mod piv;
     tc_eac_cvc_parser,
     tc_lds,
     tc_x509_certificate,
-    tc_x509_crl_prepare,
+    tc_x509_crl_target,
     tc_capability = "x509-crl-index",
     tc_capability = "x509-crl-read",
     tc_capability = "x509-crl-extensions",
@@ -543,6 +577,8 @@ pub mod piv;
 pub mod tlv;
 #[cfg(tc_twic_ccl)]
 pub mod twic_ccl;
+#[cfg(tc_capability = "validation-workspace")]
+pub mod validation;
 #[cfg(any(
     tc_piv_certificate_identity,
     tc_cms_verify,
@@ -550,7 +586,7 @@ pub mod twic_ccl;
     tc_cms_attributes,
     tc_x509_public_key,
     tc_x509_certificate,
-    tc_x509_crl_prepare,
+    tc_x509_crl_target,
     tc_capability = "x509-crl-index",
     tc_capability = "x509-crl-read",
     tc_capability = "x509-crl-extensions",
@@ -568,7 +604,7 @@ pub mod x509;
 pub use execution::{Entropy, EntropyError};
 #[cfg(tc_hash)]
 pub mod hash;
-#[cfg(any(tc_hkdf, tc_sskdf, tc_an10922, tc_kbkdf))]
+#[cfg(any(tc_pbkdf2, tc_hkdf, tc_sskdf, tc_an10922, tc_kbkdf))]
 pub mod kdf;
 #[cfg(tc_aes_kw)]
 pub mod keywrap;

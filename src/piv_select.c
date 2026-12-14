@@ -195,8 +195,7 @@ static TC_TLV_result template_read(const TC_TLV_reader* parent, const TC_TLV_ele
              : TC_TLV_INVALID;
 }
 
-/* Profile from the version bytes (SP 800-73-5 Part 1 2.2, TWIC Part 2 v5
- * 4.1, TWIC Part 3 v4 D.3). */
+/* Profile from the version bytes (SP 800-73-5 Part 1 2.2, TWIC Part 2 v11 section 4). */
 static TC_TLV_result profile_get(const uint8_t* version, TC_PIV_application_id expected,
                                  unsigned flags, TC_PIV_card_profile* out)
 {

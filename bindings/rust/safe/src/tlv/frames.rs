@@ -11,6 +11,7 @@ pub struct Frames<const N: usize> {
 }
 
 impl<const N: usize> Frames<N> {
+    /// Create an empty traversal stack of the selected capacity.
     pub const fn new() -> Self {
         Self {
             raw: [const { MaybeUninit::uninit() }; N],

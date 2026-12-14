@@ -42,9 +42,26 @@ TC_TLV_result tc_credential_session_bind(tc_credential_session* session,
   TC_TLV_result result = tc_pki_storage_plan_finish(&plan, work);
   if (result != TC_TLV_OK)
     return result;
+  if (!tc_credential_scratch(context)->certificate_capacity)
+    return TC_TLV_LIMIT;
   session->guard = (tc_pki_source_guard){context->trust.certificates, session->writes, plan.count};
   session->source = tc_pki_source_guard_bind(&session->guard);
   return TC_TLV_OK;
+}
+
+TC_TLV_result tc_credential_session_signer(tc_credential_session* session,
+                                           const TC_validation_context* context, TC_bytes encoded,
+                                           TC_PIV_oid_profile oids, const TC_X509_time* expiration,
+                                           size_t* work)
+{
+  const TC_X509_path_workspace* scratch = tc_credential_scratch(context);
+  TC_X509_path_options* path = &session->policy.path;
+  TC_X509_certificate* signer = scratch->certificates;
+  TC_TLV_result parsed = tc_credential_signer_read(encoded, &path->parsing, scratch, work, signer);
+  if (parsed != TC_TLV_OK)
+    return parsed;
+  return tc_credential_signer_policy(signer, session->profile, oids, expiration, path, scratch,
+                                     work);
 }
 
 TC_TLV_result tc_credential_session_input(const tc_credential_session* session, TC_bytes encoded,

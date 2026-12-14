@@ -10,7 +10,9 @@ import sys
 from tempfile import TemporaryDirectory
 import tomllib
 
-from check_native_archive import archive_symbols, assert_symbols, public_symbols, tested_archive_symbols
+from check_native_archive import (
+    APDU_CHANNEL, archive_symbols, assert_symbols, public_symbols, tested_archive_symbols,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,16 +22,20 @@ PATH_WORKSPACE = {
     "TC_X509_path_workspace_size",
     "TC_X509_path_workspace_init",
 }
+CARD_VALIDATION = {
+    "TC_PIV_card_certificate_validate", "TC_PIV_card_certificate_validate_with_ocsp",
+    "TC_PIV_card_check", "TC_PIV_card_prove_keys", "TC_PIV_inventory_read", "TC_GZIP_decode",
+}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
 FAMILIES = (
     "tlv", "der", "credentials", "lds", "cms", "cms_attributes", "cms_signers", "piv", "piv_cvc", "piv_cvc_verify", "piv_catalog",
     "eac_cvc", "key_challenge", "piv_sm", "piv_sm_link", "piv_vci", "twic_ccl",
-    "piv_certificate_profile",
+    "piv_certificate_profile", "validation_workspace",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_crl_index", "x509_crl_prepare", "x509_crl_resolve",
     "x509_ocsp", "x509_ocsp_request", "x509_revocation_ocsp", "x509_trust",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
-    "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory",
+    "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory", "piv_card_report", "piv_card_check",
     "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication", "piv_security_authentication",
     "piv_biometric_authentication", "twic_legacy_authentication", "twic_nexgen_authentication", "piv_cvc_signer_authentication",
     "piv_federal_authentication",
@@ -70,12 +76,6 @@ CREDENTIALS = {
     "twic-object-decrypt": "TC_TWIC_object_decrypt",
 }
 
-APDU_CHANNEL = {
-    "TC_APDU_channel_init", "TC_APDU_channel_init_manual", "TC_APDU_channel_clear",
-    "TC_APDU_channel_restrict", "TC_APDU_channel_exchanges_left", "TC_APDU_exchange_begin",
-    "TC_APDU_exchange_resume", "TC_APDU_exchange_abort", "TC_APDU_transceive",
-    "TC_APDU_transceive_proprietary",
-}
 PIV_LINK = {"TC_PIV_link_init", "TC_PIV_link_clear"}
 PIV_SM_LINK = PIV_LINK | APDU_CHANNEL | {
     "TC_PIV_SM_key_request", "TC_PIV_link_secure", "TC_PIV_link_sm_peer_matches",
@@ -177,10 +177,11 @@ def expected_symbols(family, selector):
             return COMMON
         return COMMON | {"TC_CMS_signed_data_read"}
     if family == "cms_attributes":
-        return COMMON | {"TC_CMS_signed_attributes_read"}
+        return COMMON | {"TC_CMS_signed_attributes_read", "TC_CMS_content_digest_check"}
     if family == "cms_verify":
-        operation = "content" if selector.startswith("cms-verify-content-") else "digest"
-        return COMMON | {f"TC_CMS_signer_verify_{operation}"}
+        if selector.startswith("cms-verify-content-"):
+            return COMMON | {"TC_CMS_signer_verify_content", "TC_CMS_content_digest"}
+        return COMMON | {"TC_CMS_signer_verify_digest"}
     if family == "cms_signer_path":
         return COMMON | PATH_WORKSPACE | {"TC_CMS_signer_path_build"}
     if family == "cms_signed_data_path":
@@ -222,6 +223,11 @@ def expected_symbols(family, selector):
                 "TC_TWIC_authentication_identifiers_read",
             })
         return symbols
+    if family == "validation_workspace":
+        return COMMON | {
+            "TC_validation_capacity_init", "TC_validation_workspace_size",
+            "TC_validation_workspace_alignment", "TC_validation_workspace_init",
+        }
     if family == "piv_key_proof":
         proof = COMMON | PIV_LINK | APDU_CHANNEL | {
             "TC_PIV_key_parameters_select", "TC_PIV_key_prove", "TC_X509_read",
@@ -233,6 +239,11 @@ def expected_symbols(family, selector):
                       f"TC_RSA_encode_{padding}_digest", f"TC_RSA_encode_{padding}_work"}
         return proof
     if family == "twic_nexgen_key_proof":
+        if selector.endswith("ecdsa-p384"):
+            return COMMON | PIV_LINK | APDU_CHANNEL | {
+                "TC_TWIC_nexgen_key_prove", "TC_X509_read",
+                "TC_key_challenge_clear", "TC_key_challenge_prepare", "TC_key_challenge_verify",
+            }
         padding = "pss" if selector.endswith("-pss") else "v15"
         return COMMON | PIV_LINK | APDU_CHANNEL | {
             "TC_TWIC_nexgen_key_prove", "TC_X509_read",
@@ -244,10 +255,18 @@ def expected_symbols(family, selector):
         return COMMON | {"TC_key_challenge_prepare", "TC_key_challenge_verify", "TC_key_challenge_clear"}
     if family == "piv_catalog":
         return COMMON | {"TC_PIV_catalog_count", "TC_PIV_catalog_at", "TC_PIV_catalog_find"}
+    if family == "piv_card_report":
+        return COMMON | {"TC_PIV_card_report_find", "TC_PIV_card_report_accepts"}
     if family == "piv_inventory":
-        return expected_symbols("piv_catalog", selector) | PIV_LINK | APDU_CHANNEL | {
+        inventory = expected_symbols("piv_catalog", selector) | PIV_LINK | APDU_CHANNEL | {
             "TC_PIV_inventory_read", "TC_PIV_inventory_find", "TC_PIV_inventory_clear",
         }
+        if selector == "piv-card-crl-targets":
+            return (inventory | PIV["piv-select"] | PIV["piv-object-chuid"] |
+                    PIV["piv-object-security"] | PIV["piv-object-cbeff"] |
+                    PIV["piv-object-certificate-slot-decode"] |
+                    {"TC_PIV_card_crl_targets", "TC_CMS_signed_data_read"})
+        return inventory
     if family == "piv_sm":
         return COMMON | AES_CONTEXT | {
             "TC_PIV_SM_begin", "TC_PIV_SM_ciphertext_size", "TC_PIV_SM_clear", "TC_PIV_SM_finish",
@@ -333,6 +352,17 @@ def expected_symbols(family, selector):
     return COMMON | {KEY.get(operation, "TC_DER_" + operation.replace("-", "_"))}
 
 
+def assert_profile_rejected(profile, selection, reason):
+    profile.write_text("schema = 1\nselect = " + json.dumps(selection) + "\n")
+    failed = subprocess.run(
+        ["cargo", "build", "--offline", "--locked", "-p", "tiny-crypto-c-sys"],
+        cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+        capture_output=True, text=True,
+    )
+    if not failed.returncode or reason not in failed.stderr:
+        raise SystemExit(f"expected {reason!r} for {selection}, got {failed.stderr}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--family", choices=FAMILIES)
@@ -344,7 +374,9 @@ def main():
         profile = Path(directory) / "profile.toml"
         checked_sm_vectors = False
         for selector in selectors:
-            if selector == "x509-revocation-ocsp":
+            if selector in {
+                "x509-revocation-ocsp", "cms-validation", "piv-card-certificate-validation", "piv-card-check",
+            }:
                 continue
             if selector in {"piv-sm-link", "piv-vci"}:
                 # The transport selectors are checked with each suite below.
@@ -355,8 +387,10 @@ def main():
             if selector.startswith("piv-biometric-"):
                 # These selectors compose explicitly with CHUID and the selected record reader.
                 continue
-            if selector == "piv-security-authenticate" or selector.startswith("piv-security-digest-"):
-                # These selectors are checked together with their required CHUID workflow below.
+            if selector in {"piv-security-authenticate", "piv-credential-validation"} or selector.startswith(
+                "piv-security-digest-"
+            ):
+                # piv_security_authentication exercises the composed CHUID and CMS profiles below.
                 continue
             if selector in CREDENTIALS:
                 family = "credentials"
@@ -364,6 +398,8 @@ def main():
                 family = "piv"
             elif selector == "piv-cvc-read":
                 family = "piv_cvc"
+            elif selector == "piv-card-report":
+                family = "piv_card_report"
             elif selector.startswith("piv-cvc-verify-"):
                 family = "piv_cvc_verify"
             elif selector in {"piv-cvc-signer-authenticate", "twic-cvc-signer-authenticate"}:
@@ -378,7 +414,8 @@ def main():
                 family = "piv_sm"
             elif selector in {"piv-catalog", "twic-catalog-legacy", "twic-catalog-nexgen"}:
                 family = "piv_catalog"
-            elif selector in {"piv-inventory", "twic-inventory-legacy", "twic-inventory-nexgen"}:
+            elif selector in {"piv-inventory", "twic-inventory-legacy", "twic-inventory-nexgen",
+                              "piv-card-crl-targets"}:
                 family = "piv_inventory"
             elif selector.startswith("eac-cvc-"):
                 family = "eac_cvc"
@@ -392,6 +429,8 @@ def main():
                 family = "cms_signer_path"
             elif selector.startswith("cms-signed-data-path-"):
                 family = "cms_signed_data_path"
+            elif selector == "validation-workspace":
+                family = "validation_workspace"
             elif selector == "piv-chuid-authenticate":
                 family = "piv_chuid_authentication"
             elif selector.startswith("piv-cms-"):
@@ -442,6 +481,8 @@ def main():
                 continue
             print(selector, flush=True)
             selected = [selector]
+            if selector == "piv-card-crl-targets":
+                selected.extend(("piv-inventory", "piv-select"))
             if selector == "piv-cvc-verify-intermediate":
                 selected.append("piv-cvc-verify-p256")
             if selector == "x509-crl-verify-prepared":
@@ -475,8 +516,8 @@ def main():
                     "", test_target, *test_args, profile=profile, vector_root=ROOT / "tests/vectors",
                 )
             if selector in {
-                "piv-catalog",
-                "piv-inventory",
+                "piv-catalog", "validation-workspace",
+                "piv-inventory", "piv-card-crl-targets", "piv-card-report",
                 "piv-get-data", "piv-object-bit-group", "piv-object-security", "twic-ccl-snapshot",
                 "piv-object-certificate-sm-signer-decode", "x509-signature-certificate",
                 "x509-ocsp-read", "x509-ocsp-request", "cms-signers-der", "cms-signers-ber",
@@ -697,6 +738,20 @@ def main():
                 block = "inverse" if selector.endswith("decrypt") else "cipher"
                 rounds = {name for name in symbols if name in {"tc_aes_cipher_rounds", "tc_aes_inverse_rounds"}}
                 assert_symbols(selector, rounds, {f"tc_aes_{block}_rounds"})
+        if args.family in {None, "x509_certificate"}:
+            # Exercise the combined certificate checks without pulling in path validation.
+            selection = ["x509-certificate-read", "x509-time-valid-at", "x509-name-equal",
+                         "x509-signature-certificate", "x509-name-constraints-check"]
+            profile.write_text(f"schema = 1\nselect = {json.dumps(selection)}\n")
+            symbols = tested_archive_symbols(
+                "", "x509_certificate", "--", "--include-ignored",
+                profile=profile, vector_root=ROOT / "tests/vectors",
+            )
+            assert_symbols(selection, public_symbols(symbols), COMMON | {
+                "TC_X509_read", "TC_X509_valid_at", "TC_X509_name_equal",
+                "TC_X509_signature_verify", "TC_X509_issuer_check",
+                "TC_X509_name_constraints_check", "TC_X509_certificate_names_check",
+            })
         if args.family in {None, "x509_crl_prepare"}:
             profile.write_text(
                 'schema = 1\nselect = ["x509-crl-prepare-source-sha256", "x509-crl-prepare-source-sha384", '
@@ -772,11 +827,15 @@ def main():
                     }, check=True,
                 )
         if args.family in {None, "x509_trust"}:
-            profile.write_text(
-                'schema = 1\nselect = ["x509-trust-validate", "x509-crl-resolve", '
-                '"x509-crl-index", "x509-path-discover", "x509-certificate-read", '
-                '"x509-signature-native-message", "rsa2048-pkcs1v15-verify-sha256", "sha256"]\n'
-            )
+            selection = [
+                *CVC_TRUST, "validation-workspace", "cms-validation", "cms-verify-digest-sha256",
+                "cms-signed-data-path-sha256", "x509-certificate-read", "x509-signature-native-message",
+                "rsa2048-pkcs1v15-verify-sha256", "sha256", "piv-certificate-profile",
+                "piv-card-certificate-validation",
+            ]
+            profile.write_text("schema = 1\nselect = " + json.dumps(selection) + "\n")
+            symbols = archive_symbols("", profile)
+            assert_symbols("retained certificate", symbols & CARD_VALIDATION, {"TC_PIV_card_certificate_validate"})
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "x509_trust",
                  "--", "--include-ignored"],
@@ -803,6 +862,7 @@ def main():
                 ("x509_crl_resolve", ["x509-crl-prepare-sha256"]),
                 ("cms_trust", [
                     "x509-trust-validate", "cms-signed-data-path-sha256",
+                    "validation-workspace", "cms-validation", "cms-verify-digest-sha256",
                     "twic-object-chuid-signed", "piv-object-security", "x509-trust-anchor-info",
                 ]),
             ):
@@ -868,7 +928,7 @@ def main():
         if args.family in {None, "piv_inventory"}:
             for selection in (
                 ["piv-inventory", "piv-select", "twic-catalog-nexgen", "twic-select"],
-                ["twic-inventory-nexgen", "twic-select"],
+                ["twic-inventory-nexgen", "twic-select", "piv-card-crl-targets"],
             ):
                 profile.write_text("schema = 1\nselect = " + json.dumps(selection) + "\n")
                 subprocess.run(
@@ -899,6 +959,7 @@ def main():
         if args.family in {None, "twic_nexgen_key_proof"}:
             profile.write_text(
                 'schema = 1\nselect = ["piv-select", "twic-select", '
+                '"twic-nexgen-key-proof-ecdsa-p384", '
                 '"twic-nexgen-key-proof-rsa2048-pkcs1v15", "twic-nexgen-key-proof-rsa2048-pss", '
                 '"x509-signature-native-digest", "rsa2048-pkcs1v15-verify-sha256", '
                 '"rsa2048-pss-verify-sha256-mgf1-sha256", "piv-sm-cs2"]\n',
@@ -913,6 +974,16 @@ def main():
                 }, check=True,
             )
         if args.family in {None, "piv_cvc_verify"}:
+            profile.write_text('schema = 1\nselect = ["piv-cvc-verify-intermediate"]\n')
+            rejected = subprocess.run(
+                ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                capture_output=True, text=True,
+            )
+            diagnostic = "piv-cvc-verify-intermediate requires a CVC verification curve"
+            if rejected.returncode == 0 or diagnostic not in rejected.stderr:
+                raise SystemExit(f"Expected selector error ({diagnostic}): {rejected.stderr}")
+
             profile.write_text('schema = 1\nselect = ["piv-cvc-verify-p256", "p384-validate-public-key"]\n')
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "piv_cvc_verify",
@@ -1042,7 +1113,7 @@ def main():
             )
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "cms_signer_path",
-                 "--", "--include-ignored"],
+                 "--test", "cms", "--", "--include-ignored"],
                 cwd=ROOT, env={
                     **os.environ,
                     "TINY_CRYPTO_CONFIG": str(profile),
@@ -1138,6 +1209,15 @@ def main():
                 "x509-signature-native-message", "x509-signature-native-digest",
                 "rsa2048-pkcs1v15-verify-sha256", "sha256",
             ]
+            # RSA certificate verification and the card's proof algorithm are independent.
+            ecc = [*base, "twic-nexgen-key-proof-ecdsa-p384", "p384-ecdsa-verify-prehashed",
+                   "twic-nexgen-authenticate"]
+            profile.write_text("schema = 1\nselect = " + json.dumps(ecc) + "\n")
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                 "twic_nexgen_authentication", "--no-run"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
+            )
             live = [
                 "twic-get-data", "twic-object-certificate-read", "piv-security-authenticate",
                 "piv-security-digest-sha256", "piv-object-security", "piv-cms-security",
@@ -1251,6 +1331,31 @@ def main():
                         "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
                     }, check=True,
                 )
+        if args.family in {None, "piv_card_check"}:
+            card = [
+                *CHUID_TRUST, "validation-workspace", "cms-validation", "cms-verify-digest-sha256",
+                "x509-certificate-read", "piv-card-certificate-validation",
+                "piv-security-authenticate", "piv-cms-security", "piv-object-security",
+                "piv-chuid-authenticate", "piv-credential-validation", "piv-card-report", "piv-card-check",
+            ]
+            piv = ["piv-inventory", "piv-object-chuid", "piv-certificate-profile"]
+            twic = [
+                "twic-inventory-legacy", "twic-object-chuid-signed", "piv-cms-twic-oids",
+                "twic-certificate-profile", "piv-key-proof-rsa2048-pkcs1v15",
+            ]
+            for selection, reason in (
+                (card, "piv-card-check requires a PIV or TWIC inventory selector"),
+                (piv + ["piv-card-check"], "piv-card-check requires piv-card-report"),
+                (card + piv + ["piv-cvc-read"], "piv-card-check with piv-cvc-read requires piv-sm-link"),
+            ):
+                assert_profile_rejected(profile, selection, reason)
+            expected = {"TC_PIV_card_check", "TC_PIV_card_certificate_validate",
+                        "TC_PIV_inventory_read", "TC_GZIP_decode"}
+            for selection, operations in ((piv, expected), (twic, expected | {"TC_PIV_card_prove_keys"})):
+                profile.write_text("schema = 1\nselect = " + json.dumps(card + selection) + "\n")
+                symbols = archive_symbols("", profile)
+                assert_symbols("composed card check", symbols & CARD_VALIDATION, operations)
+
         if args.family in {None, "piv_security_authentication"}:
             base = [
                 "piv-chuid-authenticate", *CHUID_TRUST, "piv-cms-twic-oids",
@@ -1274,6 +1379,47 @@ def main():
             raw = security_archive([*base, "lds-hash-check-sha1"])
             assert_symbols("raw LDS checking", public_symbols(raw), public_symbols(parsed) | {"TC_LDS_hash_check"})
             assert_symbols("raw LDS checking", raw & private, set())
+            composed = {
+                "TC_PIV_CHUID_validate", "TC_PIV_security_group_find", "TC_PIV_security_authenticate",
+                "TC_PIV_security_digest_check", "TC_PIV_security_validate",
+                "TC_PIV_biometric_validate", "TC_PIV_CVC_validate",
+                "TC_PIV_content_signer_validate", "TC_TWIC_unsigned_CHUID_validate",
+            }
+            assert_symbols("standalone Security Object", authenticated & composed, set())
+            selection = [
+                *auth, "piv-credential-validation", "validation-workspace", "cms-validation",
+                "x509-certificate-read", "cms-verify-digest-sha256",
+                "twic-object-chuid-unsigned", "twic-object-decrypt", "twic-tpk-contents",
+                "piv-cms-biometric", "piv-object-cbeff-format",
+                "piv-object-cbeff-metadata", "piv-cvc-read", "piv-cvc-verify-p256",
+                "piv-cvc-signer-authenticate", "piv-object-certificate-sm-signer-read",
+                "x509-trust-anchor-from-certificate", "p256-ecdsa-verify-prehashed",
+            ]
+            for missing in ("cms-validation", "piv-security-authenticate"):
+                assert_profile_rejected(
+                    profile, [item for item in selection if item != missing],
+                    "piv-credential-validation requires cms-validation and piv-security-authenticate",
+                )
+            validation = security_archive(selection)
+            assert_symbols("credential validation", validation & composed, composed)
+            assert_symbols("credential validation", validation & CARD_VALIDATION, set())
+            retained = security_archive([*selection, "piv-card-certificate-validation", *LEAF_OCSP])
+            assert_symbols("retained certificate with OCSP", retained & CARD_VALIDATION, {
+                "TC_PIV_card_certificate_validate", "TC_PIV_card_certificate_validate_with_ocsp",
+            })
+
+            def replay_security(*extra):
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                     "piv_security_authentication", *extra, "--", "--include-ignored"],
+                    cwd=ROOT, env={
+                        **os.environ,
+                        "TINY_CRYPTO_CONFIG": str(profile),
+                        "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                    }, check=True,
+                )
+
+            replay_security("--test", "piv_cvc_signer_authentication")
             for digest in ("sha1", "sha224", "sha256", "sha384", "sha512"):
                 selection = [*auth, f"piv-security-digest-{digest}"]
                 if digest in {"sha1", "sha256"}:
@@ -1288,15 +1434,7 @@ def main():
                 assert_symbols(digest, public_symbols(symbols), baseline)
                 assert_symbols(digest, symbols & private, private)
                 if digest in {"sha1", "sha256"}:
-                    subprocess.run(
-                        ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
-                         "piv_security_authentication", "--", "--include-ignored"],
-                        cwd=ROOT, env={
-                            **os.environ,
-                            "TINY_CRYPTO_CONFIG": str(profile),
-                            "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
-                        }, check=True,
-                    )
+                    replay_security()
         if args.family in {None, "piv_cms"}:
             profile.write_text(
                 'schema = 1\nselect = ["piv-cms-chuid", "piv-cms-security", "piv-cms-twic-oids", '
@@ -1330,6 +1468,7 @@ def main():
                 )
             profile.write_text(
                 'schema = 1\nselect = ["cms-signed-data-path-sha256", "x509-trust-validate", '
+                '"validation-workspace", "cms-validation", "cms-verify-digest-sha256", "x509-certificate-read", '
                 '"x509-crl-resolve", "x509-crl-index", "x509-path-discover", "piv-object-security", '
                 '"twic-object-chuid-signed", "x509-trust-anchor-info", "x509-signature-native-message", '
                 '"x509-signature-native-digest", "rsa2048-pkcs1v15-verify-sha256", "sha256"]\n'

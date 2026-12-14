@@ -128,8 +128,7 @@ static TC_TLV_result extended_key_usage_permits(TC_bytes value, const tc_x509_pa
     const TC_bytes oid = workspace->oids[i];
     if (tc_pki_work_charge(work, oid.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    if ((!usage->inhibit_any_purpose && oid.length == sizeof any_eku &&
-         !memcmp(oid.data, any_eku, sizeof any_eku)) ||
+    if ((!usage->inhibit_any_purpose && tc_pki_equal(oid, (TC_bytes){any_eku, sizeof any_eku})) ||
         tc_pki_equal(oid, usage->purpose))
       *permitted = 1;
   }

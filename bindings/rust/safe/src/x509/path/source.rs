@@ -14,15 +14,20 @@ use tiny_crypto_c_sys as sys;
 /// Failure to retrieve a record from a certificate source.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SourceError {
+    /// The source could not supply the requested certificate.
     Read,
+    /// A configured resource bound was reached.
     Limit,
+    /// The source or algorithm cannot support this request.
     Unsupported,
 }
 
 /// An error reading the source or building the path.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SourcePathError {
+    /// Source callback failed during certificate discovery.
     Source(SourceError),
+    /// Certificate path processing failed.
     Path(Error),
 }
 
@@ -49,6 +54,7 @@ impl core::error::Error for SourcePathError {}
 pub struct SourceBudget<'a>(&'a mut usize);
 
 impl SourceBudget<'_> {
+    /// Return how much work remains available for source reads.
     pub fn remaining(&self) -> usize {
         *self.0
     }
@@ -70,7 +76,9 @@ impl SourceBudget<'_> {
 /// Each callback starts with one work unit already charged. Charge any
 /// additional storage work before doing it. Callbacks must not panic.
 pub trait CertificateSource {
+    /// Return the number of candidate certificates available from the source.
     fn candidate_count(&self) -> usize;
+    /// Return the number of trust anchors available from the source.
     fn anchor_count(&self) -> usize;
 
     /// Return a candidate certificate in DER. Candidates carry no trust.
@@ -158,10 +166,12 @@ impl<'a, 'scratch, S: CertificateSource + ?Sized> SourceCall<'a, 'scratch, S> {
         remaining: *mut usize,
         out: *mut sys::TC_bytes,
     ) -> sys::TC_TLV_result {
-        // The synchronous search lends this adapter, work counter and output.
+        // SAFETY: The synchronous search lends this adapter, work counter and output.
         let call = unsafe { &*context.cast::<Self>() };
         call.read(
+            // SAFETY: The search lends the counter exclusively while waiting for the source.
             unsafe { &mut *remaining },
+            // SAFETY: The candidate slot is writable but may not yet contain a certificate.
             unsafe { &mut *out.cast::<MaybeUninit<_>>() },
             |source, work| {
                 if index >= call.counts[0] {
@@ -178,10 +188,12 @@ impl<'a, 'scratch, S: CertificateSource + ?Sized> SourceCall<'a, 'scratch, S> {
         remaining: *mut usize,
         out: *mut sys::TC_X509_store_anchor,
     ) -> sys::TC_TLV_result {
-        // The synchronous search lends this adapter, work counter and output.
+        // SAFETY: The synchronous search lends this adapter, work counter and output.
         let call = unsafe { &*context.cast::<Self>() };
         call.read(
+            // SAFETY: The counter is lent exclusively to this source invocation.
             unsafe { &mut *remaining },
+            // SAFETY: The source receives separate storage for a possibly uninitialized result.
             unsafe { &mut *out.cast::<MaybeUninit<_>>() },
             |source, work| {
                 if index >= call.counts[1] {
@@ -242,6 +254,7 @@ where
     let native_source = call.native();
     let native_options = options.native(signed_der_provider(&mut verify));
     let native_search = search.native();
+    // SAFETY: The source adapter and validation provider stay live until path building returns.
     let report = read_native(|out| unsafe {
         sys::TC_X509_path_build(
             span(target),
@@ -256,7 +269,7 @@ where
         call.error()
             .map_or(SourcePathError::Path(error), SourcePathError::Source)
     })?;
-    // The report borrows only the workspaces and inputs with lifetime 'a.
+    // SAFETY: The report borrows only the workspaces and inputs with lifetime 'a.
     unsafe {
         decode_discovered_path(
             report,

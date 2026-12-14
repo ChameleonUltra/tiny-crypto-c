@@ -46,7 +46,7 @@ fn piv_properties_borrow_the_template() {
 
 #[cfg(tc_capability = "twic-application")]
 #[test]
-fn twic_recognizes_both_profiles_and_requires_compatibility_for_unknown_subversion() {
+fn twic_recognizes_legacy_and_both_nexgen_subversions() {
     use tiny_crypto_rust::{
         piv::{read_twic_application, CardProfile, TwicCompatibility},
         Error,
@@ -57,10 +57,21 @@ fn twic_recognizes_both_profiles_and_requires_compatibility_for_unknown_subversi
         read_twic_application(&data, strict).unwrap().profile,
         CardProfile::TwicNexgen
     );
+    data[14] = 4;
+    for compatibility in [strict, TwicCompatibility::LegacyVersionOne] {
+        let application = read_twic_application(&data, compatibility).unwrap();
+        assert_eq!(application.profile, CardProfile::TwicNexgen);
+        assert_eq!(application.version, [1, 4]);
+    }
     data[14] = 1;
     assert_eq!(
         read_twic_application(&data, strict).unwrap().profile,
         CardProfile::TwicLegacy
+    );
+    data[14] = 4;
+    assert_eq!(
+        read_twic_application(&data, strict).unwrap().profile,
+        CardProfile::TwicNexgen
     );
     data[14] = 7;
     assert_eq!(

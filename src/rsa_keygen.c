@@ -140,7 +140,7 @@ static uint32_t tc_rsa_keygen_inverse_65537(uint32_t value)
 /* Derive n and d = e^-1 mod LCM(p-1, q-1) from retained prime bytes
  * (FIPS 186-5 A.1.1 3). scratch has 6n+2 limbs, n = 2 * prime_length / limb
  * size. Every step runs in time that depends only on the key size. Returns 0
- * when d <= 2^(nlen/2); the caller then generates new primes. Results remain
+ * when d <= 2^(nlen/2). The caller then generates new primes. Results remain
  * in scratch until publication. */
 static int tc_rsa_keygen_derive(const uint8_t* p_bytes, const uint8_t* q_bytes, size_t prime_length,
                                 tc_mp_word* scratch, tc_mp_word** modulus_out, tc_mp_word** d_out)
@@ -298,146 +298,178 @@ static TC_RSA_result tc_rsa_keygen_stop(TC_RSA_keygen_state* state, TC_RSA_resul
   return result;
 }
 
-static TC_RSA_result tc_rsa_keygen_random(TC_RSA_keygen_state* state, TC_random_fn random,
-                                          void* context, uint8_t* output, size_t length)
+static TC_RSA_result tc_rsa_keygen_random(TC_RSA_keygen_state* state, TC_random_source random,
+                                          uint8_t* output, size_t length)
 {
   if (state->random_requests == state->random_limit)
     return TC_RSA_LIMIT;
   ++state->random_requests;
-  return random(context, output, length) == TC_OK ? TC_RSA_OK : TC_RSA_ERROR;
+  return random.fill(random.context, output, length) == TC_OK ? TC_RSA_OK : TC_RSA_ERROR;
 }
 
-static TC_RSA_result tc_rsa_keygen_step(TC_RSA_keygen_state* state, TC_random_fn random,
-                                        void* random_context, TC_RSA_cancel_fn cancel,
-                                        void* cancel_context, uint32_t* work)
+/* The first modulus-width region holds the encoded candidates between
+ * steps. Arithmetic scratch after it can be cleared independently. */
+typedef struct {
+  uint8_t* p;
+  uint8_t* q;
+  TC_RSA_word* scratch;
+  size_t prime_length;
+  size_t prime_words;
+} tc_rsa_keygen_layout;
+
+static void tc_rsa_keygen_restart(TC_RSA_keygen_state* state, const tc_rsa_keygen_layout* layout,
+                                  uint16_t phase)
 {
-  if (!work)
+  state->phase = phase;
+  state->rounds = 0;
+  const size_t words = TC_RSA_KEYGEN_WORKSPACE_WORDS(layout->prime_length * 16);
+  TC_secure_zero(layout->scratch, (words - 2 * layout->prime_words) * sizeof *layout->scratch);
+}
+
+static TC_RSA_result tc_rsa_keygen_candidate(TC_RSA_keygen_state* state, TC_random_source random,
+                                             const tc_rsa_keygen_layout* layout)
+{
+  const size_t length = layout->prime_length;
+  uint8_t* candidate = state->phase == TC_RSA_KEYGEN_P_NEW ? layout->p : layout->q;
+  ++state->candidates;
+  TC_RSA_result status = tc_rsa_keygen_random(state, random, candidate, length);
+  if (status != TC_RSA_OK)
+    return status;
+  candidate[0] |= 0xc0u;
+  candidate[length - 1] |= 1u;
+  /* A rejected candidate leaves the phase unchanged for the next draw. */
+  if (!tc_rsa_keygen_candidate_filter(candidate, length))
+    return TC_RSA_OK;
+  if (state->phase == TC_RSA_KEYGEN_Q_NEW) {
+    const size_t h = layout->prime_words;
+    TC_RSA_word* scratch = layout->scratch;
+    tc_mp_from_be(scratch, layout->p, length);
+    tc_mp_from_be(scratch + h, layout->q, length);
+    const int far_apart = tc_rsa_factors_far_apart(scratch, scratch + h, h, scratch + 2 * h);
+    TC_secure_zero(scratch, 5 * h * sizeof *scratch);
+    if (!far_apart)
+      return TC_RSA_OK;
+  }
+  state->phase =
+      state->phase == TC_RSA_KEYGEN_P_NEW ? TC_RSA_KEYGEN_P_PREPARE : TC_RSA_KEYGEN_Q_PREPARE;
+  return TC_RSA_OK;
+}
+
+static void tc_rsa_keygen_prepare(TC_RSA_keygen_state* state, const tc_rsa_keygen_layout* layout)
+{
+  const int first = state->phase == TC_RSA_KEYGEN_P_PREPARE;
+  const size_t h = layout->prime_words;
+  TC_RSA_word* scratch = layout->scratch;
+  tc_mp_from_be(scratch, first ? layout->p : layout->q, layout->prime_length);
+  state->twos = (uint16_t)tc_mp_miller_rabin_prepare(scratch, h, scratch + 2 * h);
+  state->rounds = 0;
+  state->phase = first ? TC_RSA_KEYGEN_P_ROUND : TC_RSA_KEYGEN_Q_ROUND;
+}
+
+static TC_RSA_result tc_rsa_keygen_round(TC_RSA_keygen_state* state, TC_random_source random,
+                                         const tc_rsa_keygen_layout* layout)
+{
+  const size_t h = layout->prime_words;
+  TC_RSA_word* scratch = layout->scratch;
+  TC_RSA_word* base = scratch + h;
+  uint8_t* temporary = (uint8_t*)(scratch + 8 * h);
+  TC_RSA_result status = tc_rsa_keygen_random(state, random, temporary, layout->prime_length);
+  if (status != TC_RSA_OK)
+    return status;
+  const int first = state->phase == TC_RSA_KEYGEN_P_ROUND;
+  const TC_bytes candidate = {first ? layout->p : layout->q, layout->prime_length};
+  if (!tc_rsa_witness_sample(base, temporary, candidate, layout->prime_length, scratch, h,
+                             scratch + 7 * h))
+    return TC_RSA_OK;
+  if (!tc_mp_miller_rabin_round(scratch, base, h, state->twos, scratch + 2 * h)) {
+    tc_rsa_keygen_restart(state, layout, first ? TC_RSA_KEYGEN_P_NEW : TC_RSA_KEYGEN_Q_NEW);
+  } else if (++state->rounds == TC_RSA_VALIDATION_ROUNDS) {
+    if (first)
+      tc_rsa_keygen_restart(state, layout, TC_RSA_KEYGEN_Q_NEW);
+    else
+      state->phase = TC_RSA_KEYGEN_DERIVE;
+  }
+  return TC_RSA_OK;
+}
+
+static int tc_rsa_keygen_publish(TC_RSA_keygen_state* state, const tc_rsa_keygen_layout* layout)
+{
+  TC_RSA_word *modulus_words, *d_words;
+  const size_t length = layout->prime_length;
+  if (!tc_rsa_keygen_derive(layout->p, layout->q, length, layout->scratch, &modulus_words,
+                            &d_words)) {
+    /* FIPS 186-5 A.1.1 3: d <= 2^(nlen/2) requires new primes. */
+    tc_rsa_keygen_restart(state, layout, TC_RSA_KEYGEN_P_NEW);
+    return 0;
+  }
+  tc_mp_to_be(state->output.modulus.data, modulus_words, 2 * length);
+  state->output.exponent.data[0] = 1;
+  state->output.exponent.data[1] = 0;
+  state->output.exponent.data[2] = 1;
+  tc_mp_to_be(state->output.d.data, d_words, 2 * length);
+  memcpy(state->output.p.data, layout->p, length);
+  memcpy(state->output.q.data, layout->q, length);
+  return 1;
+}
+
+static TC_RSA_result tc_rsa_keygen_step(TC_RSA_keygen_state* state, TC_random_source random,
+                                        TC_RSA_cancel_fn cancel, void* cancel_context,
+                                        uint32_t* work)
+{
+  if (!state || !random.fill || state->marker != TC_RSA_KEYGEN_MARKER)
     return TC_RSA_ARGUMENT;
-  uint32_t max_work = *work;
-#define TC_RSA_KEYGEN_RETURN(value)                                                                \
-  do {                                                                                             \
-    TC_RSA_result tc_rsa_keygen_result = (value);                                                  \
-    *work = max_work;                                                                              \
-    return tc_rsa_keygen_result;                                                                   \
-  } while (0)
-  if (!state || !random || state->marker != TC_RSA_KEYGEN_MARKER)
-    TC_RSA_KEYGEN_RETURN(TC_RSA_ARGUMENT);
   const size_t bits = tc_rsa_keygen_bits(state);
   if (!TC_RSA_workspace_words(TC_RSA_OPERATION_KEYGEN, bits))
-    TC_RSA_KEYGEN_RETURN(TC_RSA_ARGUMENT);
-  if (state->phase < TC_RSA_KEYGEN_P_NEW || state->phase > TC_RSA_KEYGEN_DERIVE)
-    TC_RSA_KEYGEN_RETURN(tc_rsa_keygen_stop(state, TC_RSA_ARGUMENT));
-  const size_t length = bits / 8, prime_length = length / 2;
-  const size_t n = length / sizeof(TC_RSA_word), h = n / 2;
-  const size_t required = TC_RSA_KEYGEN_WORKSPACE_WORDS(bits);
-  if (!state->workspace.words || state->workspace.capacity < required)
-    TC_RSA_KEYGEN_RETURN(tc_rsa_keygen_stop(state, TC_RSA_ARGUMENT));
+    return TC_RSA_ARGUMENT;
+  if (state->phase < TC_RSA_KEYGEN_P_NEW || state->phase > TC_RSA_KEYGEN_DERIVE ||
+      !state->workspace.words || state->workspace.capacity < TC_RSA_KEYGEN_WORKSPACE_WORDS(bits))
+    return tc_rsa_keygen_stop(state, TC_RSA_ARGUMENT);
+  const size_t prime_length = bits / 16;
+  const size_t h = prime_length / sizeof(TC_RSA_word);
   uint8_t* p = (uint8_t*)state->workspace.words;
-  uint8_t* q = p + prime_length;
-  TC_RSA_word* scratch = state->workspace.words + n;
+  const tc_rsa_keygen_layout layout = {p, p + prime_length, state->workspace.words + 2 * h,
+                                       prime_length, h};
   const uint32_t candidate_work = (uint32_t)prime_length + 54;
   const uint32_t setup_work = UINT32_C(24) * (uint32_t)prime_length + 3;
   const uint32_t round_work = UINT32_C(24) * (uint32_t)prime_length + 2;
+
+  /* Check cancellation once per draw or round. An accepted draw can advance
+   * directly through preparation and its first round in the same iteration. */
   for (;;) {
     if (cancel && cancel(cancel_context))
-      TC_RSA_KEYGEN_RETURN(tc_rsa_keygen_stop(state, TC_RSA_CANCELLED));
+      return tc_rsa_keygen_stop(state, TC_RSA_CANCELLED);
     if (state->phase == TC_RSA_KEYGEN_P_NEW || state->phase == TC_RSA_KEYGEN_Q_NEW) {
       if (state->candidates == state->candidate_limit)
-        TC_RSA_KEYGEN_RETURN(tc_rsa_keygen_stop(state, TC_RSA_LIMIT));
-      if (max_work < candidate_work)
-        TC_RSA_KEYGEN_RETURN(TC_RSA_IN_PROGRESS);
-      max_work -= candidate_work;
-      ++state->candidates;
-      uint8_t* candidate = state->phase == TC_RSA_KEYGEN_P_NEW ? p : q;
-      TC_RSA_result status =
-          tc_rsa_keygen_random(state, random, random_context, candidate, prime_length);
+        return tc_rsa_keygen_stop(state, TC_RSA_LIMIT);
+      if (*work < candidate_work)
+        return TC_RSA_IN_PROGRESS;
+      *work -= candidate_work;
+      TC_RSA_result status = tc_rsa_keygen_candidate(state, random, &layout);
       if (status != TC_RSA_OK)
-        TC_RSA_KEYGEN_RETURN(tc_rsa_keygen_stop(state, status));
-      candidate[0] |= 0xc0u;
-      candidate[prime_length - 1] |= 1u;
-      if (!tc_rsa_keygen_candidate_filter(candidate, prime_length))
-        continue;
-      if (state->phase == TC_RSA_KEYGEN_Q_NEW) {
-        tc_mp_from_be(scratch, p, prime_length);
-        tc_mp_from_be(scratch + h, q, prime_length);
-        const int far_apart = tc_rsa_factors_far_apart(scratch, scratch + h, h, scratch + 2 * h);
-        TC_secure_zero(scratch, 5 * h * sizeof *scratch);
-        if (!far_apart)
-          continue;
-      }
-      state->phase =
-          state->phase == TC_RSA_KEYGEN_P_NEW ? TC_RSA_KEYGEN_P_PREPARE : TC_RSA_KEYGEN_Q_PREPARE;
+        return tc_rsa_keygen_stop(state, status);
     }
     if (state->phase == TC_RSA_KEYGEN_P_PREPARE || state->phase == TC_RSA_KEYGEN_Q_PREPARE) {
-      if (max_work < setup_work)
-        TC_RSA_KEYGEN_RETURN(TC_RSA_IN_PROGRESS);
-      max_work -= setup_work;
-      const uint8_t* candidate = state->phase == TC_RSA_KEYGEN_P_PREPARE ? p : q;
-      tc_mp_from_be(scratch, candidate, prime_length);
-      state->twos = (uint16_t)tc_mp_miller_rabin_prepare(scratch, h, scratch + 2 * h);
-      state->rounds = 0;
-      state->phase =
-          state->phase == TC_RSA_KEYGEN_P_PREPARE ? TC_RSA_KEYGEN_P_ROUND : TC_RSA_KEYGEN_Q_ROUND;
+      if (*work < setup_work)
+        return TC_RSA_IN_PROGRESS;
+      *work -= setup_work;
+      tc_rsa_keygen_prepare(state, &layout);
     }
     if (state->phase == TC_RSA_KEYGEN_P_ROUND || state->phase == TC_RSA_KEYGEN_Q_ROUND) {
-      if (max_work < round_work)
-        TC_RSA_KEYGEN_RETURN(TC_RSA_IN_PROGRESS);
-      max_work -= round_work;
-      TC_RSA_word* base = scratch + h;
-      TC_RSA_word* temporary = scratch + 8 * h;
-      TC_RSA_result status =
-          tc_rsa_keygen_random(state, random, random_context, (uint8_t*)temporary, prime_length);
+      if (*work < round_work)
+        return TC_RSA_IN_PROGRESS;
+      *work -= round_work;
+      TC_RSA_result status = tc_rsa_keygen_round(state, random, &layout);
       if (status != TC_RSA_OK)
-        TC_RSA_KEYGEN_RETURN(tc_rsa_keygen_stop(state, status));
-      const uint8_t* candidate_bytes = state->phase == TC_RSA_KEYGEN_P_ROUND ? p : q;
-      if (!tc_rsa_witness_sample(base, (uint8_t*)temporary,
-                                 (TC_bytes){candidate_bytes, prime_length}, prime_length, scratch,
-                                 h, scratch + 7 * h))
-        continue;
-      if (!tc_mp_miller_rabin_round(scratch, base, h, state->twos, scratch + 2 * h)) {
-        state->phase =
-            state->phase == TC_RSA_KEYGEN_P_ROUND ? TC_RSA_KEYGEN_P_NEW : TC_RSA_KEYGEN_Q_NEW;
-        state->rounds = 0;
-        TC_secure_zero(scratch, (6 * n + 2) * sizeof *scratch);
-        continue;
-      }
-      if (++state->rounds != TC_RSA_VALIDATION_ROUNDS)
-        continue;
-      if (state->phase == TC_RSA_KEYGEN_P_ROUND) {
-        state->phase = TC_RSA_KEYGEN_Q_NEW;
-        state->rounds = 0;
-        TC_secure_zero(scratch, (6 * n + 2) * sizeof *scratch);
-        continue;
-      }
-      state->phase = TC_RSA_KEYGEN_DERIVE;
+        return tc_rsa_keygen_stop(state, status);
     }
     if (state->phase == TC_RSA_KEYGEN_DERIVE) {
-      /* Deriving n and d costs one setup step of work. */
-      if (max_work < setup_work)
-        TC_RSA_KEYGEN_RETURN(TC_RSA_IN_PROGRESS);
-      max_work -= setup_work;
-      TC_RSA_word *modulus_words, *d_words;
-      const int d_large =
-          tc_rsa_keygen_derive(p, q, prime_length, scratch, &modulus_words, &d_words);
-      if (!d_large) {
-        /* FIPS 186-5 A.1.1 3: d <= 2^(nlen/2) requires new primes. */
-        state->phase = TC_RSA_KEYGEN_P_NEW;
-        state->rounds = 0;
-        TC_secure_zero(scratch, (6 * n + 2) * sizeof *scratch);
-        continue;
-      }
-      tc_mp_to_be(state->output.modulus.data, modulus_words, length);
-      state->output.exponent.data[0] = 1;
-      state->output.exponent.data[1] = 0;
-      state->output.exponent.data[2] = 1;
-      tc_mp_to_be(state->output.d.data, d_words, length);
-      memcpy(state->output.p.data, p, prime_length);
-      memcpy(state->output.q.data, q, prime_length);
-      TC_RSA_keygen_clear(state);
-      TC_RSA_KEYGEN_RETURN(TC_RSA_OK);
+      if (*work < setup_work)
+        return TC_RSA_IN_PROGRESS;
+      *work -= setup_work;
+      if (tc_rsa_keygen_publish(state, &layout))
+        return tc_rsa_keygen_stop(state, TC_RSA_OK);
     }
   }
-#undef TC_RSA_KEYGEN_RETURN
 }
 
 TC_RSA_result TC_RSA_keygen_step(TC_RSA_keygen_state* state, TC_random_source random,
@@ -447,8 +479,7 @@ TC_RSA_result TC_RSA_keygen_step(TC_RSA_keygen_state* state, TC_random_source ra
   if (!work)
     return TC_RSA_ARGUMENT;
   uint32_t available = work->remaining;
-  TC_RSA_result result =
-      tc_rsa_keygen_step(state, random.fill, random.context, cancel, cancel_context, &available);
+  TC_RSA_result result = tc_rsa_keygen_step(state, random, cancel, cancel_context, &available);
   work->remaining = available;
   return result;
 }

@@ -1,6 +1,16 @@
 tests/vectors/** -text
+/assets/*/*.p7b binary
+/assets/*/*.p7c binary
+/assets/*/*.crt binary
+/assets/*/SHA256SUMS text eol=lf
+tests/vectors/twic/scqtl/**/*.bin binary
+tests/vectors/twic/scqtl/**/*.[cC][sS][vV] binary
 tests/fuzz/** -text
 /src/unicode_data.inc text eol=lf
 /.github export-ignore
 /tests export-ignore
-/tools export-ignore
+/bindings/rust/safe/tests export-ignore
+/tools/** export-ignore
+/tools/stage_embedded_package.py -export-ignore
+/tools/select_sources.py -export-ignore
+/tools/feature_registry.py -export-ignore

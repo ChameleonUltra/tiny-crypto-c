@@ -12,7 +12,7 @@ impl<const S: usize> AesKey<S> {
 
     fn expand(key: &[u8]) -> Result<Self, Error> {
         let mut schedule = Self([0; S]);
-        // The writable schedule belongs to this call and is separate from the key.
+        // SAFETY: The writable schedule belongs to this call and is separate from the key.
         status(unsafe { sys::tc_aes_binding_key_init(buffer(&mut schedule.0), span(key)) })?;
         Ok(schedule)
     }
@@ -20,7 +20,7 @@ impl<const S: usize> AesKey<S> {
 
 impl<const S: usize> Drop for AesKey<S> {
     fn drop(&mut self) {
-        // This object owns the complete writable schedule.
+        // SAFETY: This object owns the complete writable schedule.
         unsafe { sys::TC_secure_zero(self.0.as_mut_ptr().cast(), S) }
     }
 }

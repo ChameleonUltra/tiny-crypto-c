@@ -5,41 +5,12 @@
  * mandatory object and copy checks. The certificate, signed object and
  * secure messaging phases live in their own files. */
 #include <tiny_crypto/piv_card_check.h>
-#if TC_ENABLE_PIV_CARD_CHECK
-#include "x509_time_internal.h"
-#include "internal.h"
-#include "piv_card_check_internal.h"
+#if TC_PIV_NEEDS_CARD_CHUID_PROFILE
 #include "twic_card_check_internal.h"
-#include "twic_profile_internal.h"
-#include <string.h>
-
-static int context_complete(const TC_validation_context* context)
-{
-  return context && context->options && context->workspace && context->workspace->path &&
-         context->trust.certificates && context->trust.crls;
-}
-
-static int buffer_valid(TC_buffer buffer)
-{
-  return buffer.data || !buffer.capacity;
-}
 
 static int piv_application_profile(TC_PIV_card_profile profile)
 {
   return profile == TC_PIV_CARD || profile == TC_PIVI_CARD || profile == TC_CIV_CARD;
-}
-
-/* The credential profile fits the inventory application: PIV, PIV-I, and CIV
- * read the PIV application. tc_twic_check_profile_fits covers TWIC. */
-static int profile_fits(TC_PIV_card_profile profile, const TC_PIV_inventory* inventory)
-{
-  if (piv_application_profile(profile))
-    return inventory->link.application == TC_PIV_APPLICATION_PIV;
-#if TC_ENABLE_TWIC
-  return tc_twic_check_profile_fits(profile, inventory);
-#else
-  return 0;
-#endif
 }
 
 static int piv_card_chuid_valid(TC_PIV_CHUID_profile chuid)
@@ -65,6 +36,38 @@ TC_TLV_result TC_PIV_card_chuid_profile(TC_PIV_application_id application,
     return TC_TLV_ARGUMENT;
   *out = piv_card_chuid;
   return TC_TLV_OK;
+}
+#endif
+
+#if TC_ENABLE_PIV_CARD_CHECK
+#include "x509_time_internal.h"
+#include "internal.h"
+#include "piv_card_check_internal.h"
+#include "twic_profile_internal.h"
+#include <string.h>
+
+static int context_complete(const TC_validation_context* context)
+{
+  return context && context->options && context->workspace && context->workspace->path &&
+         context->trust.certificates && context->trust.crls;
+}
+
+static int buffer_valid(TC_buffer buffer)
+{
+  return buffer.data || !buffer.capacity;
+}
+
+/* The credential profile fits the inventory application: PIV, PIV-I, and CIV
+ * read the PIV application. tc_twic_check_profile_fits covers TWIC. */
+static int profile_fits(TC_PIV_card_profile profile, const TC_PIV_inventory* inventory)
+{
+  if (piv_application_profile(profile))
+    return inventory->link.application == TC_PIV_APPLICATION_PIV;
+#if TC_ENABLE_TWIC
+  return tc_twic_check_profile_fits(profile, inventory);
+#else
+  return 0;
+#endif
 }
 
 static int objects_valid(const TC_PIV_object* objects, size_t count)

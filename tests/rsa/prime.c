@@ -323,7 +323,7 @@ TC_TEST(primality_vectors)
   }
   munit_assert_int(ferror(file), ==, 0);
   munit_assert_int(fclose(file), ==, 0);
-  munit_assert_size(count, >, 0);
+  tc_test_report_records(count);
   return MUNIT_OK;
 }
 

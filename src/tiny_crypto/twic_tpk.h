@@ -15,10 +15,12 @@
 extern "C" {
 #endif
 enum { TC_TWIC_TPK_BYTES = 16 };
+/** TWIC privacy key material. Limit its lifetime and clear storage after use. */
 typedef struct {
   uint8_t key[TC_TWIC_TPK_BYTES];
 } TC_TWIC_tpk;
 #if TC_ENABLE_TWIC_TPK
+/** Selects the representation of a TWIC privacy key object. */
 typedef enum {
   TC_TWIC_TPK_CARD,
   TC_TWIC_TPK_BARCODE_HEX,
@@ -27,7 +29,7 @@ typedef enum {
 
 #if TC_FORMAT_SELECTED(TWIC_TPK_CARD) || TC_FORMAT_SELECTED(TWIC_TPK_BARCODE) ||                   \
     TC_FORMAT_SELECTED(TWIC_TPK_CONTENTS)
-/* Read the TWIC Privacy Key from a complete DFC101 container, its
+/** Read the TWIC Privacy Key from a complete DFC101 container, its
  * hexadecimal ZTA barcode field or its C0/C1/C2 contents (TWIC Part 2 v5
  * sections 4.6.2 and 4.9). CONTENTS starts at the C0 field after application
  * framing has been removed. Barcode mode also accepts the transposed DCF101
@@ -45,7 +47,7 @@ TC_TLV_result TC_TWIC_tpk_read(TC_bytes input, TC_TWIC_tpk_encoding encoding, TC
 #endif
 #endif
 #if TC_TWIC_OBJECT_ENCRYPT
-/* Encrypt a TWIC private object in place with AES-128 ECB under the TPK and
+/** Encrypt a TWIC private object in place with AES-128 ECB under the TPK and
  * PKCS#7 padding (TWIC Part 2 v5 sections 4.4.1 and 4.6.4). buffer.capacity
  * must hold plaintext_length plus its padding, so a
  * block-aligned object grows by a full block. key, the buffer capacity and
@@ -60,7 +62,7 @@ TC_status TC_TWIC_object_encrypt(const TC_TWIC_tpk* key, TC_buffer buffer, size_
                                  size_t* ciphertext_length);
 #endif
 #if TC_TWIC_OBJECT_DECRYPT
-/* Decrypt a complete enciphered BC value in place and check its PKCS#7
+/** Decrypt a complete enciphered BC value in place and check its PKCS#7
  * padding in constant time (TWIC Part 2 v5 sections 4.4.1 and 4.6.4). On TC_OK,
  * plaintext_length excludes the padding and the removed padding bytes are
  * wiped. key, buffer and plaintext_length must be disjoint. Authenticate the

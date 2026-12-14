@@ -12,12 +12,13 @@ use crate::{
     cms::path::trust::Options as CmsOptions,
     piv::{
         certificate_profile::Profile,
-        chuid_authentication::{self, check_binding, AuthenticatedChuid},
+        chuid_authentication::{self, check_binding, AuthenticatedChuid, ChuidIdentity},
         objects::{
             certificate::{self, EncodedCertificate, ReadProfile},
             ChuidProfile, ContainerEncoding,
         },
-        security_authentication, CardProfile,
+        security_authentication::{self, UNSIGNED_CHUID_CONTAINER},
+        CardProfile,
     },
     x509::{trust::Context, PublicKey, PublicKeyKind, SignatureBudget, SignatureInput, UtcTime},
     Entropy, Error,
@@ -47,19 +48,27 @@ const SECURITY: &[u8] = &[0xdf, 0xc1, 0x0f];
 
 /// Caller-selected trust sources and CMS policy.
 pub struct Policy<'input> {
+    /// Trust context for the card authentication certificate.
     pub card: &'input Context<'input>,
+    /// Trust policy for signed card content.
     pub content: &'input Context<'input>,
+    /// Verification policy for CMS signatures.
     pub cms: CmsOptions,
 }
 
 /// Caller-owned responses for this transaction.
 pub struct LiveReads<'input> {
+    /// Storage for the signed TWIC CHUID read from the card.
     pub twic_signed_chuid: &'input mut [u8],
+    /// Storage for the unsigned TWIC CHUID read from the card.
     pub twic_unsigned_chuid: &'input mut [u8],
+    /// Storage for the TWIC fingerprint object read from the card.
     pub twic_fingerprint: &'input mut [u8],
+    /// Storage for the TWIC Security Object read from the card.
     pub twic_security: &'input mut [u8],
     /// Reused for the PIV SELECT response before retaining the signed CHUID.
     pub piv_signed_chuid: &'input mut [u8],
+    /// Storage for the PIV authentication certificate read from the card.
     pub piv_certificate: &'input mut [u8],
     /// Needed only when CMS encodes the LDS data in multiple BER chunks.
     pub joined_lds: &'input mut [u8],
@@ -68,6 +77,7 @@ pub struct LiveReads<'input> {
 /// Storage and policy for checking the signed fingerprint already read by the transaction.
 #[cfg(tc_legacy_live_biometric)]
 pub struct Fingerprint<'input, 'key> {
+    /// Key used to process the protected TWIC biometric.
     pub privacy_key: &'key PrivacyKey,
     /// Space for the full encrypted BC value including padding. The receipt
     /// borrows the decoded record. Clear this buffer after use, including after errors.
@@ -87,10 +97,12 @@ pub struct LiveCredential<'input> {
 }
 
 impl<'input> LiveCredential<'input> {
+    /// Return the authenticated credential for this card exchange.
     pub const fn credential(&self) -> &AuthenticatedCredential<'input> {
         &self.credential
     }
 
+    /// Return the authenticated CHUID from the PIV application.
     pub const fn piv_chuid(&self) -> &AuthenticatedChuid<'input> {
         &self.piv_chuid
     }
@@ -229,7 +241,7 @@ impl<T: Transport> Link<'_, T> {
         let unsigned = self.read_legacy_object(
             TWIC_APPLICATION,
             UNSIGNED_CHUID,
-            0x3002,
+            UNSIGNED_CHUID_CONTAINER,
             reads.twic_unsigned_chuid,
         )?;
         let fingerprint = self.read_legacy_object(
@@ -300,12 +312,12 @@ impl<T: Transport> Link<'_, T> {
             .map_err(AuthenticationError::Chuid)?,
             Check::PivChuid,
         )?;
-        // Some Legacy certificates omit the GUID. Compare both authenticated CHUIDs too.
-        if piv_chuid.chuid().fascn != checked.chuid.chuid().fascn
-            || piv_chuid.chuid().card_uuid != checked.chuid.chuid().card_uuid
-        {
-            return Err(AuthenticationError::Chuid(Error::Invalid));
-        }
+        ChuidIdentity::from(checked.chuid.chuid())
+            .check(
+                &ChuidIdentity::from(piv_chuid.chuid()),
+                execution.signature_work,
+            )
+            .map_err(AuthenticationError::Chuid)?;
 
         let security = accepted(
             security_authentication::authenticate(
@@ -325,7 +337,7 @@ impl<T: Transport> Link<'_, T> {
         )?;
         for (container, value) in [
             (0x3000, twic.value),
-            (0x3002, unsigned.value),
+            (UNSIGNED_CHUID_CONTAINER, unsigned.value),
             (FINGERPRINT_ID, fingerprint.value),
         ] {
             match_digest(&security, container, value, execution.signature_work).map_err(

@@ -32,6 +32,8 @@ typedef struct {
   /* legacy selects TWIC sub-version 01 (Legacy) in place of 03 (NEXGEN). */
   uint8_t algorithm, reference, pss, legacy, request[512], reply[512], saved_reply[512];
   size_t request_length, reply_length, reply_offset, saved_length;
+  const uint8_t* expected_challenge;
+  size_t expected_challenge_length;
   size_t calls, signatures, fail_at;
   CardMode mode;
   TC_TWIC_CCL_store* replacement_store;
@@ -83,6 +85,10 @@ static void make_reply(SyntheticCard* card)
   munit_assert_memory_equal(header_length, card->request, header);
   const uint8_t* challenge = card->request + header_length;
   const size_t challenge_length = card->request_length - header_length;
+  if (card->expected_challenge) {
+    munit_assert_size(challenge_length, ==, card->expected_challenge_length);
+    munit_assert_memory_equal(challenge_length, challenge, card->expected_challenge);
+  }
   EVP_PKEY_CTX* signer = EVP_PKEY_CTX_new(card->key, NULL);
   uint8_t signature[384];
   size_t length = sizeof signature;

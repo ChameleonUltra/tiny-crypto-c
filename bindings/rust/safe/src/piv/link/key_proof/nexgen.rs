@@ -12,9 +12,12 @@ pub enum NexgenRoute {
     PivAlternate,
 }
 
-/// RSA-2048 padding for the SHA-256 challenge digest.
+/// Card Authentication algorithm used by the NEXGEN card.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum NexgenPadding {
+pub enum NexgenAlgorithm {
+    /// ECDSA P-384 over the SHA-384 digest of the random message.
+    #[cfg(tc_twic_nexgen_key_proof_ecdsa_p384)]
+    EcdsaP384,
     /// EMSA-PKCS1-v1_5.
     #[cfg(tc_twic_nexgen_key_proof_v15)]
     Pkcs1v15,
@@ -23,18 +26,20 @@ pub enum NexgenPadding {
     Pss,
 }
 
-/// Proof request for TWIC NEXGEN Card Authentication (9E07).
+/// Proof request for TWIC NEXGEN Card Authentication (RSA-2048 or P-384).
 pub struct NexgenRequest<'cert, 'der> {
     /// Validate trust, revocation, and the certificate's binding to the card before proof.
     pub certificate: &'cert Certificate<'der>,
+    /// Application to use for the possession check.
     pub route: NexgenRoute,
-    pub padding: NexgenPadding,
+    /// Algorithm expected from the certificate and card.
+    pub algorithm: NexgenAlgorithm,
 }
 
 impl<T: Transport> Link<'_, T> {
     /// Prove TWIC NEXGEN Card Authentication using the selected application.
-    /// The proof hashes 127 fresh random bytes with SHA-256 before sending the
-    /// RSA-2048 challenge, as required by TWIC Part 3 v4 section 4.4.4.
+    /// The proof hashes 127 fresh random bytes with SHA-256 for RSA-2048 or
+    /// SHA-384 for ECDSA P-384 before sending the challenge.
     /// Supply a cryptographic entropy source and verify the digest, signature,
     /// algorithm, and certificate key together in the panic-free callback.
     /// A transport failure stops the link and clears the proof scratch.
@@ -57,11 +62,19 @@ impl<T: Transport> Link<'_, T> {
                     sys::TC_TWIC_nexgen_proof_route_TC_TWIC_NEXGEN_PROOF_PIV_ALTERNATE
                 }
             },
-            rsa_padding: match request.padding {
+            algorithm: match request.algorithm {
+                #[cfg(tc_twic_nexgen_key_proof_ecdsa_p384)]
+                NexgenAlgorithm::EcdsaP384 => {
+                    sys::TC_TWIC_nexgen_proof_algorithm_TC_TWIC_NEXGEN_PROOF_ECDSA_P384
+                }
                 #[cfg(tc_twic_nexgen_key_proof_v15)]
-                NexgenPadding::Pkcs1v15 => sys::TC_PIV_rsa_padding_TC_PIV_RSA_PKCS1_V15,
+                NexgenAlgorithm::Pkcs1v15 => {
+                    sys::TC_TWIC_nexgen_proof_algorithm_TC_TWIC_NEXGEN_PROOF_RSA_2048_PKCS1_V15
+                }
                 #[cfg(tc_twic_nexgen_key_proof_pss)]
-                NexgenPadding::Pss => sys::TC_PIV_rsa_padding_TC_PIV_RSA_PSS,
+                NexgenAlgorithm::Pss => {
+                    sys::TC_TWIC_nexgen_proof_algorithm_TC_TWIC_NEXGEN_PROOF_RSA_2048_PSS
+                }
             },
         };
         self.run_proof(
@@ -70,6 +83,7 @@ impl<T: Transport> Link<'_, T> {
             workspace,
             work,
             verify,
+            // SAFETY: The request stays live while run_proof provides exclusive exchange storage.
             |link, random, call, wire, exchange, send| unsafe {
                 sys::tc_twic_nexgen_key_proof_begin(
                     link, &request, random, call, wire, exchange, send,

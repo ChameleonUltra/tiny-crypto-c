@@ -311,9 +311,8 @@ TC_TEST(application_rules)
   return MUNIT_OK;
 }
 
-/* TWIC Part 2 v5 4.1: version 01 with sub-version 01 (Legacy) or 03
- * (NEXGEN). Other sub-versions need the explicit compatibility flag (TWIC
- * Part 3 v4 D.3). */
+/* TWIC Part 2 v11 section 4: version 01 uses sub-version 01 for Legacy and
+ * 03 or 04 for NEXGEN. Other sub-versions need explicit compatibility. */
 TC_TEST(application_twic)
 {
   TC_PIV_application out;
@@ -327,12 +326,18 @@ TC_TEST(application_twic)
   munit_assert_int(out.profile, ==, TC_TWIC_NEXGEN_CARD);
   munit_assert_int(read_hex(TWIC_APT("3"), TC_PIV_APPLICATION_PIV, 0, &out), ==, TC_TLV_INVALID);
   assert_read(TWIC_APT("2"), TC_PIV_APPLICATION_TWIC, TC_TLV_UNSUPPORTED);
-  assert_read(TWIC_APT("4"), TC_PIV_APPLICATION_TWIC, TC_TLV_UNSUPPORTED);
+  munit_assert_int(read_hex(TWIC_APT("4"), TC_PIV_APPLICATION_TWIC, 0, &out), ==, TC_TLV_OK);
+  munit_assert_int(out.profile, ==, TC_TWIC_NEXGEN_CARD);
+  munit_assert_uint8(out.version[1], ==, 4);
   munit_assert_int(read_hex(TWIC_APT("4"), TC_PIV_APPLICATION_TWIC,
                             TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE, &out),
                    ==, TC_TLV_OK);
+  munit_assert_int(out.profile, ==, TC_TWIC_NEXGEN_CARD);
+  munit_assert_int(read_hex(TWIC_APT("2"), TC_PIV_APPLICATION_TWIC,
+                            TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE, &out),
+                   ==, TC_TLV_OK);
   munit_assert_int(out.profile, ==, TC_TWIC_LEGACY_CARD);
-  munit_assert_uint8(out.version[1], ==, 4);
+  munit_assert_uint8(out.version[1], ==, 2);
   /* Version 02 and the test bit stay unsupported with the flag. */
   static const char* const versions[] = {
       "61144F0BA00000036720000001020179054F03A000007F66080202040002020800",
@@ -724,6 +729,8 @@ TC_TEST(get_data_arguments)
   munit_assert_int(get_data_hex(&link, "7E", 64, NULL), ==, TC_PIV_ARGUMENT);
   static const uint8_t tag = 0x7e;
   munit_assert_int(TC_PIV_get_data(NULL, span(&tag, 1), response_buffer(64), &out), ==,
+                   TC_PIV_ARGUMENT);
+  munit_assert_int(TC_PIV_get_data(&link, span(NULL, 0), response_buffer(64), &out), ==,
                    TC_PIV_ARGUMENT);
   munit_assert_int(TC_PIV_get_data(&link, span(NULL, 1), response_buffer(64), &out), ==,
                    TC_PIV_ARGUMENT);

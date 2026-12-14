@@ -45,17 +45,18 @@ TC_TLV_result tc_x509_crl_source_layout(tc_source_reader* reader, tc_x509_crl_la
   if (!reader || !out || !tc_internal_ranges_disjoint(out, sizeof *out, reader, sizeof *reader) ||
       !tc_internal_ranges_disjoint(out, sizeof *out, reader->window.data, reader->window.capacity))
     return TC_TLV_ARGUMENT;
-  TC_TLV_result result = source_required(reader, &cursor, reader->source.length, 0x30, &outer);
+  TC_TLV_result result =
+      source_required(reader, &cursor, reader->source.length, TC_ASN1_SEQUENCE, &outer);
   if (result != TC_TLV_OK)
     return result;
   if (cursor != reader->source.length)
     return TC_TLV_INVALID;
   cursor = outer.value_offset;
-  result = source_required(reader, &cursor, outer.end, 0x30, &tbs);
+  result = source_required(reader, &cursor, outer.end, TC_ASN1_SEQUENCE, &tbs);
   if (result != TC_TLV_OK)
     return result;
   parsed.tbs = source_span(&tbs);
-  result = source_required(reader, &cursor, outer.end, 0x30, &field);
+  result = source_required(reader, &cursor, outer.end, TC_ASN1_SEQUENCE, &field);
   if (result != TC_TLV_OK)
     return result;
   parsed.algorithm = source_span(&field);
@@ -72,14 +73,14 @@ TC_TLV_result tc_x509_crl_source_layout(tc_source_reader* reader, tc_x509_crl_la
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
   if (source_tag(&field, 2)) {
     parsed.version = source_span(&field);
-    result = source_required(reader, &cursor, tbs.end, 0x30, &field);
+    result = source_required(reader, &cursor, tbs.end, TC_ASN1_SEQUENCE, &field);
     if (result != TC_TLV_OK)
       return result;
   }
-  if (!source_tag(&field, 0x30))
+  if (!source_tag(&field, TC_ASN1_SEQUENCE))
     return TC_TLV_INVALID;
   parsed.inner_algorithm = source_span(&field);
-  result = source_required(reader, &cursor, tbs.end, 0x30, &field);
+  result = source_required(reader, &cursor, tbs.end, TC_ASN1_SEQUENCE, &field);
   if (result != TC_TLV_OK)
     return result;
   parsed.issuer = source_span(&field);
@@ -94,7 +95,10 @@ TC_TLV_result tc_x509_crl_source_layout(tc_source_reader* reader, tc_x509_crl_la
     parsed.next_update = source_span(&field);
     result = source_field(reader, &cursor, tbs.end, &field);
   }
-  if (result == TC_TLV_OK && source_tag(&field, 0x30)) {
+  if (result == TC_TLV_OK && source_tag(&field, TC_ASN1_SEQUENCE)) {
+    /* RFC 5280 5.1.2.6 requires omission when there are no entries. */
+    if (field.value_offset == field.end)
+      return TC_TLV_INVALID;
     parsed.revoked = source_span(&field);
     result = source_field(reader, &cursor, tbs.end, &field);
   }
@@ -103,7 +107,7 @@ TC_TLV_result tc_x509_crl_source_layout(tc_source_reader* reader, tc_x509_crl_la
       return TC_TLV_INVALID;
     uint64_t explicit_cursor = field.value_offset;
     const uint64_t explicit_end = field.end;
-    result = source_required(reader, &explicit_cursor, explicit_end, 0x30, &field);
+    result = source_required(reader, &explicit_cursor, explicit_end, TC_ASN1_SEQUENCE, &field);
     if (result != TC_TLV_OK)
       return result;
     if (explicit_cursor != explicit_end || !field.header.length)
@@ -165,24 +169,6 @@ static TC_TLV_result tbs_hash_segments(tc_x509_crl_tbs_hash* tbs, tc_source_read
   return tbs->hash.offset == limit ? TC_TLV_OK : TC_TLV_INVALID;
 }
 
-/* Write the DER header of an element with tag and a value of length bytes
- * (X.690 section 10.1). Returns the header size. */
-static size_t der_header(uint8_t out[TC_CRL_TBS_HEADER_BYTES], uint8_t tag, uint64_t length)
-{
-  size_t size = 0, octets = 0;
-  out[size++] = tag;
-  if (length < 0x80) {
-    out[size++] = (uint8_t)length;
-    return size;
-  }
-  for (uint64_t rest = length; rest; rest >>= 8)
-    ++octets;
-  out[size++] = (uint8_t)(0x80 | octets);
-  while (octets--)
-    out[size++] = (uint8_t)(length >> (8 * octets));
-  return size;
-}
-
 /* Segments are appended in source order from position. */
 typedef struct {
   tc_x509_crl_tbs_hash* tbs;
@@ -225,7 +211,9 @@ static void tbs_header(tbs_tiling* tiling, uint8_t tag, uint64_t value, uint64_t
     return;
   }
   uint8_t* header = tiling->tbs->headers[tiling->headers++];
-  if (der_header(header, tag, end - value) != value - tiling->position) {
+  header[0] = tag;
+  const uint8_t* after = tc_tlv_length_write(header + 1, end - value);
+  if ((size_t)(after - header) != value - tiling->position) {
     tiling->result = TC_TLV_INVALID;
     return;
   }
@@ -245,7 +233,7 @@ TC_TLV_result tc_x509_crl_tbs_hash_init(tc_x509_crl_tbs_hash* out, tc_source_rea
       layout->version.length ? &layout->version : &layout->inner_algorithm;
   const uint64_t tbs_end = layout->tbs.offset + layout->tbs.length;
   tbs_tiling tiling = {out, layout->tbs.offset, 0, TC_TLV_OK};
-  tbs_header(&tiling, 0x30, first->offset, tbs_end);
+  tbs_header(&tiling, TC_ASN1_SEQUENCE, first->offset, tbs_end);
   tbs_field(&tiling, layout->version, copies->version);
   tbs_field(&tiling, layout->inner_algorithm, copies->inner_algorithm);
   tbs_field(&tiling, layout->issuer, copies->issuer);
@@ -253,7 +241,7 @@ TC_TLV_result tc_x509_crl_tbs_hash_init(tc_x509_crl_tbs_hash* out, tc_source_rea
   tbs_field(&tiling, layout->next_update, copies->next_update);
   if (layout->revoked.length && entries->end) {
     /* The scan reads and hashes [cursor, end). */
-    tbs_header(&tiling, 0x30, entries->cursor, entries->end);
+    tbs_header(&tiling, TC_ASN1_SEQUENCE, entries->cursor, entries->end);
     out->entries_begin = tiling.position;
     tiling.position = entries->end;
   } else {
@@ -286,7 +274,8 @@ TC_TLV_result tc_x509_crl_source_entries_init(tc_source_reader* reader, tc_sourc
         reader, encoded.offset, encoded.offset + encoded.length, UINT64_MAX, &element);
     if (result != TC_TLV_OK)
       return result;
-    if (!source_tag(&element, 0x30) || element.end != encoded.offset + encoded.length)
+    if (!source_tag(&element, TC_ASN1_SEQUENCE) || element.value_offset == element.end ||
+        element.end != encoded.offset + encoded.length)
       return TC_TLV_INVALID;
     parsed.cursor = element.value_offset;
     parsed.end = element.end;
@@ -314,12 +303,12 @@ TC_TLV_result tc_x509_crl_source_entry_next(tc_source_reader* reader,
       tc_source_der_read(reader, entries->cursor, entries->end, limits->max_value, &element);
   if (result != TC_TLV_OK)
     return result;
-  if (!source_tag(&element, 0x30))
+  if (!source_tag(&element, TC_ASN1_SEQUENCE))
     return TC_TLV_INVALID;
   const uint64_t size = element.end - element.offset;
   if (size > limits->max_input || size > SIZE_MAX)
     return TC_TLV_LIMIT;
-  /* Borrow the entry when one cache window holds it; otherwise copy it. */
+  /* Borrow the entry when one cache window holds it. Otherwise copy it. */
   TC_bytes encoded;
   result = tc_source_status(tc_source_reader_view(reader, element.offset, (size_t)size, &encoded));
   if (result != TC_TLV_OK)

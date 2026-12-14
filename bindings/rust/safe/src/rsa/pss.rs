@@ -137,6 +137,7 @@ fn sign_with_native_key(
     work: &mut WorkBudget,
     blinding: Blinding<'_, impl Entropy>,
 ) -> Result<(), Error> {
+    // SAFETY: The signer borrows its key and digest while blinding and output stay exclusive.
     blinding.execute(work, |execution| unsafe {
         sys::TC_RSA_sign_pss_digest(
             key,
@@ -150,13 +151,16 @@ fn sign_with_native_key(
 }
 
 macro_rules! pss_operation {
-    (encode, $width:literal, $module:ident, $bytes:literal, $words:ident) => {
+    (encode, $width:ident, $module:ident, $bytes:ident, $words:ident) => {
         /// Work for encoding a digest with a salt of `salt_bytes` bytes.
         pub fn encode_work(salt_bytes: usize) -> Result<u32, Error> {
             if salt_bytes > Self::MAX_SALT_BYTES {
                 return Err(Error::Invalid);
             }
-            match unsafe { sys::TC_RSA_encode_pss_work(&Self::options(salt_bytes), $width) } {
+            // SAFETY: The temporary PSS options and configured modulus size suffice for sizing.
+            match unsafe {
+                sys::TC_RSA_encode_pss_work(&Self::options(salt_bytes), sys::$width as usize)
+            } {
                 0 => Err(Error::Limit),
                 work => Ok(work),
             }
@@ -164,11 +168,12 @@ macro_rules! pss_operation {
 
         /// Encode a precomputed digest using caller-supplied cryptographic salt.
         pub fn encode(
-            digest: &[u8; $bytes],
+            digest: &[u8; sys::$bytes as usize],
             salt: &[u8],
-            output: &mut [u8; $width],
+            output: &mut [u8; sys::$width as usize],
             work: &mut WorkBudget,
         ) -> Result<(), Error> {
+            // SAFETY: The mutable encoded block is disjoint from the digest and salt.
             status(unsafe {
                 sys::TC_RSA_encode_pss_digest(
                     &Self::options(salt.len()),
@@ -180,7 +185,7 @@ macro_rules! pss_operation {
             })
         }
     };
-    (verify, $width:literal, $module:ident, $bytes:literal, $words:ident) => {
+    (verify, $width:ident, $module:ident, $bytes:ident, $words:ident) => {
         /// Temporary limbs needed for one-shot verification.
         pub const fn verify_workspace_words() -> usize {
             sys::$words as usize
@@ -194,6 +199,7 @@ macro_rules! pss_operation {
             if salt_bytes > Self::MAX_SALT_BYTES {
                 return Err(Error::Invalid);
             }
+            // SAFETY: Both the public key and its temporary options remain valid for this query.
             match unsafe { sys::TC_RSA_verify_pss_work(&key.native(), &Self::options(salt_bytes)) }
             {
                 0 => Err(Error::Limit),
@@ -204,12 +210,13 @@ macro_rules! pss_operation {
         /// Verify a precomputed digest using the salt length required by the protocol.
         pub fn verify(
             key: &super::$module::PublicKey<'_>,
-            digest: &[u8; $bytes],
-            signature: &[u8; $width],
+            digest: &[u8; sys::$bytes as usize],
+            signature: &[u8; sys::$width as usize],
             salt_bytes: usize,
             scratch: &mut [WorkspaceWord],
             work: &mut WorkBudget,
         ) -> Result<(), Error> {
+            // SAFETY: The verification inputs are immutable and the workspace is exclusively lent.
             status(unsafe {
                 sys::TC_RSA_verify_pss_digest(
                     &key.native(),
@@ -222,7 +229,7 @@ macro_rules! pss_operation {
             })
         }
     };
-    (verify_prepared, $width:literal, $module:ident, $bytes:literal, $words:ident) => {
+    (verify_prepared, $width:ident, $module:ident, $bytes:ident, $words:ident) => {
         /// Temporary limbs needed for verification with a prepared key.
         pub const fn verify_prepared_workspace_words() -> usize {
             sys::$words as usize
@@ -236,6 +243,7 @@ macro_rules! pss_operation {
             if salt_bytes > Self::MAX_SALT_BYTES {
                 return Err(Error::Invalid);
             }
+            // SAFETY: The prepared key keeps its cache live while C reads the PSS options.
             match unsafe {
                 sys::TC_RSA_verify_pss_prepared_work(key.native(), &Self::options(salt_bytes))
             } {
@@ -247,12 +255,13 @@ macro_rules! pss_operation {
         /// Verify a precomputed digest with a previously prepared public key.
         pub fn verify_prepared(
             key: &super::$module::PreparedPublicKey<'_>,
-            digest: &[u8; $bytes],
-            signature: &[u8; $width],
+            digest: &[u8; sys::$bytes as usize],
+            signature: &[u8; sys::$width as usize],
             salt_bytes: usize,
             scratch: &mut [WorkspaceWord],
             work: &mut WorkBudget,
         ) -> Result<(), Error> {
+            // SAFETY: The borrowed cache and signature are disjoint from verification scratch.
             status(unsafe {
                 sys::TC_RSA_verify_pss_prepared(
                     key.native(),
@@ -265,7 +274,7 @@ macro_rules! pss_operation {
             })
         }
     };
-    (sign, $width:literal, $module:ident, $bytes:literal, $words:ident) => {
+    (sign, $width:ident, $module:ident, $bytes:ident, $words:ident) => {
         /// Budget for full-width signing, salt and all permitted blinding attempts.
         pub fn signing_work(
             key: &super::$module::PrivateKeyComponents<'_>,
@@ -278,8 +287,8 @@ macro_rules! pss_operation {
         /// Sign a precomputed digest with validated private components.
         pub fn sign(
             key: &super::$module::PrivateKeyComponents<'_>,
-            digest: &[u8; $bytes],
-            signature: &mut [u8; $width],
+            digest: &[u8; sys::$bytes as usize],
+            signature: &mut [u8; sys::$width as usize],
             scratch: &mut [WorkspaceWord],
             work: &mut WorkBudget,
             options: SigningOptions<'_, impl Entropy>,
@@ -295,7 +304,7 @@ macro_rules! pss_operation {
             )
         }
     };
-    (sign_crt, $width:literal, $module:ident, $bytes:literal, $words:ident) => {
+    (sign_crt, $width:ident, $module:ident, $bytes:ident, $words:ident) => {
         /// Budget for CRT signing, salt and all permitted blinding attempts.
         pub fn signing_crt_work(
             key: &super::$module::PrivateKeyComponents<'_>,
@@ -312,8 +321,8 @@ macro_rules! pss_operation {
         pub fn sign_with_crt(
             key: &super::$module::PrivateKeyComponents<'_>,
             crt: super::CrtValues<'_>,
-            digest: &[u8; $bytes],
-            signature: &mut [u8; $width],
+            digest: &[u8; sys::$bytes as usize],
+            signature: &mut [u8; sys::$width as usize],
             scratch: &mut [WorkspaceWord],
             work: &mut WorkBudget,
             options: SigningOptions<'_, impl Entropy>,
@@ -334,12 +343,12 @@ macro_rules! pss_operation {
 }
 
 macro_rules! pss_profiles {
-    ($(($test:ident, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident,
+    ($(($test:ident, $module:ident, $width:ident, $hash:ident, $bytes:ident, $mgf:ident,
        $words:ident, [$($operation:ident),+], [$($sign_words:ident)?])),+ $(,)?) => {
         $(
-            impl Pss<$width, $hash, $mgf> {
+            impl Pss<{ sys::$width as usize }, $hash, $mgf> {
                 /// Largest salt that fits this modulus and message hash.
-                pub const MAX_SALT_BYTES: usize = $width - $bytes - 2;
+                pub const MAX_SALT_BYTES: usize = sys::$width as usize - sys::$bytes as usize - 2;
 
                 fn options(salt_length: usize) -> sys::TC_RSA_pss_options {
                     sys::TC_RSA_pss_options {
@@ -363,6 +372,7 @@ macro_rules! pss_profiles {
                         if salt_bytes > Self::MAX_SALT_BYTES {
                             return Err(Error::Invalid);
                         }
+                        // SAFETY: The key descriptor and options are live for this nonzero attempt count.
                         match unsafe {
                             sys::TC_RSA_sign_pss_work(key, &Self::options(salt_bytes), attempts.get())
                         } {

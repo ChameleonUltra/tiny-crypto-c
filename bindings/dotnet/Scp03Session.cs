@@ -4,7 +4,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace OpenPhysical.TinyCrypto;
+namespace OpenPhysical.TinyCryptoNet;
 
 /// <summary>An SCP03 operation failed in the native library.</summary>
 /// <param name="operation">Description of the operation that failed.</param>
@@ -52,7 +52,6 @@ internal static unsafe partial class Scp03Native
     }
 
     private static readonly Lazy<bool> LayoutsMatch = new(() =>
-        NativeAbi.CheckByteLayout() &&
         NativeAbi.CheckLayout<Configuration>(7, nameof(Configuration.Implementation),
             nameof(Configuration.StaticEncryption), nameof(Configuration.StaticMac)) &&
         NativeAbi.CheckLayout<Challenges>(8, nameof(Challenges.Host),
@@ -67,11 +66,19 @@ internal static unsafe partial class Scp03Native
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial int TC_FFI_scp03_implementation_check(byte implementation);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial nuint TC_FFI_scp03_session_size(nuint keyLength);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial nuint TC_FFI_scp03_session_alignment(nuint keyLength);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial int TC_FFI_scp03_session_clear(NativeWorkspace* workspace);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -84,6 +91,11 @@ internal static unsafe partial class Scp03Native
     internal static partial int TC_FFI_scp03_card_begin(
         NativeWorkspace* workspace, Configuration* configuration, Challenges* challenges,
         NativeWorkspace* output, nuint* written);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial int TC_FFI_scp03_session_response_ne(NativeWorkspace* workspace,
+        uint clearNe, uint* protectedNe);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -164,18 +176,32 @@ public sealed unsafe class Scp03Session : IDisposable
         return keyLength > 0 && Scp03Native.TC_FFI_scp03_session_size((nuint)keyLength) != 0;
     }
 
+    /// <summary>Check the card's implementation byte against the enabled SCP03 modes.</summary>
+    /// <param name="implementation">Card’s implementation option byte.</param>
+    /// <returns>True if the installed library supports this implementation option.</returns>
+    public static bool SupportsImplementation(byte implementation)
+    {
+        Scp03Native.CheckAbi();
+        return Scp03Native.TC_FFI_scp03_implementation_check(implementation) == FfiStatus.Ok;
+    }
+
     private Scp03Session(nuint keyLength)
     {
         nuint size = Scp03Native.TC_FFI_scp03_session_size(keyLength);
         nuint alignment = Scp03Native.TC_FFI_scp03_session_alignment(keyLength);
         if (size == 0 || alignment == 0)
-            throw new Scp03Exception("SCP03 session initialization", 3);
-        var storage = new NativeWorkspaceStorage(size, alignment);
+            throw new Scp03Exception("SCP03 session initialization", FfiStatus.Unsupported);
+        var storage = NativeWorkspaceStorage.CreateSession(size, alignment,
+            Scp03Native.TC_FFI_scp03_session_clear, static status =>
+            {
+                if (status != FfiStatus.Ok)
+                    throw new Scp03Exception("SCP03 session initialization", status);
+            });
         state = new(storage, typeof(Scp03Session).FullName, "SCP03",
             static (operation, status, _) => new Scp03Exception(operation, status));
     }
 
-    private static void CheckInputs(ReadOnlySpan<byte> encryption, ReadOnlySpan<byte> mac,
+    internal static void CheckInputs(ReadOnlySpan<byte> encryption, ReadOnlySpan<byte> mac,
         ReadOnlySpan<byte> hostChallenge, ReadOnlySpan<byte> cardChallenge)
     {
         Scp03Native.CheckAbi();
@@ -313,6 +339,12 @@ public sealed unsafe class Scp03Session : IDisposable
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     /// <exception cref="Scp03Exception">The native operation failed.</exception>
     public void Abort() => state.Control(Scp03Native.TC_FFI_scp03_session_abort, "SCP03 abort");
+
+    /// <summary>After protecting a command, get the short APDU response limit including protection.
+    /// Check the clear limit separately after verifying the response.</summary>
+    /// <param name="clearNe">Maximum clear response data requested in bytes.</param>
+    /// <returns>Short APDU response limit after adding protection.</returns>
+    public int ResponseNe(int clearNe) => state.ResponseNe(clearNe, Scp03Native.TC_FFI_scp03_session_response_ne);
 
     /// <summary>Wipe the native session buffer and release its storage.</summary>
     /// <remarks>

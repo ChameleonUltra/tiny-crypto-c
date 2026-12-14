@@ -26,6 +26,7 @@ impl<'key, const N: usize> PublicKey<'key, N> {
     }
 
     pub(super) fn public_work(&self) -> u32 {
+        // SAFETY: The public components remain borrowed while the query reads their descriptor.
         unsafe { sys::TC_RSA_public_work(&self.native()) }
     }
 }

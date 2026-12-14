@@ -5,6 +5,7 @@
 # tiny-crypto-c target stays on the configured firmware profile and is
 # exercised by test_default_profile.
 set(tc_full_definitions
+  TC_ENABLE_PBKDF2=1 TC_ENABLE_CHACHA20=1 TC_ENABLE_SALSA20=1 TC_ENABLE_BLAKE2=1
   TC_ENABLE_AES=1 TC_ENABLE_DES=1 TC_ENABLE_SHA1=1 TC_ENABLE_SHA224=1
   TC_ENABLE_SHA256=1 TC_ENABLE_SHA384=1 TC_ENABLE_SHA512=1
   TC_ENABLE_HMAC=1 TC_ENABLE_KDF=1 TC_ENABLE_HKDF=1 TC_ENABLE_KMAC256=1 TC_AVR_PROGMEM=1
@@ -78,12 +79,17 @@ function(tc_add_c_test_executable target library)
   target_include_directories(${target} PRIVATE tests/support)
 endfunction()
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/munit_profiles.cmake")
+add_test(NAME test_munit_accounting COMMAND ${CMAKE_COMMAND}
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/munit_test.cmake")
+
 function(tc_add_c_test target library)
   tc_add_c_test_executable(${target} ${library} ${ARGN})
-  add_test(NAME ${target} COMMAND ${target})
+  tc_register_munit(${target} ${target})
 endfunction()
 
 set(tc_test_sources src/common.c src/ec.c ${tc_aes_sources} ${tc_des_sources} ${tc_hash_sources}
+    src/pbkdf2.c src/stream.c src/blake2.c
     src/kdf.c src/hkdf.c src/kmac.c src/an10922.c src/scp.c src/scp_tdea.c src/scp01.c
     src/scp02.c src/scp03.c src/scp_aes_message.c src/scp11.c src/osdp_sc.c
     src/tlv.c src/tlv_walk.c src/tlv_write.c src/der.c src/hash_info.c)

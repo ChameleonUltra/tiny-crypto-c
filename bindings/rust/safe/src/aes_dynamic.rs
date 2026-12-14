@@ -125,10 +125,10 @@ impl Key {
             return Err(Error::Unsupported);
         }
         let mut state = MaybeUninit::zeroed();
-        // The schedule and key are disjoint, and the initializer retains no borrow.
+        // SAFETY: The schedule and key are disjoint, and the initializer retains no borrow.
         status(unsafe { sys::TC_AES_dynamic_key_init(state.as_mut_ptr(), span(key)) })?;
-        // A successful initializer has keyed the state. Its backing bytes started at zero.
         Ok(Self {
+            // SAFETY: The initializer succeeded and all backing bytes started at zero.
             state: unsafe { state.assume_init() },
             width,
         })
@@ -146,7 +146,7 @@ impl Key {
         if !supports!(self.width, tc_aes_dynamic_block_encrypt) {
             return Err(Error::Unsupported);
         }
-        // The fixed-size output is disjoint from the borrowed schedule.
+        // SAFETY: The fixed-size output is disjoint from the borrowed schedule.
         status(unsafe { sys::TC_AES_dynamic_encrypt(&self.state, buffer(block)) })
     }
 
@@ -157,7 +157,7 @@ impl Key {
         if !supports!(self.width, tc_aes_dynamic_block_decrypt) {
             return Err(Error::Unsupported);
         }
-        // The fixed-size output is disjoint from the borrowed schedule.
+        // SAFETY: The fixed-size output is disjoint from the borrowed schedule.
         status(unsafe { sys::TC_AES_dynamic_decrypt(&self.state, buffer(block)) })
     }
 
@@ -175,7 +175,7 @@ impl Key {
         if data.len() % 16 != 0 {
             return Err(Error::Argument);
         }
-        // The two exclusive buffers and the shared schedule cannot overlap.
+        // SAFETY: The two exclusive buffers and the shared schedule cannot overlap.
         status(unsafe { sys::TC_AES_dynamic_CBC_encrypt(&self.state, buffer(iv), buffer(data)) })
     }
 
@@ -193,7 +193,7 @@ impl Key {
         if data.len() % 16 != 0 {
             return Err(Error::Argument);
         }
-        // The two exclusive buffers and the shared schedule cannot overlap.
+        // SAFETY: The two exclusive buffers and the shared schedule cannot overlap.
         status(unsafe { sys::TC_AES_dynamic_CBC_decrypt(&self.state, buffer(iv), buffer(data)) })
     }
 
@@ -205,7 +205,7 @@ impl Key {
         if !supports!(self.width, tc_aes_dynamic_cmac_verify) {
             return Err(Error::Unsupported);
         }
-        // Both input spans and the schedule remain readable for the whole call.
+        // SAFETY: Both input spans and the schedule remain readable for the whole call.
         status(unsafe { sys::TC_AES_dynamic_CMAC_verify(&self.state, span(message), span(tag)) })
     }
 }
@@ -213,7 +213,7 @@ impl Key {
 #[cfg(tc_aes_dynamic_key)]
 impl Drop for Key {
     fn drop(&mut self) {
-        // This value owns the native schedule.
+        // SAFETY: This value owns the native schedule.
         unsafe { sys::TC_AES_dynamic_key_clear(&mut self.state) };
     }
 }
@@ -255,22 +255,22 @@ impl Cmac {
             return Err(Error::Unsupported);
         }
         let mut state = MaybeUninit::zeroed();
-        // The native stream retains no borrow and writes only to its own state.
+        // SAFETY: The native stream retains no borrow and writes only to its own state.
         status(unsafe { sys::TC_AES_dynamic_CMAC_init(state.as_mut_ptr(), span(key)) })?;
-        // A successful initializer has keyed the state. Its backing bytes started at zero.
+        // SAFETY: A successful initializer has keyed the state. Its backing bytes started at zero.
         Ok(Self(unsafe { state.assume_init() }))
     }
 
     /// Absorb the next chunk. An empty slice leaves the message unchanged.
     pub fn update(&mut self, message: &[u8]) -> Result<(), Error> {
-        // The readable input cannot overlap the exclusively borrowed stream.
+        // SAFETY: The readable input cannot overlap the exclusively borrowed stream.
         status(unsafe { sys::TC_AES_dynamic_CMAC_update(&mut self.0, span(message)) })
     }
 
     /// Consume the stream, clear its state, and return the full 16-byte tag.
     pub fn finalize(mut self) -> Result<[u8; 16], Error> {
         let mut tag = [0; 16];
-        // The fixed-size output is separate from the stream.
+        // SAFETY: The fixed-size output is separate from the stream.
         status(unsafe { sys::TC_AES_dynamic_CMAC_final(&mut self.0, buffer(&mut tag)) })?;
         Ok(tag)
     }
@@ -279,7 +279,7 @@ impl Cmac {
 #[cfg(tc_aes_dynamic_cmac_generate)]
 impl Drop for Cmac {
     fn drop(&mut self) {
-        // This value owns the native stream, even after an error.
+        // SAFETY: This value owns the native stream, even after an error.
         unsafe { sys::TC_AES_dynamic_CMAC_clear(&mut self.0) };
     }
 }

@@ -8,6 +8,23 @@
 #endif
 #include "block_cipher_internal.h"
 #include "internal.h"
+
+#if TC_ENABLE_AES && TC_AES_CAVP
+/* AESAVS test only. Encrypt exactly TC_AES_BLOCKLEN bytes in place.
+ * An invalid block or key setup failure returns TC_ERROR before writing. */
+TC_status TC_AES_CAVP_encrypt_block(TC_bytes key, TC_buffer block);
+
+/* AESAVS test only. Decrypt exactly TC_AES_BLOCKLEN bytes in place.
+ * An invalid block or key setup failure returns TC_ERROR before writing. */
+TC_status TC_AES_CAVP_decrypt_block(TC_bytes key, TC_buffer block);
+#endif
+
+/* FIPS 197-upd1 Table 3. The caller validates the key width first. */
+static inline uint8_t tc_aes_round_count(size_t key_bytes)
+{
+  return (uint8_t)(key_bytes / 4 + 6);
+}
+
 #if TC_AES_ENABLE_DYNAMIC
 static inline int tc_aes_dynamic_key_valid(const TC_AES_dynamic_key* ctx, unsigned widths)
 {

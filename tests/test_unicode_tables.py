@@ -13,6 +13,11 @@ SPEC = importlib.util.spec_from_file_location(
 TABLES = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(TABLES)
 
+ORACLE_SPEC = importlib.util.spec_from_file_location(
+    "unicode_oracle", Path(__file__).resolve().parent / "unicode/oracle.py")
+ORACLE = importlib.util.module_from_spec(ORACLE_SPEC)
+ORACLE_SPEC.loader.exec_module(ORACLE)
+
 
 class NormalizationTests(unittest.TestCase):
     def setUp(self):
@@ -23,6 +28,16 @@ class NormalizationTests(unittest.TestCase):
         self.data.folding = {0x41: (0x61,)}
         self.data.allowed = {0x41, 0x61, 0x65, 0xe9, 0xfb01}
         self.data.marks = {0x301, 0x315, 0x327}
+
+    def test_missing_and_truncated_references(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "rfc3454.txt"
+            other = Path(directory) / "rfc4518.txt"
+            with self.assertRaises(FileNotFoundError):
+                ORACLE.Oracle.from_files(source, other)
+            source.write_bytes(b"RFC 3454")
+            with self.assertRaisesRegex(ValueError, "reference digest differs"):
+                ORACLE.Oracle.from_files(source, other)
 
     def test_hangul(self):
         for point in (0xac00, 0xac01, 0xd7a3):

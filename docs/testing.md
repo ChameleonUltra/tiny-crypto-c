@@ -19,13 +19,66 @@ the failures.
 
 ## Make targets
 
-Slow vector, oracle and packaging tests carry the `extended` CTest label. Run the native and
-Rust suites from a checkout before a release:
+**Fast checks**
+
+Run the native and Rust suites during development.
+
+```sh
+make test
+cargo +stable test --locked --workspace --all-features
+```
+
+**Full checks**
+
+Install the OpenSSL 3 development files for the full native suite. Before a release,
+include the `extended` CTest groups and the Rust vector replays.
 
 ```sh
 make test-full
 TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
   cargo +stable test --locked --workspace --all-features -- --include-ignored
+```
+
+The full Make targets check the registered corpus readers and shard arguments before
+running CTest. They compare each registered test with its JUnit result and fail on
+a missing, repeated or skipped test. Run focused selections directly with CTest.
+Each munit run must report a passing summary. The full suite builds separate host
+and card profiles for SCP02, SCP03 and SCP11. Each profile checks the expected
+case count so a disabled role cannot silently remove a transcript.
+When adding a corpus directory, register its consumers in
+[full_replay.py](../tests/full_replay.py) and check the input and processed counts
+inside each reader.
+
+The Make targets default to four concurrent build jobs. Set
+`CMAKE_BUILD_PARALLEL_LEVEL` to choose the compiler job limit for local builds,
+focused checks and installed client tests. Set `CTEST_PARALLEL_LEVEL` separately
+to limit concurrent test execution.
+
+Full checks require Python 3.9 or newer and the complete corpus directories. On Unix
+hosts, `test_twic_scqtl_replay` installs an isolated TWIC build and runs all 32 cards
+and the [PMO scenarios](twic-replay.md). The fast path verifies the capture inventory.
+
+Routine tests run the NIST RSA signature verification vectors and the standard-limb
+ECDSA checks. The full suite adds byte-limb ECDSA replay and validates all 2,640 NIST
+RSA private key records in 32 independent groups. To rerun a group, use
+`ctest --test-dir build-full -R '^test_nist_dss_rsa_keygen_validation_0$' --output-on-failure`.
+The [NIST reader](../tests/vectors/nist_dss/README.md) also offers a focused 28-key check.
+
+The `test_single_features_*` tests divide the selector matrix into eight independently rerunnable
+shards. CTest allows 10 minutes per selector shard. Byte-limb primality checks use eight groups
+with a 40-minute limit each. A single large prime must complete every round on one worker.
+OAEP decryption uses eight groups at 3,072 bits and twelve at 4,096 bits, with 20 minutes
+per group. These limits include vector preparation. Each sanitizer job has 210 minutes
+to build and run its share of the suite.
+
+To check a single native selector with Makefiles or Ninja, use a separate build
+directory. The C headers, C++ wrappers and disabled sources use the library's
+compilation database. Supply a size tool with System V section output for the
+disabled-source check.
+
+```sh
+python3 tests/feature_builds.py --cc cc --cxx c++ --nm nm --size llvm-size \
+  --binary-dir build/selector-check --feature TC_ENABLE_AES
 ```
 
 Run the Rust selector tests for operations enabled through an application manifest. The format
@@ -106,7 +159,7 @@ The default host suite uses checked-in corpora. Options select alternate corpus 
 enable extra checks such as external oracles, fuzzing, and card hardware. Run
 `cmake -LAH -N build` after configuring to see the effective settings.
 
-External corpus locations: `TINY_CRYPTO_TEST_ECDSA_DSS_DIR`, `TINY_CRYPTO_TEST_RSA_DSS_DIR`,
+Override the bundled inputs with `TINY_CRYPTO_TEST_ECDSA_DSS_DIR`, `TINY_CRYPTO_TEST_RSA_DSS_DIR`,
 `TINY_CRYPTO_TEST_EC_CAVP_DIR`, `TINY_CRYPTO_TEST_WYCHEPROOF_DIR`,
 `TINY_CRYPTO_TEST_SM_CAPTURE_DIR`, `TINY_CRYPTO_TEST_TLV_CORPUS`,
 `TINY_CRYPTO_TEST_TLV_MBEDTLS_SUITE` and `TINY_CRYPTO_TEST_UNICODE_DIR`.
@@ -115,11 +168,63 @@ Oracles and integration jobs: `TINY_CRYPTO_TEST_EC_ORACLE`, `TINY_CRYPTO_TEST_OP
 `TINY_CRYPTO_TEST_ESP_ECDSA`, `TINY_CRYPTO_TEST_ESP_SIGNED_IMAGE`, `TINY_CRYPTO_TEST_PIV_CARD` and
 `TINY_CRYPTO_TEST_FULL`.
 
+## Local feedback
+
+Use `python3 tests/test_binding_parity.py --report` to inspect binding coverage.
+The parity test requires evidence for every public C function in C++, safe Rust
+and the host adapters. An indirect operation needs a checked mapping through
+its adapter. Updating the signature inventory leaves this requirement intact.
+The host checks compare Python and .NET parameter and return types with the C
+declarations and verify the generated Rust FFI declarations and link probe.
+The consumer check looks for calls to every host export in Python, .NET and
+standalone Rust helpers. Each missing call fails the check independently
+of the import and layout checks.
+The selector checks compare Python and .NET enum members with their native
+values, including implicit increments in C#. Narrow Rust archive tests
+compare generated declarations with the public functions in each archive.
+Run consumer tests for behavior, lifetimes, error handling and cleanup.
+`python3 tests/bindings/constants.py` regenerates fixed public integer values
+from Clang for Python, .NET and Rust. Rebuild the installed clients after
+changing a selector. Use the selected headers and build report for
+profile-dependent storage sizes.
+After reviewing a change, regenerate the inventory with
+`python3 tests/test_binding_parity.py --inventory > tests/bindings/public-api.txt`.
+
+Run `make check` for changed-file formatting, feature consistency and binding checks. Run
+`make verify` to include focused tests for recognized changes or both fast host suites for
+shared changes. The default comparison includes local edits and new files. Use
+`make verify BASE=origin/master` to include committed branch changes.
+
+Changes to the host ABI or its Python, .NET or Rust clients run the installed
+[host matrix](ffi.md). Run `python3 tests/ffi/matrix.py` directly to test Python,
+Rust and .NET against the enabled, disabled, card and full profiles. Add `--full`
+to replay the installed ABI vectors. Each profile reuses its build directory
+and installs into a fresh prefix.
+
+Use `make verify-staged` with a clean working tree after staging a change. It prints the
+author and committer identities and checks that the staged contents stay unchanged.
+Pass `MESSAGE=path/to/message` to check co-author credits and the AI assistance disclosure.
+Run `python3 tools/check_changes.py --history` in a full checkout before signing. The
+check reads raw author and committer fields and co-author credits throughout HEAD.
+Tool names are welcome in AI assistance lines.
+
+[Offline TWIC replay](twic-replay.md) covers SC QTL captures and optional PMO cases.
+
 ## Vendored vectors
 
 Checked-in known answers cover crypto regressions without OpenSSL. CAVP, ACVP and Wycheproof
 adapters broaden algorithm coverage, and OpenSSL and Python `cryptography` jobs act as independent
-oracles.
+oracles. `make test-full` enables OpenSSL by default. On hosts without OpenSSL 3,
+`TINY_CRYPTO_TEST_OPENSSL=OFF` selects a reduced run. To include the Python
+comparisons, install `cryptography` and run
+
+```sh
+make test-full BUILD_DIR=build-oracles TINY_CRYPTO_TEST_EC_ORACLE=ON
+```
+
+The Linux release jobs enable OpenSSL. The Python comparisons cover EC key
+agreement and the CMS command. The [installed client matrix](ffi.md), Rust selector
+checks and physical-card tests have separate commands.
 
 The CAVP, ACVP, Wycheproof, PIV, TWIC, X.509, Unicode, TLV and EAC vectors live under
 `tests/vectors/`, and the tests download nothing.
@@ -141,13 +246,21 @@ scenarios. `tests/x509/path_corpus_review.py` holds one reviewed classification 
 
 - A case without an entry runs with the upstream verdict. FAILURE expects
   `TC_X509_PATH_INVALID` unless `LIMBO_FAILURE_STATUS` records `TC_X509_PATH_UNSUPPORTED` or
-  `TC_X509_PATH_LIMIT`.
+  `TC_X509_PATH_LIMIT`. Of the 320 matching accept/reject outcomes, 294 are definitive.
+  Sixteen paths and one revocation check report unsupported operations. Nine paths
+  reach a resource limit. The reader asserts these exact statuses separately.
 - `LIMBO_DEVIATIONS` records each deliberate disagreement with its RFC citation, such as RFC 5280
   rules for conforming CAs that the section 6.1 algorithm does not check.
-- `LIMBO_SKIPS` names cases outside path validation: server name matching and CA/Browser Forum
-  profile rules.
+- `LIMBO_PATH_ONLY` checks the exact native path result for 76 cases whose upstream rejection
+  involves service identity matching (48) or Web PKI profile rules (28). A valid path in this
+  group still carries the upstream rejection for the application. See
+  [RFC 9525 section 1](https://www.rfc-editor.org/rfc/rfc9525.html#section-1).
 - `SYNTHETIC_CASES` pins each OpenSSL verdict from the synthetic manifest beside the library
   status.
+
+The runner passes all 919 untrusted intermediate entries to the reader, including four
+cases with 100 candidates each. The 16-certificate bound applies to a single path.
+Each case checks the candidate, anchor, CRL and initial policy counts before validation.
 
 The runner pins the corpus digests. A changed corpus or upstream verdict, a table entry for an
 unknown case, or an unreviewed synthetic scenario fails the test. x509-limbo `max_chain_depth`,
@@ -164,7 +277,12 @@ Run `tools/measure_avr_resources.py --check tests/budgets/avr.json` to check lin
 RAM, and project stack. The tool requires the recorded major version, avr-gcc 16, by default.
 Use `--allow-compiler-mismatch` to run another major version. On macOS, install the compiler and
 binutils with `brew install osx-cross/avr/avr-gcc@16`. The tool finds that Homebrew keg.
-Set `AVR_CC` to name another compiler.
+Set `AVR_CC` to name another compiler. Add `--elf-dir build/avr-images` to keep
+the exact linked images used for the measurements. Inspect retained functions with
+`avr-nm -S --size-sort build/avr-images/scp01.elf` and their instructions with
+`avr-objdump -d build/avr-images/scp01.elf`. The AVR checks reject AES lookup
+tables in the default builds and verify the selected DES tables in both DES
+probes. Timing measurements require the target hardware.
 
 Use `--write-budgets tests/budgets/avr.json` to record fresh ceilings and review the diff. The
 benchmark report looks for the Pico SDK at `build-tools/pico-sdk` and the Arm compiler in the
@@ -173,12 +291,32 @@ override those locations.
 
 ## ESP-IDF signed image tests
 
-The ESP-IDF tests verify checked-in signed-image fixtures and policy behavior on the host.
+Host tests exercise signature policy with synthetic inputs. To verify signed application
+images as well, set the corresponding CMake file paths `TINY_CRYPTO_TEST_ESP_SIGNED_IMAGE`
+(RSA), `TINY_CRYPTO_TEST_ESP_ECDSA192_IMAGE` or `TINY_CRYPTO_TEST_ESP_ECDSA256_IMAGE`.
+Each supplied image adds signature and policy checks. Configuration fails for a missing file.
 
 ## Reproducing CI sanitizer jobs
 
-The CI workflow is the source of truth for compiler flags. Reproduce it locally with `act` and the
-checked-in sanitizer workflow:
+The [full Linux workflow](../.github/workflows/full-tests.yml) runs
+`make test-sanitize-full` with GCC and Clang and OpenSSL enabled. It runs
+`make test-msan-full` with Clang and OpenSSL disabled. The release builds run
+the uninstrumented single-feature probes with both compilers. The sanitizer jobs
+exclude those probes with `CTEST_ARGS='-E ^test_single_features_'`.
+
+CI uses eight runners each for GCC ASan/UBSan, Clang ASan/UBSan and Clang
+MemorySanitizer. Each runner takes four RSA key validation batches. The scheduler
+assigns the longest remaining tests first to the runner with the least estimated
+work. The Unicode tests share their setup on the first runner. A final job checks
+each suite for exactly one successful result per test. For each ASan/UBSan compiler
+it also combines all eight null-guard reports and checks their coverage.
+
+To reproduce one job, set `TC_SANITIZER_SHARD` to a number from 1 to 8 and use
+the selector exclusion above. Leave the variable unset to run the complete
+suite and check coverage in one build.
+
+For a shorter local run, the [act workflow](../.github/act/cms-sanitizer.yml) uses
+`make test-sanitize` and `make test-msan`:
 
 ```sh
 act workflow_dispatch --bind -W .github/act/cms-sanitizer.yml -j gcc
@@ -219,6 +357,16 @@ that returns `TC_RESULT_OK` aborts the test with the function and parameter name
 from [`tests/null_guard/uncovered.txt`](../tests/null_guard/uncovered.txt). Cover each new public
 function with a C test, which also brings it under the instrumentation.
 
+For a focused rerun, keep the reset and per-call checks and exclude the
+suite-wide coverage report. For example, after `make test-sanitize` run
+
+```sh
+ctest --test-dir build-sanitize -FC '^null_guard$' \
+  -R '^test_ffi_x509_trust_anchor$' --no-tests=error --output-on-failure
+```
+
+Run `make test-sanitize` again to measure coverage across the suite.
+
 ## Fuzzing
 
 Configure the Clang fuzz build, build the targets, then run their regression tests:
@@ -242,6 +390,8 @@ Package checks compile the `.ino` sketches, pack the PlatformIO library for insp
 CMake consumers from an installation. The archives must contain the public sources, licenses and
 supported examples, and exclude external corpora. Size limits catch accidental repository-wide
 exports. `library.properties` supports direct Arduino source imports and build testing.
+The [PlatformIO](building.md#platformio) check compares every archive file with its source.
+Pull requests build both packaged sketches for Uno. The full matrix adds ESP32 and STM32.
 
 ## PIV test fixtures
 

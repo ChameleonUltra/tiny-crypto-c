@@ -27,6 +27,7 @@ pub struct Slot {
 }
 
 impl Slot {
+    /// Reserve an empty slot for a record.
     pub const fn new() -> Self {
         Self {
             snapshot: UnsafeCell::new(sys::TC_X509_store_snapshot {
@@ -74,6 +75,7 @@ pub struct Store<'slots, 'records> {
 }
 
 impl<'slots, 'records> Store<'slots, 'records> {
+    /// Use the supplied slots for publishing immutable views of certificate records.
     pub fn new(slots: &'slots mut [Slot]) -> Self {
         // The exclusive borrow also lets callers reopen a previously used arena.
         for slot in slots.iter_mut() {
@@ -89,8 +91,9 @@ impl<'slots, 'records> Store<'slots, 'records> {
         }
     }
 
+    /// Return the publication revision associated with this view.
     pub fn revision(&self) -> usize {
-        // No callback or other thread mutates the store during a call.
+        // SAFETY: No callback or other thread mutates the store during a call.
         unsafe { (*self.native.get()).revision }
     }
 
@@ -128,20 +131,24 @@ impl<'slots, 'records> Store<'slots, 'records> {
             .slots
             .iter()
             .find(|slot| {
-                // Only an unused slot can receive new records.
+                // SAFETY: Only an unused slot can receive new records.
                 unsafe { (*slot.snapshot.get()).state == sys::TC_snapshot_state_TC_SNAPSHOT_FREE }
             })
             .ok_or(Error::Limit)?;
         let array = slot.array.get().cast::<sys::TC_X509_store_array>();
         let snapshot = slot.snapshot.get();
-        // Both descriptors are stable in the caller's borrowed arena.
+        // SAFETY: Both descriptors are stable in the caller's borrowed arena.
         unsafe { array.write(records.native()) };
+        // SAFETY: The initialized array descriptor stays in its slot for the source lifetime.
         let source = read_native(|out| unsafe { sys::TC_X509_store_array_source(array, out) })?;
+        // SAFETY: Only a free snapshot receives this source and its stable backing records.
         status(unsafe { sys::TC_X509_store_prepare(snapshot, &source) })?;
+        // SAFETY: The store and prepared slot are distinct and publication is synchronous.
         let result = status(unsafe {
             sys::TC_X509_store_publish(self.native.get(), expected_revision, snapshot)
         });
         if result.is_err() {
+            // SAFETY: Failed publication leaves the prepared slot owned by this call.
             status(unsafe { sys::TC_X509_store_discard(snapshot) })?;
         }
         result
@@ -150,6 +157,7 @@ impl<'slots, 'records> Store<'slots, 'records> {
     /// Acquire the current snapshot, or return `None` before publication.
     pub fn acquire(&self) -> Result<Option<Read<'_>>, Error> {
         let mut snapshot = ptr::null_mut();
+        // SAFETY: The store retains its current slot and writes the acquired pointer separately.
         let result = unsafe { sys::TC_X509_store_acquire(self.native.get(), &mut snapshot) };
         if result == sys::TC_result_TC_RESULT_END {
             return Ok(None);
@@ -181,13 +189,13 @@ impl Read<'_> {
     /// }
     /// ```
     pub fn records(&self) -> CandidateSource<'_> {
-        // Only publish can set the context. It points at this slot's native
+        // SAFETY: Only publish can set the context. It points at this slot's native
         // array, and the acquired reference keeps the slot unchanged.
         let array = unsafe {
             let context = (*self.snapshot.as_ptr()).source.context;
             &*context.cast::<sys::TC_X509_store_array>()
         };
-        // The descriptor borrows valid Rust slices of transparent records.
+        // SAFETY: The descriptor borrows valid Rust slices of transparent records.
         unsafe {
             CandidateSource {
                 candidates: slice::from_raw_parts(array.candidates.cast(), array.candidate_count),
@@ -199,7 +207,7 @@ impl Read<'_> {
 
 impl Drop for Read<'_> {
     fn drop(&mut self) {
-        // Each handle is created by one successful acquire and released once.
+        // SAFETY: Each handle is created by one successful acquire and released once.
         let _ = unsafe { sys::TC_X509_store_release(self.snapshot.as_ptr()) };
     }
 }

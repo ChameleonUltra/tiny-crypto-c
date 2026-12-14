@@ -6,6 +6,15 @@
 #include "scp_buffer_internal.h"
 #include "des_internal.h"
 
+static inline void tc_scp_tdea_activate(uint8_t* first_command, uint8_t* state, uint8_t* card,
+                                        uint8_t* host)
+{
+  *first_command = 0;
+  *state = TC_SCP_SESSION_ACTIVE;
+  TC_secure_zero(card, TC_SCP_TDEA_CRYPTOGRAM_BYTES);
+  TC_secure_zero(host, TC_SCP_TDEA_CRYPTOGRAM_BYTES);
+}
+
 int tc_scp_span_is(TC_bytes span, size_t length);
 int tc_scp_disjoint(const void* output, size_t length, TC_bytes input);
 int tc_scp_tdea_storage_disjoint(const void* session, size_t session_size,
@@ -47,6 +56,10 @@ enum {
 };
 int tc_scp_external_cla(uint8_t cla, int supplementary);
 #if TC_SCP01_ENABLE_HOST || TC_SCP02_ENABLE_HOST
+TC_SCP_result tc_scp_tdea_verify_peer(const void* session, size_t session_size,
+                                      const TC_SCP_TDEA_workspace* workspace,
+                                      const uint8_t expected[TC_SCP_TDEA_CRYPTOGRAM_BYTES],
+                                      TC_bytes received, uint8_t* state);
 TC_SCP_result tc_scp_external_build(TC_SCP_TDEA_workspace* workspace, TC_bytes key,
                                     TC_SCP_command auth, unsigned mac_options, TC_buffer output,
                                     uint8_t tag[8], TC_SCP_command* command);

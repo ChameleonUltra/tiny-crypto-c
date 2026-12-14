@@ -131,6 +131,69 @@ int tiny_crypto_cpp_header_compile(uint8_t* data, size_t length)
   (void)in;
   (void)out;
   (void)block;
+#if TC_ENABLE_AAMVA && TC_FORMAT_SELECTED(AAMVA_SUBFILE) && TC_FORMAT_SELECTED(AAMVA_FIELD)
+  {
+    tiny_crypto::bytes subfile{}, field{};
+    failures += tiny_crypto::aamva::find_subfile(in, "ID", subfile) != TC_TLV_OK;
+    failures += tiny_crypto::aamva::find_field(subfile, "DAQ", field) != TC_TLV_OK;
+  }
+#endif
+#if TC_ENABLE_FASCN && TC_FORMAT_SELECTED(FASCN_READ) && TC_FORMAT_SELECTED(FASCN_WRITE)
+  {
+    tiny_crypto::fascn::fields fields{};
+    uint8_t encoded[TC_FASCN_BYTES]{};
+    failures += tiny_crypto::fascn::read(in, fields) != TC_TLV_OK;
+    failures += tiny_crypto::fascn::write(fields, encoded) != TC_TLV_OK;
+  }
+#endif
+#if TC_CRC_ENABLE_16
+  uint16_t crc16 = TC_CRC16_ISO14443A_INIT;
+  failures += tiny_crypto::crc16_update(crc16, in) != TC_OK;
+#endif
+#if TC_CRC_ENABLE_32
+  uint32_t crc32 = TC_CRC32_INIT;
+  failures += tiny_crypto::crc32_update(crc32, in) != TC_OK;
+#endif
+#if TC_AN10922_HAVE_AES
+  failures += tiny_crypto::an10922_diversify(TC_AN10922_AES128, in, in, block) != TC_OK;
+#endif
+#if TC_X509_EXPOSE_CERTIFICATE_READ
+  {
+    namespace x509 = tiny_crypto::x509;
+    const x509::limits bounds{length, length, 32, 4};
+    TC_TLV_frame frames[4];
+    tiny_crypto::bytes oids[4];
+    const auto scratch = x509::make_workspace(frames, oids);
+    x509::certificate cert{};
+    failures += x509::read_certificate(in, bounds, scratch, cert) != TC_OK;
+#if TC_X509_EXT_SELECTED(ITERATE)
+    x509::ExtensionReader reader;
+    x509::extension item{};
+    failures += reader.init(cert.extensions, bounds) != TC_OK;
+    failures += reader.next(item) != TC_OK;
+#endif
+#if TC_ENABLE_X509_CRL_READ
+    x509::crl list{};
+    size_t budget = 1024;
+    failures += x509::read_crl(in, bounds, frames, budget, list) != TC_OK;
+#endif
+  }
+#endif
+#if TC_CCL_SELECTED(SNAPSHOT) && TC_CCL_SELECTED(INDEX_MEMORY)
+  {
+    namespace ccl = tiny_crypto::twic_ccl;
+    ccl::Index index;
+    ccl::Slot slot;
+    ccl::Store store;
+    ccl::Reader reader;
+    int listed = 0;
+    failures += index.from_memory(in, 1) != TC_OK;
+    failures += slot.prepare(index, {1, 1}) != TC_OK;
+    failures += store.publish(store.revision(), slot) != TC_OK;
+    failures += store.acquire(reader) != TC_OK;
+    failures += reader.contains(in, 1, listed) != TC_OK;
+  }
+#endif
 #if TC_ENABLE_AES
   tiny_crypto::AES aes;
   failures += aes.init(block) != TC_OK;
@@ -292,9 +355,25 @@ int tiny_crypto_cpp_header_compile(uint8_t* data, size_t length)
     ++failures;
 #endif
 #endif
-#if TC_ENABLE_TLV
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_ALGORITHM_IDENTIFIER)
+  {
+    tiny_crypto::der::algorithm id{};
+    failures += tiny_crypto::der::read_algorithm_identifier(in, id) != TC_TLV_OK;
+  }
+#endif
+#if TC_ENABLE_TLV && TC_TLV_CURSOR_PROFILES
   tiny_crypto::TLVReader reader;
   (void)reader;
+#endif
+#if TC_ENABLE_TLV && TC_TLV_ENABLE_STREAM && TC_TLV_STREAM_PROFILES
+  {
+    TC_TLV_frame stream_frames[4];
+    tiny_crypto::TLVStream stream;
+    failures += stream.init(TC_TLV_DER, {length, length, 32, 4},
+                            tiny_crypto::tlv::make_frames(stream_frames)) != TC_TLV_OK;
+    failures += stream.feed(in) != TC_TLV_OK;
+    failures += stream.finish() != TC_TLV_OK;
+  }
 #endif
 #if TC_ENABLE_APDU
   {

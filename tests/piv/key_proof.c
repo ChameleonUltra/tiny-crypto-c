@@ -378,7 +378,8 @@ TC_TEST(algorithms)
   synthetic_rsa(&key, 2048, f4, sizeof f4, 7, 0);
   munit_assert_int(select_algorithm(&key.certificate, &policy, &algorithm), ==, TC_PIV_INVALID);
 
-  /* ECDSA P-256 and P-384 with their hashes. NEXGEN takes RSA-2048 only. */
+  /* ECDSA P-256 and P-384 use their curve-matched hashes. NEXGEN V10
+   * accepts P-384 and continues to reject P-256. */
   synthetic_ec(&key, TC_EC_P256, 256, 65);
   munit_assert_int(TC_PIV_key_parameters_select(&key.certificate, &policy, &parameters), ==,
                    TC_PIV_OK);
@@ -391,7 +392,11 @@ TC_TEST(algorithms)
   munit_assert_uint8(parameters.algorithm, ==, TC_PIV_ALGORITHM_ECC_P384);
   munit_assert_int(parameters.challenge.signature.hash, ==, TC_HASH_SHA384);
   policy.profile = TC_TWIC_NEXGEN_CARD;
+  munit_assert_int(select_algorithm(&key.certificate, &policy, &algorithm), ==, TC_PIV_OK);
+  munit_assert_uint8(algorithm, ==, TC_PIV_ALGORITHM_ECC_P384);
+  synthetic_ec(&key, TC_EC_P256, 256, 65);
   munit_assert_int(select_algorithm(&key.certificate, &policy, &algorithm), ==, TC_PIV_UNSUPPORTED);
+  synthetic_ec(&key, TC_EC_P384, 384, 97);
   policy.profile = TC_TWIC_LEGACY_CARD;
   munit_assert_int(select_algorithm(&key.certificate, &policy, &algorithm), ==, TC_PIV_OK);
   policy.profile = TC_PIV_CARD;
@@ -648,10 +653,13 @@ TC_TEST(policy)
  * profile of its SELECT. */
 TC_TEST(twic_application)
 {
-  static const tc_script_step steps[] = {STEP("00A4040009A0000003672000000100",
-                                              "61144F0BA00000036720000001010379054F03A00000"
-                                              "7F6608020204000202080090"
-                                              "00")};
+  static const tc_script_step steps[] = {
+      STEP("00A4040009A0000003672000000100", "61144F0BA00000036720000001010379054F03A00000"
+                                             "7F6608020204000202080090"
+                                             "00"),
+      STEP("0087149E367C3482008130485709A91F9846D3EB9824335106532FDE8BFD5D7704"
+           "08E0899D99DB5BF85B79BA04630D1E6D13F9F336915DAF7C1D1D00",
+           "6982")};
   tc_script script;
   TC_PIV_link link;
   TC_PIV_application application;
@@ -669,7 +677,7 @@ TC_TEST(twic_application)
       TC_PIV_OK);
   munit_assert_int(application.profile, ==, TC_TWIC_NEXGEN_CARD);
   const TC_TWIC_nexgen_proof_request wrong_route = {
-      &certificate, TC_TWIC_NEXGEN_PROOF_PIV_ALTERNATE, TC_PIV_RSA_PKCS1_V15};
+      &certificate, TC_TWIC_NEXGEN_PROOF_PIV_ALTERNATE, TC_TWIC_NEXGEN_PROOF_RSA_2048_PKCS1_V15};
   const TC_X509_signature_provider provider = native_provider();
   TC_work_budget work = {WORK};
   memset(&workspace, 0xa5, sizeof workspace);
@@ -695,6 +703,17 @@ TC_TEST(twic_application)
                    ==, TC_PIV_ARGUMENT);
   munit_assert_size(script.next, ==, 1);
   munit_assert_size(entropy.calls, ==, 0);
+#if TC_ENABLE_SHA384 && TC_KEY_CHALLENGE_ENABLE_ECDSA
+  const uint8_t seed[127] = {0};
+  synthetic_key ecc;
+  synthetic_ec(&ecc, TC_EC_P384, 384, 97);
+  const TC_TWIC_nexgen_proof_request p384 = {
+      &ecc.certificate, TC_TWIC_NEXGEN_PROOF_TWIC_APPLICATION, TC_TWIC_NEXGEN_PROOF_ECDSA_P384};
+  munit_assert_int(TC_TWIC_nexgen_key_prove(&link, &p384, digest_source(seed, sizeof seed),
+                                            &provider, &workspace, &work),
+                   ==, TC_PIV_CARD_STATUS);
+  munit_assert_size(script.next, ==, 2);
+#endif
   TC_PIV_link_clear(&link);
 
   /* GENERAL AUTHENTICATE is a NEXGEN command of the TWIC application (TWIC

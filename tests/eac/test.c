@@ -80,7 +80,9 @@ TC_TEST(issuer_widths)
   domain.p.length = sizeof prime;
   munit_assert_int(TC_EAC_CVC_check_encoding(&certificate, &issuer, &domain), ==, TC_TLV_OK);
   munit_assert_int(TC_EAC_CVC_check_encoding(&certificate, &issuer, NULL), ==, TC_TLV_ARGUMENT);
-  --certificate.signature.length;
+  certificate.signature.length = 0;
+  munit_assert_int(TC_EAC_CVC_check_encoding(&certificate, &issuer, &domain), ==, TC_TLV_ARGUMENT);
+  certificate.signature.length = sizeof signature - 1;
   munit_assert_int(TC_EAC_CVC_check_encoding(&certificate, &issuer, &domain), ==, TC_TLV_INVALID);
   ++certificate.signature.length;
   certificate.public_key.point.length -= 2;

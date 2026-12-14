@@ -14,6 +14,11 @@ TC_TEST(directory)
   munit_assert_int(TC_AAMVA_subfile_find(input, "ZT", &out), ==, TC_TLV_OK);
   munit_assert_ptr_equal(out.data, bytes + 44);
   munit_assert_size(out.length, ==, 7);
+  /* The designator can point directly into the second directory entry. */
+  out = saved;
+  munit_assert_int(TC_AAMVA_subfile_find(input, (const char*)bytes + 31, &out), ==, TC_TLV_OK);
+  munit_assert_ptr_equal(out.data, bytes + 44);
+  munit_assert_size(out.length, ==, 7);
   out = saved;
   munit_assert_int(TC_AAMVA_subfile_find(input, "DL", &out), ==, TC_TLV_END);
   munit_assert_memory_equal(sizeof out, &out, &saved);
@@ -118,6 +123,11 @@ TC_TEST(fields)
     uint8_t bytes[32];
   } alias;
   static const uint8_t input[] = "ZTZTA1234\r";
+  const TC_bytes subfile = {input, sizeof input - 1};
+  TC_bytes value;
+  munit_assert_int(TC_AAMVA_field_find(subfile, (const char*)input + 2, &value), ==, TC_TLV_OK);
+  munit_assert_ptr_equal(value.data, input + 5);
+  munit_assert_size(value.length, ==, 4);
   memcpy(alias.bytes, input, sizeof input);
   munit_assert_int(
       TC_AAMVA_field_find((TC_bytes){alias.bytes, sizeof input - 1}, "ZTA", &alias.span), ==,

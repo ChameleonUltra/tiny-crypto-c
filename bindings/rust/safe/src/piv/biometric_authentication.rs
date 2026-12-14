@@ -30,10 +30,13 @@ pub use crate::cms::path::trust::{Options, Scratch};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RecordFormat {
     #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+    /// Fingerprint minutiae template.
     FingerprintTemplate,
     #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
+    /// Facial image using the PIV format.
     PivFaceImage,
     #[cfg(tc_capability = "piv-biometric-authenticate-face-twic")]
+    /// Facial image using the TWIC format.
     TwicFaceImage,
 }
 
@@ -62,7 +65,9 @@ impl RecordFormat {
 /// Whether the CBEFF header must be current at the CHUID's evaluation time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Validity {
+    /// Require validity at the evaluation time.
     Current,
+    /// Permit records outside the current validity window.
     AllowHistorical,
 }
 
@@ -89,11 +94,13 @@ impl<'input> Request<'input> {
         }
     }
 
+    /// Select the signature rules for the biometric record.
     pub const fn with_signature_profile(mut self, profile: BiometricSignature) -> Self {
         self.signature = profile;
         self
     }
 
+    /// Choose whether to require a record current at the evaluation time.
     pub const fn with_validity(mut self, validity: Validity) -> Self {
         self.validity = validity;
         self
@@ -118,22 +125,27 @@ pub struct AuthenticatedBiometric<'input> {
 }
 
 impl<'input> AuthenticatedBiometric<'input> {
+    /// Exact bytes authenticated by the signature.
     pub const fn signed_content(&self) -> &'input [u8] {
         self.envelope.signed_content
     }
 
+    /// Return the authenticated biometric record bytes.
     pub const fn record(&self) -> &'input [u8] {
         self.envelope.record
     }
 
+    /// Return the CBEFF header metadata covered by the signature.
     pub const fn metadata(&self) -> Metadata<'input> {
         self.metadata
     }
 
+    /// Return the record format checked during authentication.
     pub const fn format(&self) -> RecordFormat {
         self.format
     }
 
+    /// Return the authenticated signer and trust evidence.
     pub const fn signer(&self) -> &Authenticated<'input> {
         &self.signer
     }
@@ -192,7 +204,7 @@ pub fn authenticate<
         verification,
         max_candidate_bytes: options.max_candidate_bytes,
     };
-    // The path workspace is exclusively borrowed while the native reader uses its frames.
+    // SAFETY: The path workspace is exclusively borrowed while the native reader uses its frames.
     let cms = unsafe {
         read_bound_biometric_cms(
             envelope.signature,
@@ -232,7 +244,7 @@ pub fn authenticate<
         signer_certificate: Some(signer),
     };
     let card_expiration = chuid.card_not_after().native();
-    // Either policy overlay borrows only pinned certificates and static policy OIDs.
+    // SAFETY: Either policy overlay borrows only pinned certificates and static policy OIDs.
     let outcome = unsafe {
         authenticate_signed_data_with_policy(
             trust,

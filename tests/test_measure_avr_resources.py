@@ -15,6 +15,42 @@ resources = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(resources)
 
 
+class LinkedImages(unittest.TestCase):
+    def test_sbox_tables_follow_the_selected_backend(self):
+        fast = {f"SP{i}" for i in range(1, 9)}
+        algebraic = {"des_sbox_anf", "des_sbox_output_masks"}
+        for profile, expected, unwanted in [
+            ("des_constant_time", algebraic, fast),
+            ("des_fast", fast, algebraic),
+            ("aes_ctr", set(), {"sbox", "rsbox", "sbox_ready", "TC_AES_init_sbox"}),
+        ]:
+            with self.subTest(profile=profile):
+                resources.check_sbox_tables(profile, expected)
+                for symbol in unwanted:
+                    with self.assertRaisesRegex(RuntimeError, symbol):
+                        resources.check_sbox_tables(profile, expected | {symbol})
+                for symbol in expected:
+                    with self.assertRaisesRegex(RuntimeError, symbol):
+                        resources.check_sbox_tables(profile, expected - {symbol})
+
+    def test_keep_the_measured_elf_only(self):
+        def measure(directory, *args):
+            (directory / "profile.elf").write_bytes(b"linked")
+            (directory / "main.o").write_bytes(b"object")
+            return {"flash": 6}
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "linked"
+            with patch.object(resources, "PROFILES", {"probe": ({}, "", "main")}), \
+                    patch.object(resources, "run", return_value="avr-gcc (GCC) 16.1.0"), \
+                    patch.object(resources, "measure", side_effect=measure), \
+                    patch("sys.argv", ["measure", "--elf-dir", str(output)]), \
+                    patch("sys.stdout", new_callable=io.StringIO):
+                resources.main()
+            self.assertEqual(list(output.iterdir()), [output / "probe.elf"])
+            self.assertEqual((output / "probe.elf").read_bytes(), b"linked")
+
+
 class DescriptorCallbacks(unittest.TestCase):
     def test_current_block_descriptors_are_accounted_for(self):
         self.assertEqual(resources.block_cipher_callbacks(),

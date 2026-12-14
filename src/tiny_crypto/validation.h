@@ -4,7 +4,8 @@
  * validation: capacity presets, workspace sizing and the composed CMS and
  * certificate checks.
  * Standards: RFC 5280 section 6, RFC 5652.
- * Configuration: TC_ENABLE_CMS_VALIDATION.
+ * Configuration: TC_ENABLE_CMS_VALIDATION includes the workspace operations.
+ * TC_ENABLE_VALIDATION_WORKSPACE selects only those operations.
  * Limitations: revocation uses CRL evidence. The application selects
  * whether that evidence is required (TC_validation_revocation).
  * Contracts: docs/api.md, including its size_t work units.
@@ -18,13 +19,14 @@
 extern "C" {
 #endif
 
+/** Selects a resource profile for sizing validation storage. */
 typedef enum {
   TC_VALIDATION_MICRO,
   TC_VALIDATION_MINI,
   TC_VALIDATION_DESKTOP
 } TC_validation_profile;
 
-/* Element counts, except signature_bytes. Adjust these to the held trust set
+/** Element counts, except signature_bytes. Adjust these to the held trust set
  * and expected credentials. Exhausted capacities return a limit result. */
 typedef struct {
   size_t frames, oids, name_scalars, name_attributes;
@@ -32,7 +34,7 @@ typedef struct {
   size_t path, certificates, signature_bytes, crls, revocation_nodes;
 } TC_validation_capacity;
 
-/* Suitable alignment for statically allocated arena storage. */
+/** Suitable alignment for statically allocated arena storage. */
 typedef union {
   TC_TLV_frame frame;
   TC_X509_policy_node policy;
@@ -43,21 +45,22 @@ typedef union {
   uint32_t scalar;
 } TC_validation_storage;
 
+/** Caller-owned scratch buffers for a single validation workflow. */
 typedef struct {
   TC_CMS_path_workspace path;
   TC_CMS_credential_workspace credential;
 } TC_validation_workspace;
 
-#if TC_ENABLE_CMS_VALIDATION
-/* Write the capacity preset of profile to out. Presets select storage
+#if TC_VALIDATION_NEEDS_WORKSPACE
+/** Write the capacity preset of profile to out. Presets select storage
  * capacities only. Algorithms and trust policy are configured separately.
  * Charges no work. Returns OK, or ARGUMENT for a NULL out or an unknown
  * profile with out unchanged. */
 TC_result TC_validation_capacity_init(TC_validation_profile profile, TC_validation_capacity* out);
-/* Return the byte alignment that TC_validation_workspace_init requires of the
+/** Return the byte alignment that TC_validation_workspace_init requires of the
  * arena. An array of TC_validation_storage meets it. */
 size_t TC_validation_workspace_alignment(void);
-/* Write the arena bytes for capacity to bytes, including alignment padding
+/** Write the arena bytes for capacity to bytes, including alignment padding
  * between arrays. The size includes TC_CMS_SIGNED_DIGEST_BYTES for the
  * signed-attribute digest. Charges no work.
  * Returns OK with bytes written. ARGUMENT for NULL arguments or a zero
@@ -65,7 +68,7 @@ size_t TC_validation_workspace_alignment(void);
  * LIMIT when the size overflows size_t. bytes changes only on OK. */
 TC_result TC_validation_workspace_size(const TC_validation_capacity* capacity, size_t* bytes);
 
-/* Lay out the workspace arrays in arena and write their pointers and
+/** Lay out the workspace arrays in arena and write their pointers and
  * capacities to out. out->credential.path points at out->path, so keep out at
  * the same address until its last use. Arena bytes are scratch for one
  * operation at a time. Initialization leaves the arena bytes untouched.
@@ -80,6 +83,7 @@ TC_result TC_validation_workspace_init(const TC_validation_capacity* capacity, T
                                        TC_validation_workspace* out);
 #endif
 
+/** Requirements for accepting a certificate for a particular use. */
 typedef struct {
   const TC_bytes* initial_policies;
   size_t initial_policy_count;
@@ -89,13 +93,13 @@ typedef struct {
   unsigned flags;
 } TC_validation_certificate_policy;
 
-/* Revocation evidence policy (RFC 5280 section 6.3.3). A path member lacks
+/** Revocation evidence policy (RFC 5280 section 6.3.3). A path member lacks
  * evidence when no current CRL in the index covers it. A CRL past its
  * nextUpdate is no evidence (section 6.3.3 (a)). A CRL whose signer lacks
  * evidence still applies, and the members it covers count as lacking
  * evidence unless it lists them. A covering CRL with a failed signature and a
  * dependency cycle still fail under both values. An unsupported CRL is skipped
- * when another current CRL covers the member; otherwise it fails as
+ * when another current CRL covers the member. Otherwise it fails as
  * UNSUPPORTED. Validators that accept OCSP use an accepted response as
  * evidence for the certificate it covers.
  * - REQUIRED (zero): a member without evidence returns
@@ -110,6 +114,18 @@ typedef enum {
   TC_VALIDATION_REVOCATION_WHEN_AVAILABLE
 } TC_validation_revocation;
 
+/** Combine only the exceptions required by this caller. The flags describe
+ * CRL ordering and CMS encoding, independently of evidence and trust. */
+typedef enum {
+  TC_COMPAT_STRICT = 0,
+  TC_COMPAT_CRL_THIS_UPDATE = 1,
+  TC_COMPAT_CMS_BER_ENVELOPE = 2,
+  TC_COMPAT_CMS_BER_ATTRIBUTES = 4,
+  TC_COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
+} TC_validation_compatibility;
+
+/** Validation limits and explicit compatibility choices. Initialize before each independent
+ * policy. */
 typedef struct {
   TC_X509_time at;
   TC_X509_signature_provider signatures;
@@ -126,13 +142,13 @@ typedef struct {
   TC_validation_revocation revocation;
 } TC_validation_options;
 
-/* Hold both sources stable through validation and the acceptance decision. */
+/** Hold both sources stable through validation and the acceptance decision. */
 typedef struct {
   const TC_X509_store_source* certificates;
   const TC_X509_crl_index* crls;
 } TC_validation_trust;
 
-/* Borrowed configuration for a sequence of validation operations. Use separate
+/** Borrowed configuration for a sequence of validation operations. Use separate
  * contexts when card certificates and content signers have different trust. */
 typedef struct {
   TC_validation_trust trust;
@@ -141,7 +157,15 @@ typedef struct {
 } TC_validation_context;
 
 #if TC_ENABLE_CMS_VALIDATION
-/* Bind trust sources, options and workspace for later validation calls. The
+/** Set all four compatibility choices before binding the context. STRICT
+ * requires numbered CRLs, a DER CMS envelope and signed attributes, and
+ * NULL rsaEncryption parameters. Zero initialization selects these same
+ * choices. Other policy fields are preserved.
+ * Unknown bits or NULL return ARGUMENT without changing the options. */
+TC_result TC_validation_options_set_compatibility(TC_validation_options* options,
+                                                  uint32_t compatibility);
+
+/** Bind trust sources, options and workspace for later validation calls. The
  * context borrows all three. Keep them alive and unchanged while the context
  * is in use. out must be disjoint from trust, both sources, options,
  * workspace and workspace->path. Charges no work.
@@ -155,7 +179,7 @@ TC_result TC_validation_context_init(const TC_validation_trust* trust,
                                      const TC_CMS_credential_workspace* workspace,
                                      TC_validation_context* out);
 
-/* Validate CMS content, signer path and CRL revocation under the context's
+/** Validate CMS content, signer path and CRL revocation under the context's
  * time, provider and policies. options->certificate governs the signer path
  * and options->crl_signer the CRL signer paths. options->revocation selects
  * the evidence policy. request follows TC_CMS_validation_request. Inputs and
@@ -173,6 +197,7 @@ TC_credential_status TC_CMS_validate(const TC_CMS_validation_request* request,
                                      uint8_t* revocation_checked);
 #endif
 
+/** Outcome of trust path and revocation checks for the requested certificate. */
 typedef struct {
   TC_X509_certificate certificate;
   TC_X509_time at;
@@ -183,7 +208,7 @@ typedef struct {
 } TC_X509_validation_report;
 
 #if TC_ENABLE_CMS_VALIDATION
-/* Build a trusted path for the DER certificate in encoded and check CRL
+/** Build a trusted path for the DER certificate in encoded and check CRL
  * evidence that every path member is unrevoked at options->at (RFC 5280
  * sections 6.1 and 6.3). options->certificate governs the path and
  * options->crl_signer the CRL signer paths. options->revocation decides

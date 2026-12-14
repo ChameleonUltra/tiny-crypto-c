@@ -36,20 +36,22 @@ static TC_status begin(size_t unused)
 static TC_status wrap(size_t length)
 {
   uint8_t header[16] = {0x0c, 0x87, 0x11, 0x9a, 0x80}, tag[8];
-  TC_bytes authenticated[] = {{header, sizeof header}, {output, sizeof output}};
-  TC_PIV_SM_protect_request request = {{input, length}, output, sizeof output, authenticated, 2};
-  TC_status status;
+  size_t ciphertext_size;
+  if (TC_PIV_SM_ciphertext_size(length, &ciphertext_size) != TC_OK ||
+      ciphertext_size > sizeof output)
+    return TC_ERROR;
+
+  const TC_bytes authenticated[] = {{header, sizeof header}, {output, ciphertext_size}};
+  const TC_PIV_SM_protect_request request = {
+      {input, length}, {output, ciphertext_size}, authenticated, 2};
   size_t written;
   /* A fresh synthetic session per iteration keeps transport out of the timing. */
   memset(&session, 0, sizeof session);
   session.suite = (uint8_t)suite;
   session.state = TC_PIV_SM_READY;
   session.data.traffic.counter[15] = 1;
-  if (TC_PIV_SM_ciphertext_size(length, &written) != TC_OK)
-    return TC_ERROR;
-  authenticated[1].length = written;
-  request.ciphertext_capacity = written;
-  status = TC_PIV_SM_protect(&session, &request, &written, tag, &workspace);
+  const TC_status status =
+      TC_PIV_SM_protect(&session, &request, &written, (TC_buffer){tag, sizeof tag}, &workspace);
   tc_benchmark_consume(output);
   TC_PIV_SM_clear(&session);
   return status;
@@ -89,8 +91,9 @@ static TC_status handshake_exchange(size_t unused)
   const struct tc_sm_fixture* fixture = &sm_fixtures[suite == TC_PIV_SM_CS2 ? 0 : 2];
   const TC_PIV_link_options options = {{TC_APDU_SHORT, 0, 8, 0, 0}, TC_PIV_CONTACT, 0};
   const uint8_t host[8] = {0};
-  static uint8_t scratch[TC_APDU_SHORT_COMMAND_MAX_BYTES], sm_scratch[128],
-      response[TC_PIV_SM_KEY_RESPONSE_BYTES];
+  static uint8_t scratch[TC_APDU_SHORT_COMMAND_MAX_BYTES];
+  static uint8_t sm_scratch[TC_PIV_SM_COMMAND_DATA_BYTES(TC_PIV_COMMAND_MAX_NC)];
+  static uint8_t response[TC_PIV_SM_KEY_RESPONSE_BYTES];
   TC_PIV_link link;
   TC_PIV_application application;
   TC_PIV_SM_peer peer;

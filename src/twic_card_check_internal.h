@@ -17,25 +17,25 @@ static inline int tc_twic_application(unsigned application)
 #endif
 }
 
-#if TC_ENABLE_TWIC && TC_ENABLE_PIV_CARD_CHECK
-/* A TWIC credential profile fits the inventory: the TWIC application keeps
- * its SELECT profile, and the PIV application of a TWIC card takes either
- * TWIC profile. 0 for another profile. */
-int tc_twic_check_profile_fits(TC_PIV_card_profile profile, const TC_PIV_inventory* inventory);
+/* The PIV application restricts contactless access to these objects
+ * (TWIC Part 2 v5 and v11 section 4.2). A denial leaves their presence unknown. */
+static inline int tc_twic_piv_read_denial_expected(int twic_piv, TC_PIV_interface interface)
+{
+  return twic_piv && interface == TC_PIV_CONTACTLESS;
+}
 
+#if TC_ENABLE_TWIC && TC_PIV_NEEDS_CARD_CHUID_PROFILE
 /* TC_PIV_card_chuid_profile for a TWIC profile: the SP 800-73-4 form on the
  * PIV application, which keeps the SP 800-73-2 key map, and the signed TWIC
  * form on the TWIC application. ARGUMENT otherwise. */
 TC_TLV_result tc_twic_card_chuid_profile(TC_PIV_application_id application,
                                          TC_PIV_card_profile profile, TC_PIV_CHUID_profile* out);
+#endif
 
-/* Certificate identifiers under the TWIC reader policy: the PIV
- * Authentication certificate of a TWIC card, or a TWIC Card Authentication
- * certificate. Arguments as TC_PIV_card_certificate_validate checks them. */
-TC_TLV_result tc_twic_certificate_identifiers_read(TC_bytes subject_alt_name,
-                                                   const TC_PIV_card_certificate_request* request,
-                                                   const TC_TLV_limits* limits,
-                                                   TC_TLV_frames frames, size_t* work,
-                                                   TC_PIV_card_identifiers* out);
+#if TC_ENABLE_TWIC && TC_ENABLE_PIV_CARD_CHECK
+/* A TWIC credential profile fits the inventory: the TWIC application keeps
+ * its SELECT profile, and the PIV application of a TWIC card takes either
+ * TWIC profile. 0 for another profile. */
+int tc_twic_check_profile_fits(TC_PIV_card_profile profile, const TC_PIV_inventory* inventory);
 #endif
 #endif

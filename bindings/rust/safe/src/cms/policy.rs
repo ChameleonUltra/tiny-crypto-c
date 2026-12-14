@@ -26,6 +26,7 @@ pub enum AttributeEncoding {
 /// Identifier sets interpreted by the signed-attribute reader.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttributeOids {
+    /// Recognize CMS attribute identifiers.
     Cms,
     /// CMS and PIV identifiers. The TWIC FASC-N alias is rejected.
     Piv,
@@ -36,6 +37,7 @@ pub enum AttributeOids {
 /// Handling of attributes outside the interpreted identifier set.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OtherAttributes {
+    /// Reject unrecognized attributes.
     Reject,
     /// Skip cmsAlgorithmProtection, signingCertificate and signingCertificateV2
     /// when each has a single SEQUENCE value.
@@ -48,8 +50,11 @@ pub enum OtherAttributes {
 /// Explicit signed-attribute compatibility policy.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AttributePolicy {
+    /// Framing rules applied while decoding the signed data.
     pub encoding: AttributeEncoding,
+    /// Attribute identifier profile used to recognize signed fields.
     pub oids: AttributeOids,
+    /// Treatment of attributes outside the selected profile.
     pub other_attributes: OtherAttributes,
 }
 
@@ -63,7 +68,7 @@ impl AttributePolicy {
         }
     }
 
-    pub(super) fn native(
+    pub(crate) fn native(
         self,
         envelope: sys::TC_CMS_envelope_encoding,
     ) -> sys::TC_CMS_verification_policy {
@@ -106,6 +111,7 @@ impl AttributePolicy {
 #[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SignerEncoding {
+    /// Require canonical DER encoding.
     Der,
     /// BER framing, including constructed OCTET STRINGs.
     #[cfg(tc_capability = "cms-verify-ber")]
@@ -116,7 +122,9 @@ pub enum SignerEncoding {
 #[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VerificationPolicy {
+    /// Encoding rules for SignerInfo.
     pub signer: SignerEncoding,
+    /// Rules for checking signed attributes.
     pub attributes: AttributePolicy,
     /// Accept absent parameters on the rsaEncryption algorithm identifier.
     pub allow_absent_rsa_parameters: bool,

@@ -8,8 +8,23 @@ use cavp::{corpus, decode_hex, records, Record};
 use serde_json::Value;
 use tiny_crypto_rust::{ec, hash, x509, Error};
 
+// The NIST prime-field files also contain P-224 and binary curves.
+macro_rules! nist_curve {
+    ($name:expr, $run:ident, $other:block) => {
+        match $name {
+            "P-192" => $run!(p192),
+            "P-256" => $run!(p256),
+            "P-384" => $run!(p384),
+            "P-521" => $run!(p521),
+            _ => $other,
+        }
+    };
+}
+
 fn scalar<const N: usize>(case: &Record<'_>, field: &str) -> Result<[u8; N], Error> {
-    let value = case.field(field);
+    // P-521 ECC CDH encodes coordinates as 68 bytes and DSS uses variable
+    // hex widths. Discard only leading zeroes before checking the magnitude.
+    let value = case.field(field).trim_start_matches('0');
     if value.len() > 2 * N {
         return Err(Error::Invalid);
     }
@@ -19,6 +34,14 @@ fn scalar<const N: usize>(case: &Record<'_>, field: &str) -> Result<[u8; N], Err
             .try_into()
             .unwrap(),
     )
+}
+
+#[test]
+fn scalar_width_accepts_only_zero_padding() {
+    let cases = records("short = abc\npadded = 00000abc\nwide = 10000\n");
+    assert_eq!(scalar(&cases[0], "short"), Ok([0x0a, 0xbc]));
+    assert_eq!(scalar(&cases[0], "padded"), Ok([0x0a, 0xbc]));
+    assert_eq!(scalar::<2>(&cases[0], "wide"), Err(Error::Invalid));
 }
 
 fn point<const N: usize, const P: usize>(
@@ -85,12 +108,15 @@ fn nist_cavp_ecdh_agrees_and_derives_the_public_point() {
     for case in records(&data) {
         let location = format!("{file}:{}", case.line);
         macro_rules! run {
-            ($curve:ident, $scalar:literal, $point:literal) => {{
-                use ec::$curve as curve;
-                let private =
-                    curve::PrivateKey::from_bytes(scalar::<$scalar>(&case, "dIUT").unwrap());
-                let peer = point::<$scalar, $point>(&case, "QCAVSx", "QCAVSy").unwrap();
-                let known = point::<$scalar, $point>(&case, "QIUTx", "QIUTy").unwrap();
+            ($curve:ident) => {{
+                use ec::$curve::{self as curve, COORDINATE_BYTES, PUBLIC_KEY_BYTES};
+                let private = curve::PrivateKey::from_bytes(
+                    scalar::<COORDINATE_BYTES>(&case, "dIUT").unwrap(),
+                );
+                let peer =
+                    point::<COORDINATE_BYTES, PUBLIC_KEY_BYTES>(&case, "QCAVSx", "QCAVSy").unwrap();
+                let known =
+                    point::<COORDINATE_BYTES, PUBLIC_KEY_BYTES>(&case, "QIUTx", "QIUTy").unwrap();
                 let mut budget = ec::WorkBudget::new(u32::MAX);
                 let public = curve::derive_public_key(&private, &mut workspace, &mut budget)
                     .unwrap_or_else(|error| panic!("{location}: {error:?}"));
@@ -99,23 +125,18 @@ fn nist_cavp_ecdh_agrees_and_derives_the_public_point() {
                     .unwrap_or_else(|error| panic!("{location}: {error:?}"));
                 assert_eq!(
                     *secret.as_bytes(),
-                    scalar::<$scalar>(&case, "ZIUT").unwrap(),
+                    scalar::<COORDINATE_BYTES>(&case, "ZIUT").unwrap(),
                     "{location}"
                 );
             }};
         }
-        match case.group {
-            "P-192" => run!(p192, 24, 49),
-            "P-256" => run!(p256, 32, 65),
-            "P-384" => run!(p384, 48, 97),
-            _ => {
-                skipped += 1;
-                continue;
-            }
-        }
+        nist_curve!(case.group, run, {
+            skipped += 1;
+            continue;
+        });
         tested += 1;
     }
-    assert_eq!((tested, skipped), (75, 300));
+    assert_eq!((tested, skipped), (100, 275));
 }
 
 fn wycheproof_ecdh_peer<const P: usize>(
@@ -142,26 +163,28 @@ fn wycheproof_ecdh_peer<const P: usize>(
 #[ignore = "requires the checked-out Wycheproof corpus"]
 fn wycheproof_ecdh_sec1_and_der_peers() {
     let mut workspace = ec::KeyWorkspace::new();
-    for (width, sec1, expected_counts) in [
-        (256, true, [330, 24, 1]),
-        (256, false, [330, 52, 230]),
-        (384, true, [771, 18, 1]),
-        (384, false, [771, 46, 230]),
-    ] {
+    // Both adapters use the same pinned counts for valid, invalid and optional encodings.
+    let groups: Vec<(&str, usize, &str, [u64; 3])> =
+        serde_json::from_str(include_str!("../../../../tests/ec/wycheproof_ecdh.json")).unwrap();
+    assert_eq!(groups.len(), 9);
+    for (curve, width, encoding, expected_counts) in groups {
+        let sec1 = match encoding {
+            "ecpoint" => true,
+            "asn" => false,
+            _ => panic!("unexpected ECDH encoding {encoding}"),
+        };
         let suffix = if sec1 { "_ecpoint" } else { "" };
-        let file = format!("wycheproof/testvectors_v1/ecdh_secp{width}r1{suffix}_test.json");
+        let file = format!("wycheproof/testvectors_v1/ecdh_{curve}{suffix}_test.json");
         let document: Value =
             serde_json::from_str(&corpus(&file)).unwrap_or_else(|error| panic!("{file}: {error}"));
+        assert_eq!(document["algorithm"], "ECDH", "{file}");
         let mut counts = [0u64; 3];
         for group in document["testGroups"].as_array().unwrap() {
-            assert_eq!(group["curve"], format!("secp{width}r1"), "{file}");
-            assert_eq!(
-                group["encoding"],
-                if sec1 { "ecpoint" } else { "asn" },
-                "{file}",
-            );
+            assert_eq!(group["curve"], curve, "{file}");
+            assert_eq!(group["encoding"], encoding, "{file}");
             for case in group["tests"].as_array().unwrap() {
                 let context = format!("{file} tcId {}", case["tcId"]);
+                assert_eq!(case["tcId"], counts.iter().sum::<u64>() + 1, "{context}");
                 let verdict = match case["result"].as_str().unwrap() {
                     "valid" => 0,
                     "invalid" => 1,
@@ -173,11 +196,12 @@ fn wycheproof_ecdh_sec1_and_der_peers() {
                 // the curve width after dropping any leading sign padding.
                 let scalar = case["private"].as_str().unwrap().trim_start_matches('0');
                 macro_rules! agree {
-                    ($module:ident, $named_curve:ident, $bytes:literal) => {{
-                        if scalar.len() > 2 * $bytes {
+                    ($module:ident, $named_curve:ident) => {{
+                        assert_eq!(width, ec::$module::COORDINATE_BYTES);
+                        if scalar.len() > 2 * width {
                             Err(Error::Argument)
                         } else {
-                            let padded = format!("{scalar:0>len$}", len = 2 * $bytes);
+                            let padded = format!("{scalar:0>len$}", len = 2 * width);
                             let private = ec::$module::PrivateKey::from_bytes(
                                 decode_hex(&padded, &context).try_into().unwrap(),
                             );
@@ -194,10 +218,14 @@ fn wycheproof_ecdh_sec1_and_der_peers() {
                         }
                     }};
                 }
-                let result = match width {
-                    256 => agree!(p256, P256, 32),
-                    384 => agree!(p384, P384, 48),
-                    _ => unreachable!(),
+                let result = match curve {
+                    "secp256r1" => agree!(p256, P256),
+                    "secp384r1" => agree!(p384, P384),
+                    "secp521r1" => agree!(p521, P521),
+                    "brainpoolP256r1" => agree!(brainpool_p256, BrainpoolP256),
+                    "brainpoolP384r1" => agree!(brainpool_p384, BrainpoolP384),
+                    "brainpoolP512r1" => agree!(brainpool_p512, BrainpoolP512),
+                    _ => panic!("unknown ECDH curve {curve}"),
                 };
                 if verdict == 0 {
                     let expected = decode_hex(case["shared"].as_str().unwrap(), &context);
@@ -225,7 +253,7 @@ fn wycheproof_ecdh_sec1_and_der_peers() {
 #[ignore = "requires the checked-out CAVP corpora"]
 fn nist_cavp_ecdsa_keys() {
     let mut workspace = ec::KeyWorkspace::new();
-    for (name, expected_counts) in [("PKV", (36, 144)), ("KeyPair", (30, 120))] {
+    for (name, expected_counts) in [("PKV", (48, 132)), ("KeyPair", (40, 110))] {
         let file = format!("nist_dss/186-4ecdsa/{name}.rsp");
         let data = corpus(&file);
         // Keep curve headers when a key-pair generation method follows them.
@@ -242,10 +270,10 @@ fn nist_cavp_ecdsa_keys() {
             }
             let location = format!("{file}:{}", case.line);
             macro_rules! run {
-                ($curve:ident, $scalar:literal, $point:literal) => {{
-                    use ec::$curve as curve;
+                ($curve:ident) => {{
+                    use ec::$curve::{self as curve, COORDINATE_BYTES, PUBLIC_KEY_BYTES};
                     let mut budget = ec::WorkBudget::new(u32::MAX);
-                    let public = point::<$scalar, $point>(&case, "Qx", "Qy");
+                    let public = point::<COORDINATE_BYTES, PUBLIC_KEY_BYTES>(&case, "Qx", "Qy");
                     if name == "PKV" {
                         let result = public.and_then(|key| {
                             curve::validate_public_key(&key, &mut workspace, &mut budget)
@@ -257,8 +285,9 @@ fn nist_cavp_ecdsa_keys() {
                         };
                         assert_eq!(result, expected, "{location}");
                     } else {
-                        let private =
-                            curve::PrivateKey::from_bytes(scalar::<$scalar>(&case, "d").unwrap());
+                        let private = curve::PrivateKey::from_bytes(
+                            scalar::<COORDINATE_BYTES>(&case, "d").unwrap(),
+                        );
                         let derived =
                             curve::derive_public_key(&private, &mut workspace, &mut budget)
                                 .unwrap_or_else(|error| panic!("{location}: {error:?}"));
@@ -266,15 +295,10 @@ fn nist_cavp_ecdsa_keys() {
                     }
                 }};
             }
-            match case.group {
-                "P-192" => run!(p192, 24, 49),
-                "P-256" => run!(p256, 32, 65),
-                "P-384" => run!(p384, 48, 97),
-                _ => {
-                    skipped += 1;
-                    continue;
-                }
-            }
+            nist_curve!(case.group, run, {
+                skipped += 1;
+                continue;
+            });
             tested += 1;
         }
         assert_eq!((tested, skipped), expected_counts, "{file}");
@@ -287,32 +311,32 @@ fn nist_cavp_ecdsa_signs_and_verifies() {
     let mut signing = ec::SigningWorkspace::new();
     let mut verification = ec::VerificationWorkspace::new();
     for (name, expected_counts) in [
-        ("SigGen.txt", (120, 600, 0)),
-        ("SigVer.rsp", (225, 900, 180)),
+        ("SigGen.txt", (180, 540, 0)),
+        ("SigVer.rsp", (300, 825, 240)),
     ] {
         let file = format!("nist_dss/186-4ecdsa/{name}");
         let data = corpus(&file);
         let (mut tested, mut skipped, mut rejected) = (0, 0, 0);
         for case in records(&data) {
             let (curve, algorithm) = case.group.split_once(',').unwrap();
-            if !matches!(curve, "P-192" | "P-256" | "P-384") {
-                skipped += 1;
-                continue;
-            }
             let location = format!("{file}:{}", case.line);
-            let hashed = digest(algorithm, &case.bytes("Msg"));
             let generate = name == "SigGen.txt";
             let expected_valid = generate || verdict(&case);
             macro_rules! run {
-                ($curve:ident, $scalar:literal, $point:literal, $signature:literal) => {{
-                    use ec::$curve as curve;
+                ($curve:ident) => {{
+                    use ec::$curve::{
+                        self as curve, COORDINATE_BYTES, PUBLIC_KEY_BYTES, SIGNATURE_BYTES,
+                    };
+                    let hashed = digest(algorithm, &case.bytes("Msg"));
                     let mut budget = ec::WorkBudget::new(u32::MAX);
-                    let public = point::<$scalar, $point>(&case, "Qx", "Qy");
-                    let signature = signature::<$scalar, $signature>(&case);
+                    let public = point::<COORDINATE_BYTES, PUBLIC_KEY_BYTES>(&case, "Qx", "Qy");
+                    let signature = signature::<COORDINATE_BYTES, SIGNATURE_BYTES>(&case);
                     if generate {
-                        let private =
-                            curve::PrivateKey::from_bytes(scalar::<$scalar>(&case, "d").unwrap());
-                        let mut entropy = FixedNonce(Some(scalar::<$scalar>(&case, "k").unwrap()));
+                        let private = curve::PrivateKey::from_bytes(
+                            scalar::<COORDINATE_BYTES>(&case, "d").unwrap(),
+                        );
+                        let mut entropy =
+                            FixedNonce(Some(scalar::<COORDINATE_BYTES>(&case, "k").unwrap()));
                         let actual = curve::sign_prehashed(
                             &private,
                             public.as_ref().unwrap(),
@@ -345,12 +369,10 @@ fn nist_cavp_ecdsa_signs_and_verifies() {
                     assert_eq!(result, expected, "{location}");
                 }};
             }
-            match curve {
-                "P-192" => run!(p192, 24, 49, 48),
-                "P-256" => run!(p256, 32, 65, 64),
-                "P-384" => run!(p384, 48, 97, 96),
-                _ => unreachable!(),
-            }
+            nist_curve!(curve, run, {
+                skipped += 1;
+                continue;
+            });
             tested += 1;
             rejected += usize::from(!expected_valid);
         }

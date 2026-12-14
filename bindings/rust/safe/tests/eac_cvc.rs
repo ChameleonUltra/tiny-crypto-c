@@ -17,11 +17,10 @@ fn limits(input: &[u8], elements: usize, depth: usize) -> tiny_crypto_rust::tlv:
 #[cfg(any(tc_capability = "eac-cvc-read", tc_capability = "eac-cvc-public-key"))]
 fn fixture(relative: &str) -> Vec<u8> {
     let root = std::env::var_os("TINY_CRYPTO_VECTOR_ROOT")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/vectors")
-        });
-    let path = root.join("eac/cvc").join(relative);
+        .expect("set TINY_CRYPTO_VECTOR_ROOT to the checkout's tests/vectors directory");
+    let path = std::path::PathBuf::from(root)
+        .join("eac/cvc")
+        .join(relative);
     std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
@@ -62,7 +61,7 @@ fn standalone_key_reads_native_key_limits_vector() {
 
 #[cfg(tc_capability = "eac-cvc-read")]
 #[test]
-#[ignore = "requires the external EAC corpus"]
+#[ignore = "requires the checked-out EAC corpus"]
 fn certificate_reads_native_corpus_cases() {
     use tiny_crypto_rust::{
         eac_cvc::{Certificate, Key, Role},
@@ -130,7 +129,7 @@ fn certificate_reads_native_corpus_cases() {
 
 #[cfg(tc_capability = "eac-cvc-public-key")]
 #[test]
-#[ignore = "requires the external EAC corpus"]
+#[ignore = "requires the checked-out EAC corpus"]
 fn standalone_key_reads_native_corpus_cases() {
     use tiny_crypto_rust::{
         eac_cvc::{EcUsage, Key, PublicKey},

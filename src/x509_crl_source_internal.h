@@ -123,7 +123,7 @@ typedef struct {
   tc_crl_scan_phase phase;
 } tc_x509_crl_source_scan;
 
-/* Start from a freshly initialized iterator. Queries and metadata remain stable;
+/* Start from a freshly initialized iterator. Queries and metadata remain stable.
  * matches is provisional caller scratch. All writable/input storage is disjoint.
  * An empty query batch still validates every entry. tbs, when present, is
  * initialized over the same iterator and is fed in the same pass. */

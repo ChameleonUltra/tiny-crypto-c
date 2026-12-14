@@ -8,6 +8,7 @@
 #define TC_BLOCK_CIPHER_INTERNAL_H_
 #include <tiny_crypto/common.h>
 #include "internal.h"
+#include "counter_internal.h"
 
 /* Largest block the shared code handles (AES). */
 enum { TC_BLOCK_MAX = 16 };

@@ -9,6 +9,8 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #define HKDF_TEST_GUARD_PAGE 1
+#else
+#define HKDF_TEST_GUARD_PAGE 0
 #endif
 
 struct hkdf_vector {
@@ -189,21 +191,22 @@ TC_TEST(test_hkdf_arguments)
 }
 
 /* An ikm_count whose array size overflows size_t is rejected before any
- * element is read. The one-element array ends at a guard page, so reading
- * a second element faults. The count wraps count * sizeof(TC_bytes) to one
- * element's size. */
+ * element is read. On Unix a guard page also catches a second element read. */
 TC_TEST(test_hkdf_ikm_count_overflow)
 {
-#if HKDF_TEST_GUARD_PAGE
-  const size_t page = (size_t)sysconf(_SC_PAGESIZE);
   const size_t wrapping_count = SIZE_MAX / sizeof(TC_bytes) + 2u;
   uint8_t output[64];
   size_t i;
+#if HKDF_TEST_GUARD_PAGE
+  const size_t page = (size_t)sysconf(_SC_PAGESIZE);
   uint8_t* pages =
       (uint8_t*)mmap(NULL, 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
   munit_assert_ptr_not_equal(pages, MAP_FAILED);
   munit_assert_int(mprotect(pages + page, page, PROT_NONE), ==, 0);
   TC_bytes* ikm = (TC_bytes*)(void*)(pages + page - sizeof(TC_bytes));
+#else
+  TC_bytes ikm[1];
+#endif
   ikm->data = NULL;
   ikm->length = 0;
   for (i = 0; i < sizeof families / sizeof families[0]; ++i) {
@@ -215,11 +218,10 @@ TC_TEST(test_hkdf_ikm_count_overflow)
                      ==, TC_ERROR);
     munit_assert_true(tc_test_all_value(output, sizeof output, 0xa5));
   }
+#if HKDF_TEST_GUARD_PAGE
   munit_assert_int(munmap(pages, 2 * page), ==, 0);
-  return MUNIT_OK;
-#else
-  return MUNIT_SKIP;
 #endif
+  return MUNIT_OK;
 }
 
 /* SP 800-56C revision 2 hybrid secrets: extracting Z || T from separate

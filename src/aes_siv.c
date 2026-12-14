@@ -46,14 +46,14 @@ static TC_status tc_aes_siv_s2v(const tc_aes_block_key* key, const TC_bytes* ad,
   }
 
   if (last_len >= TC_AES_BLOCKLEN) {
-    /* T = last xorend D = prefix || (suffix xor D); CMAC(T). */
+    /* Compute CMAC over last xorend D, i.e. prefix || (suffix xor D). */
     memcpy(block, last + (last_len - TC_AES_BLOCKLEN), TC_AES_BLOCKLEN);
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
       block[i] ^= d[i];
     const TC_bytes parts[] = {{last, last_len - TC_AES_BLOCKLEN}, {block, TC_AES_BLOCKLEN}};
     status = tc_aes_siv_cmac(&cipher, k1, parts, 2, v);
   } else {
-    /* T = dbl(D) xor pad(last); single-block CMAC input. */
+    /* The single-block CMAC input is dbl(D) xor pad(last). */
     uint8_t j;
     memcpy(block, d, TC_AES_BLOCKLEN);
     tc_aes_gf128_double(block);
@@ -100,7 +100,7 @@ static TC_status tc_aes_siv_crypt(TC_bytes key, uint8_t* schedule, const TC_byte
   const TC_bytes k1 = {key.data, width};
   const TC_bytes k2 = {key.data + width, width};
   /* Reuse one schedule for the two phases. */
-  const tc_aes_block_key aes = {schedule, (uint8_t)(width / 4 + 6)};
+  const tc_aes_block_key aes = {schedule, tc_aes_round_count(width)};
 
   if (decrypt) {
 #if TC_AES_SIV_OPEN_MASK

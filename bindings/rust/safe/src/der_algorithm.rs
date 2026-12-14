@@ -36,11 +36,12 @@ pub struct AlgorithmIdentifier<'input> {
 
 impl<'input> AlgorithmIdentifier<'input> {
     #[cfg(any(
+        all(tc_cms_signed_data, tc_cms_signers),
+        tc_x509_certificate_native,
         tc_x509_signature,
         tc_x509_path,
         tc_x509_store_snapshot,
         tc_x509_ocsp_issuer,
-        tc_piv_cvc_verify,
         tc_x509_resolved_digest_callback
     ))]
     pub(crate) fn native(self) -> ffi::TC_DER_algorithm {

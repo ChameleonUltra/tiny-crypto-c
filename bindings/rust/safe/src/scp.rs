@@ -5,8 +5,11 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum KeyWidth {
+    /// Use a 16-byte AES key.
     Aes128 = 16,
+    /// Use a 24-byte AES key.
     Aes192 = 24,
+    /// Use a 32-byte AES key.
     Aes256 = 32,
 }
 
@@ -16,11 +19,6 @@ impl KeyWidth {
         self as usize
     }
 
-    #[cfg(any(
-        tc_capability = "scp03-host-core",
-        tc_capability = "scp03-card-core",
-        tc_capability = "scp11-card-core"
-    ))]
     pub(crate) const fn from_bytes(bytes: usize) -> Option<Self> {
         match bytes {
             16 => Some(Self::Aes128),
@@ -29,6 +27,19 @@ impl KeyWidth {
             _ => None,
         }
     }
+}
+
+pub(crate) fn session_layout(bytes: usize, alignment: usize) -> Option<core::alloc::Layout> {
+    if bytes == 0 {
+        return None;
+    }
+    core::alloc::Layout::from_size_align(bytes, alignment).ok()
+}
+
+pub(crate) fn session_words(layout: core::alloc::Layout) -> Option<usize> {
+    // Every u64 slice must satisfy the native alignment, including subslices.
+    (core::mem::align_of::<u64>() % layout.align() == 0)
+        .then(|| layout.size().div_ceil(core::mem::size_of::<u64>()))
 }
 
 /// An unsuccessful secure-message transition.
@@ -129,4 +140,25 @@ pub(crate) fn message_capacity(
     // SAFETY: The native sizing functions read the session and write only to required.
     crate::status(unsafe { query(buffer, operation, status_word, input_length, &mut required) })?;
     Ok(required)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{session_layout, session_words};
+
+    #[test]
+    fn session_storage_requires_a_usable_native_layout() {
+        let alignment = core::mem::align_of::<u64>();
+        assert!(session_layout(0, alignment).is_none());
+        assert!(session_layout(1, 0).is_none());
+        assert!(session_layout(1, 3).is_none());
+        assert_eq!(
+            session_layout(9, alignment).and_then(session_words),
+            Some(2)
+        );
+        assert_eq!(
+            session_layout(9, alignment * 2).and_then(session_words),
+            None
+        );
+    }
 }

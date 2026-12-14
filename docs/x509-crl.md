@@ -4,6 +4,10 @@
 
 # X.509 CRL parsing
 
+A certificate revocation list (CRL) identifies certificates by serial number within the
+issuer's scope. Two issuers can assign the same number. Check which certificates a list covers
+before searching it.
+
 Include `<tiny_crypto/x509_crl.h>` and enable `TINY_CRYPTO_ENABLE_X509_CRL_READ`, DER and TLV.
 `TC_X509_crl_read` checks one DER `CertificateList` and returns borrowed spans and update times.
 Use `TINY_CRYPTO_ENABLE_X509_CRL_EXTENSIONS` for standalone extension decoding. For indexes and path

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "aes_mac_core_internal.h"
+#include "counter_internal.h"
 #include "aes_tag_internal.h"
 
 #if TC_AES_ENABLE_CCM
@@ -40,6 +41,20 @@ static void tc_aes_ccm_store_length(uint8_t* dst, uint64_t value, unsigned lengt
   }
 }
 
+/* SP 800-38C A.2.2 encodes the associated data length in 2, 6 or 10 bytes. */
+static size_t tc_aes_ccm_aad_header(uint8_t header[10], uint64_t length)
+{
+  if (length < 0xff00u) {
+    tc_aes_ccm_store_length(header, length, 2);
+    return 2;
+  }
+  const unsigned width = length <= UINT32_MAX ? 4 : 8;
+  header[0] = 0xff;
+  header[1] = width == 4 ? 0xfe : 0xff;
+  tc_aes_ccm_store_length(header + 2, length, width);
+  return 2 + width;
+}
+
 static void tc_aes_ccm_make_counter(uint8_t* counter, const uint8_t* nonce, size_t nonce_len,
                                     uint64_t value)
 {
@@ -56,200 +71,187 @@ static void tc_aes_ccm_make_counter(uint8_t* counter, const uint8_t* nonce, size
  * increment of the shared AEAD keystream never carries into the nonce. */
 static const tc_aes_mac_ctr_bits tc_aes_ccm_counter_bits = {0, 0, 0};
 
-/* Decrypt when expected_tag is set, otherwise encrypt and write output_tag.
- * Exactly one tag pointer is set. The policy wrappers have already checked
- * tag_len with tc_aes_ccm_tag_class. */
-static TC_status tc_aes_ccm_crypt(TC_bytes key, uint8_t* schedule, TC_bytes nonce_span,
-                                  TC_bytes aad_span, TC_bytes input_span, TC_buffer output_span,
-                                  const uint8_t* expected_tag, uint8_t* output_tag, size_t tag_len)
+/* Each direction owns its schedule, sized for the allowed key widths.
+ * Packet scratch holds the MAC, a partial block and both counter streams. */
+typedef struct {
+  tc_aes_block_key key;
+  tc_block_cipher cipher;
+  uint8_t mac[TC_AES_BLOCKLEN];
+  uint8_t block[TC_AES_BLOCKLEN];
+  uint8_t work[TC_AES_BLOCKLEN]; /* B0, AAD length, private counter, then tag */
+  uint8_t counter[TC_AES_BLOCKLEN];
+  uint8_t s0[TC_AES_BLOCKLEN];
+  uint8_t used;
+} tc_aes_ccm_packet;
+
+static int tc_aes_ccm_inputs_valid(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes input,
+                                   TC_buffer output, TC_bytes tag)
 {
-  const uint8_t* nonce = nonce_span.data;
-  const size_t nonce_len = nonce_span.length;
-  const uint8_t* aad = aad_span.data;
-  const size_t aad_len = aad_span.length;
-  const uint8_t* input = input_span.data;
-  const size_t input_len = input_span.length;
-  uint8_t* output = output_span.data;
-  const int decrypt = expected_tag != NULL;
-  /* Keep the per-packet state together for cleanup. The key schedule is sized
-   * by the entry point for the selected direction. */
-  struct {
-    uint8_t mac[TC_AES_BLOCKLEN];
-    uint8_t block[TC_AES_BLOCKLEN];
-    uint8_t work[TC_AES_BLOCKLEN]; /* B0, the decrypt pass counter, then the tag */
-    uint8_t counter[TC_AES_BLOCKLEN];
-    uint8_t s0[TC_AES_BLOCKLEN];
-#if TC_AES_CCM_OPEN_MASK
-    uint8_t plain[TC_AES_BLOCKLEN];
-#endif
-  } st;
-  const tc_aes_block_key mac_key = {schedule, (uint8_t)(key.length / 4 + 6)};
-  const tc_block_cipher mac_cipher = tc_aes_block_cipher(&mac_key);
-  uint8_t used = 0;
+  return tc_internal_span_valid(key.data, key.length) && nonce.data && tag.data &&
+         tc_internal_span_valid(aad.data, aad.length) && tc_aes_text_ok(input, output) &&
+         nonce.length >= TC_AES_CCM_MIN_NONCE_LEN && nonce.length <= TC_AES_CCM_MAX_NONCE_LEN &&
+         tc_aes_ccm_payload_length_is_valid(nonce.length, input.length) &&
+         tc_internal_ranges_disjoint(output.data, input.length, tag.data, tag.length);
+}
 
-  unsigned q;
-  uint8_t i;
-  TC_status status = TC_ERROR;
-
-  if (!tc_internal_span_valid(key.data, key.length) || nonce == NULL ||
-      (expected_tag == NULL && output_tag == NULL) || !tc_internal_span_valid(aad, aad_len) ||
-      !tc_aes_text_ok(input_span, output_span) || nonce_len < TC_AES_CCM_MIN_NONCE_LEN ||
-      nonce_len > TC_AES_CCM_MAX_NONCE_LEN ||
-      !tc_aes_ccm_payload_length_is_valid(nonce_len, input_len) ||
-      !tc_internal_ranges_disjoint(output, input_len,
-                                   decrypt ? (const void*)expected_tag : (const void*)output_tag,
-                                   tag_len))
+static TC_status tc_aes_ccm_start(tc_aes_ccm_packet* packet, uint8_t* schedule, TC_bytes key,
+                                  TC_bytes nonce, TC_bytes aad, size_t length, size_t tag_length)
+{
+  memset(packet, 0, sizeof *packet);
+  packet->key = (tc_aes_block_key){schedule, tc_aes_round_count(key.length)};
+  packet->cipher = tc_aes_block_cipher(&packet->key);
+  const unsigned q = tc_aes_ccm_length_field_size(nonce.length);
+  packet->work[0] = (uint8_t)((aad.length ? 0x40u : 0u) | (uint8_t)(((tag_length - 2u) / 2u) << 3) |
+                              (uint8_t)(q - 1u));
+  memcpy(packet->work + 1, nonce.data, nonce.length);
+  tc_aes_ccm_store_length(packet->work + 1 + nonce.length, (uint64_t)length, q);
+  if (tc_aes_expand_variable(schedule, key) != TC_OK ||
+      tc_mac_cbc_block(&packet->cipher, packet->mac, packet->work) != TC_OK)
     return TC_ERROR;
 
-  memset(&st, 0, sizeof(st));
-  q = tc_aes_ccm_length_field_size(nonce_len);
-  st.work[0] = (uint8_t)((aad_len != 0 ? 0x40u : 0u) | (uint8_t)(((tag_len - 2u) / 2u) << 3) |
-                         (uint8_t)(q - 1u));
-  memcpy(st.work + 1, nonce, nonce_len);
-  tc_aes_ccm_store_length(st.work + 1 + nonce_len, (uint64_t)input_len, q);
-
-  if (tc_aes_expand_variable(schedule, key) != TC_OK)
-    goto done;
-  if (tc_mac_cbc_block(&mac_cipher, st.mac, st.work) != TC_OK)
-    goto done;
-
-  if (aad_len != 0) {
-    uint8_t aad_header[10] = {0};
-    size_t header_len;
-
-    if (aad_len < 0xff00u) {
-      header_len = 2;
-      tc_aes_ccm_store_length(aad_header, (uint64_t)aad_len, 2);
-    } else if ((uint64_t)aad_len <= UINT32_MAX) {
-      header_len = 6;
-      aad_header[0] = 0xff;
-      aad_header[1] = 0xfe;
-      tc_aes_ccm_store_length(aad_header + 2, (uint64_t)aad_len, 4);
-    } else {
-      header_len = 10;
-      aad_header[0] = 0xff;
-      aad_header[1] = 0xff;
-      tc_aes_ccm_store_length(aad_header + 2, (uint64_t)aad_len, 8);
-    }
-    if (tc_mac_cbc_update(&mac_cipher, st.mac, st.block, &used, aad_header, header_len, 0) !=
-            TC_OK ||
-        tc_mac_cbc_update(&mac_cipher, st.mac, st.block, &used, aad, aad_len, 0) != TC_OK ||
-        tc_mac_cbc_pad(&mac_cipher, st.mac, st.block, &used) != TC_OK)
-      goto done;
+  if (aad.length) {
+    const size_t header = tc_aes_ccm_aad_header(packet->work, aad.length);
+    if (tc_mac_cbc_update(&packet->cipher, packet->mac, packet->block, &packet->used, packet->work,
+                          header, 0) != TC_OK ||
+        tc_mac_cbc_update(&packet->cipher, packet->mac, packet->block, &packet->used, aad.data,
+                          aad.length, 0) != TC_OK ||
+        tc_mac_cbc_pad(&packet->cipher, packet->mac, packet->block, &packet->used) != TC_OK)
+      return TC_ERROR;
   }
 
   /* S0 encrypts Ctr0, and the payload starts at Ctr1 (SP 800-38C 6.1). */
-  tc_aes_ccm_make_counter(st.counter, nonce, nonce_len, 0);
-  memcpy(st.s0, st.counter, TC_AES_BLOCKLEN);
-  if (tc_aes_cipher_rounds((state_t*)st.s0, mac_key.round_key, mac_key.rounds) != TC_OK)
-    goto done;
-  tc_internal_increment_be(st.counter, TC_AES_BLOCKLEN);
+  tc_aes_ccm_make_counter(packet->counter, nonce.data, nonce.length, 0);
+  memcpy(packet->s0, packet->counter, TC_AES_BLOCKLEN);
+  if (tc_aes_cipher_rounds((state_t*)packet->s0, schedule, packet->key.rounds) != TC_OK)
+    return TC_ERROR;
+  tc_internal_increment_be(packet->counter, TC_AES_BLOCKLEN);
+  return TC_OK;
+}
 
-  if (!decrypt) {
-#if TC_AES_CCM_SEAL_MASK
-    /* The MAC reads all plaintext before CTR writes output, so the text may
-     * be encrypted in place. */
-    if (tc_mac_cbc_update(&mac_cipher, st.mac, st.block, &used, input, input_len, 0) != TC_OK ||
-        tc_aes_mac_ctr_xor(&mac_key, st.counter, input, output, input_len,
-                           tc_aes_ccm_counter_bits) != TC_OK)
-      goto done;
-#endif
-  } else {
-#if TC_AES_CCM_OPEN_MASK
-    /* CBC-MAC needs plaintext, so the first pass decrypts each block into
-     * private storage and leaves the caller's buffer untouched. */
-    memcpy(st.work, st.counter, TC_AES_BLOCKLEN);
-    size_t offset = 0;
-    while (offset < input_len) {
-      const size_t length =
-          (input_len - offset < TC_AES_BLOCKLEN) ? input_len - offset : TC_AES_BLOCKLEN;
-      if (tc_aes_mac_ctr_xor(&mac_key, st.work, input + offset, st.plain, length,
-                             tc_aes_ccm_counter_bits) != TC_OK ||
-          tc_mac_cbc_update(&mac_cipher, st.mac, st.block, &used, st.plain, length, 0) != TC_OK)
-        goto done;
-      tc_internal_increment_be(st.work, TC_AES_BLOCKLEN);
-      offset += length;
-    }
-#endif
-  }
-  if (tc_mac_cbc_pad(&mac_cipher, st.mac, st.block, &used) != TC_OK)
-    goto done;
+static TC_status tc_aes_ccm_tag(tc_aes_ccm_packet* packet)
+{
+  if (tc_mac_cbc_pad(&packet->cipher, packet->mac, packet->block, &packet->used) != TC_OK)
+    return TC_ERROR;
+  for (size_t i = 0; i < TC_AES_BLOCKLEN; ++i)
+    packet->work[i] = (uint8_t)(packet->mac[i] ^ packet->s0[i]);
+  return TC_OK;
+}
 
-  for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-    st.work[i] = (uint8_t)(st.mac[i] ^ st.s0[i]);
-  if (decrypt) {
-#if TC_AES_CCM_OPEN_MASK
-    status = TC_ct_equal((TC_bytes){st.work, tag_len}, (TC_bytes){expected_tag, tag_len});
-    /* The second CTR pass writes the caller's buffer after authentication. */
-    if (status == TC_OK)
-      status = tc_aes_mac_ctr_xor(&mac_key, st.counter, input, output, input_len,
-                                  tc_aes_ccm_counter_bits);
-#endif
-  } else {
-#if TC_AES_CCM_SEAL_MASK
-    memcpy(output_tag, st.work, tag_len);
-    status = TC_OK;
-#endif
-  }
-done:
-  /* One-shot AEAD failure rule: after the argument checks, any failure wipes
-   * the text output, including in-place ciphertext after a tag mismatch. */
-  if (status != TC_OK && input_len != 0)
-    TC_secure_zero(output, input_len);
-  TC_secure_zero(schedule, (size_t)(mac_key.rounds + 1u) * TC_AES_BLOCKLEN);
-  TC_secure_zero(&st, sizeof(st));
-  return status;
+static void tc_aes_ccm_clear(tc_aes_ccm_packet* packet, uint8_t* schedule, TC_status status,
+                             uint8_t* output, size_t length)
+{
+  /* After argument checks, a failure wipes the text output, including
+   * in-place ciphertext after a tag mismatch. */
+  if (status != TC_OK && length)
+    TC_secure_zero(output, length);
+  TC_secure_zero(schedule, (size_t)(packet->key.rounds + 1u) * TC_AES_BLOCKLEN);
+  TC_secure_zero(packet, sizeof *packet);
 }
 
 #if TC_AES_CCM_SEAL_MASK
-static TC_status tc_aes_ccm_encrypt_with_policy(TC_bytes key, TC_bytes nonce, TC_bytes aad,
-                                                TC_bytes plaintext, TC_buffer ciphertext,
-                                                TC_buffer tag, int short_tag)
+static TC_status tc_aes_ccm_seal(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes plaintext,
+                                 TC_buffer ciphertext, TC_buffer tag)
 {
   if (!TC_AES_WIDTH_ALLOWED(TC_AES_CCM_SEAL_MASK, key.length) ||
-      tc_aes_ccm_tag_class(tag.capacity) != short_tag)
+      !tc_aes_ccm_inputs_valid(key, nonce, aad, plaintext, ciphertext,
+                               (TC_bytes){tag.data, tag.capacity}))
     return TC_ERROR;
   uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_CCM_SEAL_MASK)];
-  return tc_aes_ccm_crypt(key, schedule, nonce, aad, plaintext, ciphertext, NULL, tag.data,
-                          tag.capacity);
+  tc_aes_ccm_packet packet;
+  TC_status status = TC_ERROR;
+  /* Read all plaintext into the MAC before CTR writes in-place output. */
+  if (tc_aes_ccm_start(&packet, schedule, key, nonce, aad, plaintext.length, tag.capacity) ==
+          TC_OK &&
+      tc_mac_cbc_update(&packet.cipher, packet.mac, packet.block, &packet.used, plaintext.data,
+                        plaintext.length, 0) == TC_OK &&
+      tc_aes_mac_ctr_xor(&packet.key, packet.counter, plaintext.data, ciphertext.data,
+                         plaintext.length, tc_aes_ccm_counter_bits) == TC_OK &&
+      tc_aes_ccm_tag(&packet) == TC_OK) {
+    memcpy(tag.data, packet.work, tag.capacity);
+    status = TC_OK;
+  }
+  tc_aes_ccm_clear(&packet, schedule, status, ciphertext.data, plaintext.length);
+  return status;
 }
 
 TC_status TC_AES_CCM_encrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes plaintext,
                              TC_buffer ciphertext, TC_buffer tag)
 {
-  return tc_aes_ccm_encrypt_with_policy(key, nonce, aad, plaintext, ciphertext, tag, 0);
+  if (tc_aes_ccm_tag_class(tag.capacity) != 0)
+    return TC_ERROR;
+  return tc_aes_ccm_seal(key, nonce, aad, plaintext, ciphertext, tag);
 }
 
 TC_status TC_AES_CCM_encrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes plaintext, TC_buffer ciphertext, TC_buffer tag)
 {
-  return tc_aes_ccm_encrypt_with_policy(key, nonce, aad, plaintext, ciphertext, tag, 1);
+  if (tc_aes_ccm_tag_class(tag.capacity) != 1)
+    return TC_ERROR;
+  return tc_aes_ccm_seal(key, nonce, aad, plaintext, ciphertext, tag);
 }
 #endif
 
 #if TC_AES_CCM_OPEN_MASK
-static TC_status tc_aes_ccm_decrypt_with_policy(TC_bytes key, TC_bytes nonce, TC_bytes aad,
-                                                TC_bytes ciphertext, TC_bytes tag,
-                                                TC_buffer plaintext, int short_tag)
+/* The first CTR pass supplies private plaintext blocks to CBC-MAC. Keep
+ * Ctr1 intact so authenticated ciphertext can be decrypted in place. */
+static TC_status tc_aes_ccm_authenticate(tc_aes_ccm_packet* packet, TC_bytes ciphertext,
+                                         TC_bytes tag)
 {
-  if (!TC_AES_WIDTH_ALLOWED(TC_AES_CCM_OPEN_MASK, key.length) || tag.data == NULL ||
-      tc_aes_ccm_tag_class(tag.length) != short_tag)
+  uint8_t plain[TC_AES_BLOCKLEN];
+  TC_status status = TC_ERROR;
+  memcpy(packet->work, packet->counter, TC_AES_BLOCKLEN);
+  size_t offset = 0;
+  while (offset < ciphertext.length) {
+    const size_t remaining = ciphertext.length - offset;
+    const size_t length = remaining < TC_AES_BLOCKLEN ? remaining : TC_AES_BLOCKLEN;
+    if (tc_aes_mac_ctr_xor(&packet->key, packet->work, ciphertext.data + offset, plain, length,
+                           tc_aes_ccm_counter_bits) != TC_OK ||
+        tc_mac_cbc_update(&packet->cipher, packet->mac, packet->block, &packet->used, plain, length,
+                          0) != TC_OK)
+      goto cleanup;
+    tc_internal_increment_be(packet->work, TC_AES_BLOCKLEN);
+    offset += length;
+  }
+  if (tc_aes_ccm_tag(packet) == TC_OK)
+    status = TC_ct_equal((TC_bytes){packet->work, tag.length}, tag);
+cleanup:
+  TC_secure_zero(plain, sizeof plain);
+  return status;
+}
+
+static TC_status tc_aes_ccm_open(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes ciphertext,
+                                 TC_bytes tag, TC_buffer plaintext)
+{
+  if (!TC_AES_WIDTH_ALLOWED(TC_AES_CCM_OPEN_MASK, key.length) ||
+      !tc_aes_ccm_inputs_valid(key, nonce, aad, ciphertext, plaintext, tag))
     return TC_ERROR;
   uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_CCM_OPEN_MASK)];
-  return tc_aes_ccm_crypt(key, schedule, nonce, aad, ciphertext, plaintext, tag.data, NULL,
-                          tag.length);
+  tc_aes_ccm_packet packet;
+  TC_status status =
+      tc_aes_ccm_start(&packet, schedule, key, nonce, aad, ciphertext.length, tag.length);
+  if (status == TC_OK)
+    status = tc_aes_ccm_authenticate(&packet, ciphertext, tag);
+  if (status == TC_OK)
+    status = tc_aes_mac_ctr_xor(&packet.key, packet.counter, ciphertext.data, plaintext.data,
+                                ciphertext.length, tc_aes_ccm_counter_bits);
+  tc_aes_ccm_clear(&packet, schedule, status, plaintext.data, ciphertext.length);
+  return status;
 }
 
 TC_status TC_AES_CCM_decrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes ciphertext,
                              TC_bytes tag, TC_buffer plaintext)
 {
-  return tc_aes_ccm_decrypt_with_policy(key, nonce, aad, ciphertext, tag, plaintext, 0);
+  if (tc_aes_ccm_tag_class(tag.length) != 0)
+    return TC_ERROR;
+  return tc_aes_ccm_open(key, nonce, aad, ciphertext, tag, plaintext);
 }
 
 TC_status TC_AES_CCM_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes ciphertext, TC_bytes tag, TC_buffer plaintext)
 {
-  return tc_aes_ccm_decrypt_with_policy(key, nonce, aad, ciphertext, tag, plaintext, 1);
+  if (tc_aes_ccm_tag_class(tag.length) != 1)
+    return TC_ERROR;
+  return tc_aes_ccm_open(key, nonce, aad, ciphertext, tag, plaintext);
 }
 #endif
 #endif

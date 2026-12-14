@@ -40,17 +40,27 @@ def replace_feature_table(source, selectors, forward):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--oaep-width", type=int, help="list eligible OAEP message digests")
     args = parser.parse_args()
     registry = tomllib.loads(REGISTRY.read_text())
     if registry.keys() != {"capabilities", "rsa_padding"}:
         raise SystemExit("Expected [capabilities] and [rsa_padding] in the selector registry.")
     selectors = registry["capabilities"]
     padding = registry["rsa_padding"]
+    def oaep_hashes(width):
+        return [digest for digest in padding["hashes"]
+                if [width, digest] not in padding["oaep_excluded"]]
+
+    if args.oaep_width is not None:
+        if args.oaep_width not in padding["widths"]:
+            parser.error("unknown RSA width")
+        print(*(f"sha{digest}" for digest in oaep_hashes(args.oaep_width)))
+        return
     for operation in padding["operations"]:
         exposed = set(operation["cargo"])
         for width in padding["widths"]:
             for digest in padding["hashes"]:
-                if operation["selector"].startswith("oaep-") and width == 1024 and digest == 512:
+                if operation["selector"].startswith("oaep-") and digest not in oaep_hashes(width):
                     continue
                 for mgf in padding["hashes"]:
                     name = f'rsa{width}-{operation["selector"]}-sha{digest}-mgf1-sha{mgf}'

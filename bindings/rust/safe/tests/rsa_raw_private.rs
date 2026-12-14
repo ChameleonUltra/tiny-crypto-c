@@ -85,6 +85,23 @@ macro_rules! raw_private_case {
             assert_eq!(budget.remaining(), total - 1);
 
             let mut budget = WorkBudget::new(total);
+            let short = RawPrivateKey::raw_workspace_words() - 1;
+            assert_eq!(
+                key.apply_raw(
+                    &input,
+                    &mut output,
+                    &mut scratch[..short],
+                    &mut budget,
+                    attempts,
+                    &mut entropy
+                ),
+                Err(Error::Limit)
+            );
+            assert_eq!(output, [0x55; $n]);
+            assert_eq!(entropy.calls, 0);
+            assert_eq!(budget.remaining(), total);
+
+            let mut budget = WorkBudget::new(total);
             key.apply_raw(
                 &input,
                 &mut output,

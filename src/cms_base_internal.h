@@ -76,7 +76,7 @@ TC_TLV_result tc_cms_signed_attributes_read(TC_bytes encoded, TC_CMS_verificatio
 
 typedef enum { TC_CMS_VERIFY_DIGEST, TC_CMS_VERIFY_RAW, TC_CMS_VERIFY_BER } tc_cms_verify_input;
 
-/* Valid only during one signer search; signer_name borrows the signed input. */
+/* During one signer search, signer_name borrows the signed input. */
 typedef struct {
   uint8_t* digest;
   size_t capacity;

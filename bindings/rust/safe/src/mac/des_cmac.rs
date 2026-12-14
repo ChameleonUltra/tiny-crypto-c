@@ -82,7 +82,7 @@ pub struct Key<const N: usize>([u8; N]);
 
 impl<const N: usize> Drop for Key<N> {
     fn drop(&mut self) {
-        // The key owns the writable byte array.
+        // SAFETY: The key owns the writable byte array.
         unsafe { sys::TC_secure_zero(self.0.as_mut_ptr().cast(), N) }
     }
 }
@@ -95,7 +95,7 @@ fn authenticate(key: &[u8], message: &[u8], tag: &mut [u8], short: bool) -> Resu
     } else {
         sys::TC_DES_CMAC
     };
-    // Key and message are readable for this call and separate from the output.
+    // SAFETY: Key and message are readable for this call and separate from the output.
     status(unsafe { operation(span(key), span(message), buffer(tag)) })
 }
 
@@ -107,7 +107,7 @@ fn verify(key: &[u8], message: &[u8], tag: &[u8], short: bool) -> Result<(), Err
     } else {
         sys::TC_DES_CMAC_verify
     };
-    // The three input slices remain readable during the native comparison.
+    // SAFETY: The three input slices remain readable during the native comparison.
     status(unsafe { operation(span(key), span(message), span(tag)) })
 }
 
@@ -123,8 +123,9 @@ impl Authenticator {
 
     fn new(key: &[u8]) -> Result<Self, Error> {
         let mut state = core::mem::MaybeUninit::zeroed();
-        // The native initializer fills the state before returning success.
+        // SAFETY: The key remains readable and disjoint from the fresh context.
         status(unsafe { sys::TC_DES_CMAC_init(state.as_mut_ptr(), span(key)) })?;
+        // SAFETY: The DES schedule and CMAC state are initialized on success.
         Ok(Self(unsafe { state.assume_init() }))
     }
 
@@ -134,20 +135,20 @@ impl Authenticator {
     /// chaining block from trusted session state, and keep CMAC and cipher keys
     /// separate.
     pub fn set_chaining_value(&mut self, value: &[u8; 8]) -> Result<(), Error> {
-        // The chaining block is readable and separate from the exclusive state.
+        // SAFETY: The chaining block is readable and separate from the exclusive state.
         status(unsafe { sys::TC_DES_CMAC_set_iv(&mut self.0, span(value)) })
     }
 
     /// Absorb the next piece of the message.
     pub fn update(&mut self, message: &[u8]) -> Result<(), Error> {
-        // The input slice cannot overlap the exclusive stream.
+        // SAFETY: The input slice cannot overlap the exclusive stream.
         status(unsafe { sys::TC_DES_CMAC_update(&mut self.0, span(message)) })
     }
 
     /// Return the full tag and clear the state.
     pub fn finalize(mut self) -> Result<Tag, Error> {
         let mut tag = [0; 8];
-        // The stack output has full tag capacity and is separate from the state.
+        // SAFETY: The stack output has full tag capacity and is separate from the state.
         status(unsafe { sys::TC_DES_CMAC_final(&mut self.0, buffer(&mut tag)) })?;
         Ok(tag)
     }
@@ -156,7 +157,7 @@ impl Authenticator {
 #[cfg(tc_des_cmac_generate_stream)]
 impl Drop for Authenticator {
     fn drop(&mut self) {
-        // The stream owns the native state.
+        // SAFETY: The stream owns the native state.
         unsafe { sys::TC_DES_CMAC_ctx_clear(&mut self.0) }
     }
 }

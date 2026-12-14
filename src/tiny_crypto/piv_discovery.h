@@ -18,7 +18,7 @@ extern "C" {
 
 /* The rule set for the policy bytes. PIV follows SP 800-73-5 Part 1. TWIC
  * reads the Discovery Object of either application on a TWIC card. */
-/* The TWIC profile is available with TC_PIV_ENABLE_TWIC_DISCOVERY, or
+/** The TWIC profile is available with TC_PIV_ENABLE_TWIC_DISCOVERY, or
  * when the build includes both TWIC and the PIV credential object layer. */
 typedef enum { TC_PIV_DISCOVERY_PIV, TC_PIV_DISCOVERY_TWIC } TC_PIV_discovery_profile;
 
@@ -29,9 +29,16 @@ typedef enum { TC_PIV_DISCOVERY_PIV, TC_PIV_DISCOVERY_TWIC } TC_PIV_discovery_pr
 #define TC_PIV_POLICY_VCI 0x08u                 /* bit 4: the VCI is implemented */
 #define TC_PIV_POLICY_VCI_WITHOUT_PAIRING 0x04u /* bit 3: the VCI needs no pairing code */
 
-/* Second policy byte values when the Global PIN is enabled. */
-enum { TC_PIV_PREFERENCE_PIV_PIN = 0x10, TC_PIV_PREFERENCE_GLOBAL_PIN = 0x20 };
+/* Second policy byte. A zero byte carries no preference. */
+enum {
+  TC_PIV_PREFERENCE_NONE = 0,
+  TC_PIV_PREFERENCE_PIV_PIN = 0x10,
+  TC_PIV_PREFERENCE_GLOBAL_PIN = 0x20
+};
+/* PIV key references (SP 800-73-5 Part 1, Table 4). */
+enum { TC_PIV_REFERENCE_GLOBAL = 0x00, TC_PIV_REFERENCE_PIV = 0x80 };
 
+/** Application and authentication preferences advertised by the Discovery Object. */
 typedef struct {
   TC_bytes aid;       /* the 11-byte 4F value, borrowed */
   uint8_t policy;     /* first PIN usage policy byte */
@@ -42,7 +49,7 @@ typedef struct {
 } TC_PIV_discovery;
 
 #if TC_PIV_EXPOSE_DISCOVERY
-/* Read a complete Discovery Object, 7E 12 {4F 0B AID} {5F2F 02 policy
+/** Read a complete Discovery Object, 7E 12 {4F 0B AID} {5F2F 02 policy
  * preference}, as GET DATA returns it with its own tag (Part 1 Table 19).
  * The encoding must be exactly these 20 bytes.
  * - PIV: the AID is the PIV AID A0 00 00 03 08 00 00 10 00 01 00 (Part 1
@@ -65,7 +72,7 @@ TC_TLV_result TC_PIV_discovery_read(TC_bytes encoded, TC_PIV_discovery_profile p
 #endif
 
 #if TC_PIV_ENABLE_DISCOVERY_PIN_REFERENCE
-/* The PIN key reference for the PIV application's VERIFY (Part 2 section
+/** The PIN key reference for the PIV application's VERIFY (Part 2 section
  * 3.2.1, Part 1 Table 4):
  * 00 for the Global PIN when policy bit 6 is set and the preference byte is
  * 20, otherwise 80 for the PIV PIN. A NULL discovery returns 80. */

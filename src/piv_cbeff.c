@@ -27,8 +27,7 @@ TC_TLV_result tc_piv_cbeff_read(TC_bytes encoded, TC_PIV_CBEFF* out)
   uint32_t record_bytes = 0;
   for (size_t i = 0; i < RECORD_LENGTH_BYTES; ++i)
     record_bytes = (record_bytes << 8) | encoded.data[RECORD_LENGTH_OFFSET + i];
-  const size_t signature_bytes = ((size_t)encoded.data[SIGNATURE_LENGTH_OFFSET] << 8) |
-                                 encoded.data[SIGNATURE_LENGTH_OFFSET + 1];
+  const size_t signature_bytes = tc_internal_load_be16(encoded.data + SIGNATURE_LENGTH_OFFSET);
   if (!record_bytes || !signature_bytes || record_bytes > encoded.length - HEADER_BYTES ||
       signature_bytes != encoded.length - HEADER_BYTES - record_bytes)
     return TC_TLV_INVALID;
@@ -119,10 +118,8 @@ TC_TLV_result tc_piv_cbeff_metadata_read(TC_bytes encoded, TC_PIV_CBEFF_metadata
   for (size_t i = 0; i < RESERVED_BYTES; ++i)
     if (bytes[RESERVED_OFFSET + i])
       return TC_TLV_INVALID;
-  parsed.format_owner =
-      (uint16_t)((uint16_t)bytes[FORMAT_OWNER_OFFSET] << 8) | bytes[FORMAT_OWNER_OFFSET + 1];
-  parsed.format_type =
-      (uint16_t)((uint16_t)bytes[FORMAT_TYPE_OFFSET] << 8) | bytes[FORMAT_TYPE_OFFSET + 1];
+  parsed.format_owner = tc_internal_load_be16(bytes + FORMAT_OWNER_OFFSET);
+  parsed.format_type = tc_internal_load_be16(bytes + FORMAT_TYPE_OFFSET);
   parsed.biometric_type = ((uint32_t)bytes[BIOMETRIC_TYPE_OFFSET] << 16) |
                           ((uint32_t)bytes[BIOMETRIC_TYPE_OFFSET + 1] << 8) |
                           bytes[BIOMETRIC_TYPE_OFFSET + 2];

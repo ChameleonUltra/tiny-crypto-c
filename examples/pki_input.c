@@ -1,56 +1,8 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#ifndef _GNU_SOURCE
-#define _GNU_SOURCE
-#endif
 #include "pki_input.h"
 #include <limits.h>
 #include <string.h>
-#include <sys/stat.h>
-#if defined(__APPLE__) || defined(__linux__)
-#include <fcntl.h>
-#include <unistd.h>
-#endif
-
-int example_read_created_file(const char* path, uint8_t* buffer, size_t capacity, TC_bytes* out,
-                              uint64_t* created)
-{
-  if (!path || !buffer || !capacity || !out || !created)
-    return 0;
-  FILE* stream = fopen(path, "rb");
-  if (!stream)
-    return 0;
-  int valid = 0;
-  int64_t seconds = 0;
-  /* The open descriptor keeps metadata and contents tied to the same file. */
-#if defined(__APPLE__)
-  struct stat info;
-  if (!fstat(fileno(stream), &info) && S_ISREG(info.st_mode)) {
-    seconds = info.st_birthtimespec.tv_sec;
-    valid = seconds > 0;
-  }
-#elif defined(__linux__) && defined(STATX_BTIME)
-  struct statx info = {0};
-  /* Some Linux filesystems omit birth time even when statx succeeds. */
-  if (!statx(fileno(stream), "", AT_EMPTY_PATH, STATX_BTIME | STATX_TYPE, &info) &&
-      (info.stx_mask & STATX_BTIME) && (info.stx_mask & STATX_TYPE) && S_ISREG(info.stx_mode)) {
-    seconds = info.stx_btime.tv_sec;
-    valid = seconds > 0;
-  }
-#endif
-  TC_bytes bytes = {0};
-  if (valid)
-    valid = example_read_stream(stream, buffer, capacity, &bytes);
-  if (fclose(stream))
-    valid = 0;
-  if (!valid) {
-    TC_secure_zero(buffer, capacity);
-    return 0;
-  }
-  *out = bytes;
-  *created = (uint64_t)seconds;
-  return 1;
-}
 
 static TC_status stream_read(void* context, uint64_t offset, uint8_t* output, size_t length)
 {

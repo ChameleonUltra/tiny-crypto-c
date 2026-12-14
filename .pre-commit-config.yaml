@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
 minimum_pre_commit_version: '4.2.0'
-exclude: '^(ports/esp-idf/vendor/|tests/vectors/|tests/fuzz/|tests/support/(munit\.[ch]|doctest\.h)$|tests/(des/(test_vectors|edge_vectors)\.h|hash/test_vectors\.h|kdf/test_vectors\.h)$|src/unicode_data\.inc$|docs/benchmarks\.md$|AGENTS\.md$)'
+default_install_hook_types: [pre-commit, commit-msg]
+exclude: '^(assets/(fpki|widepoint)/[^/]+\.(crt|p7b|p7c)$|ports/esp-idf/vendor/|tests/vectors/|tests/fuzz/|tests/support/(munit\.[ch]|doctest\.h)$|tests/(des/(test_vectors|edge_vectors)\.h|hash/test_vectors\.h|kdf/test_vectors\.h)$|src/unicode_data\.inc$|docs/benchmarks\.md$|AGENTS\.md$)'
 
 repos:
   - repo: https://github.com/pre-commit/mirrors-clang-format
@@ -49,6 +50,12 @@ repos:
         stages: [manual]
   - repo: local
     hooks:
+      - id: commit-attribution
+        name: Check author, committer and co-author identities
+        entry: python3 tools/check_changes.py --commit-msg
+        language: system
+        always_run: true
+        stages: [commit-msg]
       - id: text-format-check
         name: Check trailing whitespace and final newline
         entry: python3 tools/check_text_format.py
@@ -56,12 +63,22 @@ repos:
         types: [text]
         stages: [manual]
       - id: documentation-prose-check
-        name: Check documentation wrapping and copyright headers
+        name: Check documentation references, wrapping and copyright headers
         entry: >-
           python3 tests/test_doc_sync.py
+          DocumentationTests.test_named_identifiers_exist
+          DocumentationTests.test_repository_links_resolve
+          DocumentationTests.test_heading_anchors_resolve
           DocumentationTests.test_prose_is_wrapped
           DocumentationTests.test_documents_carry_spdx_headers
         language: system
         files: '^(README\.md|docs/[^/]+\.md)$'
+        pass_filenames: false
+        stages: [pre-commit, manual]
+      - id: work-budget-coverage
+        name: Check work-budget declaration coverage
+        entry: cmake -DSOURCE_DIR=. -DCHECK_COVERAGE_ONLY=ON -P tests/cmake/work_budget_width.cmake
+        language: system
+        files: '^(src/.*\.h|tests/work_budget/types\.c|tests/cmake/work_budget_width\.cmake)$'
         pass_filenames: false
         stages: [pre-commit, manual]

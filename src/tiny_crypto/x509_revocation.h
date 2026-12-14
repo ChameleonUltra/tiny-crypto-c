@@ -17,7 +17,7 @@
 extern "C" {
 #endif
 
-/* Revocation status shared by CRL and OCSP evidence. UNDETERMINED means no
+/** Revocation status shared by CRL and OCSP evidence. UNDETERMINED means no
  * evidence covers the certificate. */
 typedef enum {
   TC_X509_REVOCATION_UNDETERMINED,
@@ -25,7 +25,7 @@ typedef enum {
   TC_X509_REVOCATION_REVOKED
 } TC_X509_revocation_status;
 
-/* Freshness rule shared by CRLs and OCSP responses. at must pass
+/** Freshness rule shared by CRLs and OCSP responses. at must pass
  * TC_X509_time_check. Evidence is current when:
  *   thisUpdate <= at + clock_skew_seconds,
  *   nextUpdate, when present, is later than at - clock_skew_seconds, and
@@ -41,11 +41,12 @@ typedef struct {
 
 /* ReasonFlags bits 1..8. Bit 0 is unused. */
 enum { TC_X509_CRL_ALL_REASONS = 0x1fe };
+/** CRL information supplied to the revocation policy for a certificate. */
 typedef struct {
   uint16_t reasons;
   TC_X509_crl_match revocation;
 } TC_X509_crl_evidence;
-/* Provisional workspace entries. Fields are managed by the resolver. Each
+/** Provisional workspace entries. Fields are managed by the resolver. Each
  * entry uses two size_t links for bounded dependency lookup. */
 typedef struct {
   TC_bytes certificate;
@@ -53,18 +54,20 @@ typedef struct {
   /* Internal hash chains. Keep all entries until the operation completes. */
   size_t hash_next, hash_head;
 } TC_X509_revocation_node;
-/* One caller-owned slot per indexed CRL, managed during revocation checks. */
+/** One caller-owned slot per indexed CRL, managed during revocation checks. */
 typedef struct {
   size_t representative, next, head;
 } TC_X509_revocation_scope;
+/** Controls whether a complete CRL can be used alone or requires delta evidence. */
 typedef enum {
   TC_X509_CRL_COMPLETE_ONLY,
   TC_X509_CRL_DELTA_IF_AVAILABLE,
   TC_X509_CRL_DELTA_REQUIRED
 } TC_X509_crl_delta_policy;
+/** Selects the ordering rule for competing revocation lists. */
 typedef enum { TC_X509_CRL_ORDER_NUMBER, TC_X509_CRL_ORDER_THIS_UPDATE } TC_X509_crl_order_policy;
 
-/* Optional OCSP evidence, one DER OCSPResponse per path member. responses is
+/** Optional OCSP evidence, one DER OCSPResponse per path member. responses is
  * NULL with count zero, or holds exactly one span per chain entry in chain
  * order. An empty span means no response for that member. Each response is
  * verified with TC_X509_ocsp_response_verify against the member's issuer
@@ -77,6 +80,7 @@ typedef struct {
   size_t max_responses, max_certificates;
 } TC_X509_revocation_ocsp;
 
+/** Requirements for establishing current revocation status from supplied evidence. */
 typedef struct {
   const TC_X509_crl_index* index;
   const TC_X509_store_source* source;
@@ -88,6 +92,7 @@ typedef struct {
   TC_X509_revocation_time time;
   TC_X509_revocation_ocsp ocsp;
 } TC_X509_revocation_options;
+/** Temporary storage for matching, authenticating and evaluating revocation evidence. */
 typedef struct {
   const TC_X509_path_workspace* validation;
   const TC_X509_search_workspace* search;
@@ -102,6 +107,8 @@ typedef struct {
   TC_bytes* signer_policies;
   size_t signer_policy_capacity;
 } TC_X509_revocation_workspace;
+/** Revocation decision and evidence observations. Distinguish undetermined status from good
+ * status. */
 typedef struct {
   TC_X509_revocation_status status;
   size_t certificate_index;
@@ -109,7 +116,7 @@ typedef struct {
 } TC_X509_revocation_report;
 
 #if TC_X509_NEEDS_CRL_RESOLVE
-/* Check a previously validated path, anchor-issued first, anchor excluded.
+/** Check a previously validated path, anchor-issued first, anchor excluded.
  * Keep the selected anchor, time, CRL index and source snapshot fixed. Source
  * candidates supply CRL signers, their paths and OCSP delegates. signer_policy
  * validates CRL signers and is distinct from the holder's purpose/usage

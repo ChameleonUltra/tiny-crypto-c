@@ -38,7 +38,7 @@ extern "C" {
   (4u + 4u + 1u + 24u + 16u + TC_PIV_SM_CARD_CVC_MAX_BYTES + TC_APDU_STATUS_BYTES)
 
 #if TC_ENABLE_PIV_SM_APDU
-/* Start key establishment on the selected PIV application and bind session
+/** Start key establishment on the selected PIV application and bind session
  * to the link (Part 2 4.1.1 steps H1 to H3, 4.1.8). The call runs
  * TC_PIV_SM_begin, sends GENERAL AUTHENTICATE CLA 00 INS 87 P1 suite P2 04
  * with 7C {81 {00 || host_id || Q_eH}, 82 00} and Le 00 in plaintext, and
@@ -81,7 +81,7 @@ TC_PIV_result TC_PIV_SM_key_request(TC_PIV_link* link, TC_PIV_SM* session, TC_PI
                                     TC_buffer response, TC_PIV_SM_peer* peer,
                                     TC_PIV_SM_workspace* workspace);
 
-/* Protect GET DATA, VERIFY and GENERAL AUTHENTICATE with the bound session
+/** Protect GET DATA, VERIFY and GENERAL AUTHENTICATE with the bound session
  * (Part 2 4.2). Call after TC_PIV_SM_authenticate_response returned VALID or
  * TC_PIV_SM_finish succeeded for that session. workspace and sm_scratch stay
  * borrowed until the session is unbound. sm_scratch holds one SM data field and needs
@@ -127,11 +127,11 @@ TC_PIV_result TC_PIV_SM_key_request(TC_PIV_link* link, TC_PIV_SM* session, TC_PI
 TC_PIV_result TC_PIV_link_secure(TC_PIV_link* link, TC_PIV_SM_workspace* workspace,
                                  TC_buffer sm_scratch);
 
-/* 1 when the secured live link is bound to the exact authenticated card CVC,
+/** 1 when the secured live link is bound to the exact authenticated card CVC,
  * else 0. The comparison is constant-time over a SHA-256 binding. */
 int TC_PIV_link_sm_peer_matches(const TC_PIV_link* link, TC_bytes certificate);
 
-/* Clear the bound session, wipe the secure messaging scratch and clear the
+/** Clear the bound session, wipe the secure messaging scratch and clear the
  * secured, sm_lost and VCI state, so the next commands travel in plaintext.
  * Accepts NULL and an unsecured link. */
 void TC_PIV_link_unsecure(TC_PIV_link* link);

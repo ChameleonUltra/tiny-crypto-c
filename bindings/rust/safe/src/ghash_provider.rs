@@ -21,10 +21,10 @@ macro_rules! define_ghash_provider {
 
             #[unsafe(export_name = "TC_AES_GCM_hardware_multiply")]
             unsafe extern "C" fn multiply(result: *mut u8, left: *const u8, right: *const u8) {
-                // C provides three distinct 16-byte arrays for this synchronous call.
+                // SAFETY: C provides three distinct 16-byte arrays for this synchronous call.
                 let (left, right) = unsafe { (&*left.cast::<Block>(), &*right.cast::<Block>()) };
                 let product = MULTIPLY(left, right);
-                // Write the complete array without borrowing the output before initialization.
+                // SAFETY: Write the complete array without borrowing the output before initialization.
                 unsafe { result.cast::<Block>().write(product) };
             }
         };

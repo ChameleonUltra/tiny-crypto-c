@@ -4,6 +4,10 @@
 
 # Working with the API
 
+A borrowed view contains pointers into bytes you supplied. Keep those bytes alive and
+unchanged until you finish using the view. A workspace provides temporary storage. Check the
+operation's lifetime rules before reusing it.
+
 The public headers support C99 and C++11. Each module's header lists its build switches and
 standards. Check each function's declaration for its inputs, outputs, and failure rules.
 [C++ wrapper types](cpp.md)
@@ -16,8 +20,9 @@ time. You can compile every `src/*.c` file because a disabled feature contribute
 
 ## Result model
 
-Status-returning public functions use `TC_result` or one of its typedef aliases. A shared handler
-can accept any of these types. Compare the return value with the operation's named success code.
+A shared handler can accept `TC_result` and its typedef aliases. Compare each result with the
+operation's named success code. A session state error reports an operation in the wrong
+phase. An authentication error indicates that the session was cleared.
 
 | Result name                                                                  | Returned by                                                      | Success               |
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------- |
@@ -30,16 +35,23 @@ can accept any of these types. Compare the return value with the operation's nam
 | `TC_TWIC_CCL_result`                                                         | TWIC canceled card lists                                         | `TC_TWIC_CCL_OK`      |
 | `TC_APDU_result`                                                             | ISO/IEC 7816-4 APDU encoding and exchange                        | `TC_APDU_OK`          |
 | `TC_PIV_result`                                                              | PIV and TWIC card commands                                       | `TC_PIV_OK`           |
+| `TC_OSDP_SC_result`                                                          | [OSDP Secure Channel](osdp-sc.md#results)                        | `TC_OSDP_SC_OK`       |
+| `TC_SCP_result`                                                              | GlobalPlatform secure channels                                   | `TC_SCP_OK`           |
 | `TC_result`                                                                  | workspace sizing and setup helpers                               | `TC_RESULT_OK`        |
 
 `TC_status` reports a failed authentication or comparison as `TC_MISMATCH` (`TC_RESULT_INVALID`).
 Every other failure is `TC_ERROR` (`TC_RESULT_ERROR`): a NULL pointer, a bad length, a short output,
 an overlap, a missing IV or key, or a backend failure.
 
+The [host ABI](ffi.md) checks spans and lengths before calling a primitive so callers can
+distinguish argument and capacity errors. For example, `TC_FFI_digest` returns `TC_FFI_LIMIT`
+for insufficient digest space. `TC_FFI_mac_generate` takes the exact tag length requested by the
+protocol. A length outside the selected policy returns `TC_FFI_ARGUMENT`.
+
 Records filled by parsing and validation use the `_report` suffix, such as `TC_X509_path_report`
 with its selected key and policies.
 
-Each shared value has one meaning:
+For operations with the full result model, use these distinctions:
 
 - `INVALID`: received data is malformed or fails a check, such as a bad encoding, a failed
   signature or a point off the curve.
@@ -67,6 +79,20 @@ Some modules add their own values:
 
 UNSUPPORTED and LIMIT never report success, so a validation stopped by either fails closed.
 
+## Completing a stream
+
+Use `*_final` for a streaming hash or MAC. Success writes the digest or tag and wipes the
+context. Start another message with `*_init`.
+
+Use `*_finish` to complete a processing phase. The operation determines the storage lifetime.
+
+- `TC_AES_GCM_encrypt_finish` emits the authentication tag and wipes the encryption context
+  on success.
+- `TC_TLV_stream_finish` and `TC_TWIC_CCL_stream_finish` check message boundaries and report
+  earlier stream errors. Wait for success before acting on events or staged records.
+- `TC_X509_crl_prepare_finish` publishes a record that borrows the completed job. Keep the
+  job alive and unchanged while using the record.
+
 ## Failure state and wiping
 
 These rules hold for every public function unless its header states an exception:
@@ -80,9 +106,9 @@ These rules hold for every public function unless its header states an exception
 1. Frames, workspaces and other scratch are provisional. Any failure may change them. Scratch that
    held secrets is wiped before return.
 1. Work budgets decrease by the work completed, on success and on failure.
-1. A final or finish call consumes and wipes its context. A failure while processing clears the
-   context, so no partial chaining value or key stays usable. `*_clear` functions always wipe and
-   accept a NULL context.
+1. Finalizing a hash, MAC or GCM encryption consumes and wipes its cryptographic context
+   after argument checks. Reader and preparation jobs follow the [stream completion
+   rules](#completing-a-stream). `*_clear` functions wipe their context and accept NULL.
 1. Key schedules, MAC states and stack secrets are wiped before return.
 1. An init or instantiate call replaces its context. Any failure wipes the context, so no earlier
    key stays usable, with two exceptions. A NULL context, and a key, IV, nonce or other input that
@@ -99,7 +125,7 @@ snapshots on every exit path.
 These functions depart from the rules above. Their headers give the details.
 
 - Modules that return `TC_status` (AES, DES, hashes, HMAC, MD5, KMAC256, KBKDF, HKDF, SSKDF and
-  PIV SM) report a short output buffer as `TC_ERROR`, because `TC_status` has no LIMIT value.
+  PIV SM) report a short output buffer as `TC_ERROR` under their compact status contract.
 - `TC_TWIC_CCL_stream_update` returns its first argument error on every call until the next init, so
   a rejected chunk can never be skipped.
 - `TC_CMS_signer_verify_digest` checks the digest length after algorithm resolution, because the
@@ -333,7 +359,10 @@ authorization stay with the caller.
 without the outer `53` container. Text fields borrow the input. PIV dates use `YYYYMMMDD` and TWIC
 dates `DDMMMYYYY`. After authenticating the Security Object and signed CHUID,
 `TC_PIV_printed_expiration_check` requires the printed date to match the CHUID date and accepts
-evaluation times through the end of that day.
+evaluation times through the end of that day in UTC. The check is available with PIV objects
+or with a printed reader, a CHUID reader and X.509 time comparison together. In safe Rust,
+`PrintedInformation::check_expiration` takes the authenticated eight-byte date and a `UtcTime`.
+A mismatch or expired date returns `Ok(false)`. A malformed date returns an error.
 
 `TC_PIV_fingerprint_read` validates an INCITS 378-2004 minutiae record against the PIV card profile:
 the fixed header, two finger views, minutiae, dimensions, resolution, quality values and the
@@ -360,6 +389,10 @@ policy](validation.md#revocation-evidence-policy) that `TC_validation_options.re
 the application boundary.
 
 ## Authenticated encryption
+
+Enable GCM with `TINY_CRYPTO_AES_ENABLE_GCM=ON`. The
+[configuration guide](configuration.md#select-operations) lists the switches to add to a
+default build.
 
 The one-shot AEAD functions in `<tiny_crypto/aes.h>` (GCM, CCM, EAX, EAX' and SIV) share one
 contract:
@@ -392,13 +425,20 @@ contract:
 GCM decryption is one-shot, and the streaming `TC_AES_GCM_ctx` API encrypts only. [Tag
 lengths](#tag-lengths) lists the `_short_tag` forms.
 
+This receiver accepts a 12-byte nonce, a header as associated data and a 16-byte tag.
+It replaces the ciphertext in place. Process the packet only on `TC_OK`.
+
 ```c
-TC_status status = TC_AES_GCM_decrypt(key, (TC_bytes){iv, 12}, (TC_bytes){aad, aad_length},
-                                      (TC_bytes){packet, packet_length},
-                                      (TC_bytes){tag, 16},
-                                      (TC_buffer){packet, packet_length});
-if (status != TC_OK)
-  return status; /* packet holds no plaintext */
+#include <tiny_crypto/aes.h>
+
+TC_status open_packet(TC_bytes key, TC_bytes nonce, TC_bytes header, TC_bytes tag,
+                      uint8_t *packet, size_t length)
+{
+  if (nonce.length != 12 || tag.length != 16)
+    return TC_ERROR;
+  return TC_AES_GCM_decrypt(key, nonce, header, (TC_bytes){packet, length}, tag,
+                            (TC_buffer){packet, length});
+}
 ```
 
 ## Key wrap
@@ -431,11 +471,27 @@ floor of SP 800-107 Rev. 1 section 5.3.3 and SP 800-185 section 8.4.2.
 | KMAC256    | `TC_MIN_TAG_LEN`..`UINT64_MAX / 8`                      | 4..`TC_MIN_TAG_LEN - 1`                        |
 
 Each accepted length has exactly one entry point, and the other returns `TC_ERROR` with every output
-unchanged. A zero-length tag is never accepted. Short tags are the leading bytes of the full tag.
+unchanged. Every tag has a positive length. HMAC, CMAC, EAX, GCM, and ISO 9797-1 short tags use
+the leading bytes of their full tags. CCM and KMAC256 incorporate the selected tag length into
+the computation. Supply the protocol’s required length when generating or verifying those tags.
 Call a `_short_tag` form only when the protocol fixes that tag length and limits failed
-verifications per key. GCM short tags use `TC_AES_GCM_init_short_tag` or the one-shot `_short_tag`
-functions under the usual GCM packet limits. EAX' is exempt from the minimum because ANSI C12.22
-fixes its tag at 4 bytes.
+verifications per key. EAX' uses the 4-byte tag fixed by ANSI C12.22.
+
+### GCM short-tag limits
+
+Choose one tag length per key. Use `TC_AES_GCM_init_short_tag` or the one-shot
+`_short_tag` functions for the short lengths below. The library checks the combined
+ciphertext and associated data length. Count every authenticated decryption attempt,
+including failures, across all devices and processes sharing the key. Rotate the key
+before exceeding the limit. Restarting a process leaves the count in effect.
+
+| Tag bytes | Maximum combined bytes per packet | Maximum decryptions per key |
+| --------- | --------------------------------- | --------------------------- |
+| 4         | 1,024                             | 2,048                       |
+| 8         | 33,554,432                        | 131,072                     |
+
+These limits use the last rows of Tables 1 and 2 in
+[NIST SP 800-38D, Appendix C](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf#page=37).
 
 ```c
 /* A protocol with 4-byte CCM tags selects the short-tag call. */
@@ -488,7 +544,66 @@ TC_status tag_frame(const uint8_t key[TC_DES_KEYLEN_2KEY], uint8_t chain[TC_DES_
 }
 ```
 
+## Stream ciphers
+
+Enable `TINY_CRYPTO_ENABLE_CHACHA20` or `TINY_CRYPTO_ENABLE_SALSA20` and include
+`<tiny_crypto/stream.h>`. Each cipher accepts a 32-byte key. ChaCha20 uses a
+12-byte nonce and a 32-bit block counter (RFC 8439). Salsa20/20 uses an
+8-byte nonce and a 64-bit block counter. Choose a unique nonce for each
+message under a key and authenticate the ciphertext separately.
+
+Initialize once per message. Pass successive writable chunks to
+`TC_ChaCha20_xor` or `TC_Salsa20_xor` to encrypt or decrypt in place.
+The context preserves unused bytes of each 64-byte block. A request past
+the last block returns `TC_RESULT_LIMIT` and preserves the context and
+buffer. Call the matching `ctx_clear` function on every exit. C++ streams
+own the context and expose `init`, `xcrypt` and `clear`.
+
+## Message authentication
+
+For HMAC-SHA-256 enable `TINY_CRYPTO_ENABLE_HMAC=ON` and `TINY_CRYPTO_ENABLE_SHA256=ON`.
+A receiver can keep `TINY_CRYPTO_HMAC_SHA256_VERIFY=ON` and turn generation off. Check the
+protocol's exact tag length before calling a verifier that also accepts truncated tags.
+
+```c
+#include <tiny_crypto/hash.h>
+
+TC_status verify_command(TC_bytes key, TC_bytes command, TC_bytes tag)
+{
+  if (tag.length != TC_SHA256_DIGESTLEN)
+    return TC_ERROR;
+  return TC_HMAC_SHA256_verify(key, command, tag);
+}
+```
+
+Dispatch the command only on `TC_OK`. A failed comparison returns `TC_MISMATCH`.
+
+For [KMAC256](../src/tiny_crypto/kmac.h) enable `TINY_CRYPTO_ENABLE_KMAC256=ON`. Pass the
+same customization string and output length to both peers. Use `TC_KMAC256_verify` to
+check an entire message. To generate a tag in chunks, call `TC_KMAC256_init`,
+`TC_KMAC256_update` and `TC_KMAC256_final`. Call `TC_KMAC256_ctx_clear` if interrupted.
+See [tag lengths](#tag-lengths) for limits.
+
 ## Hashes and key derivation
+
+Enable `TINY_CRYPTO_ENABLE_BLAKE2` and include `<tiny_crypto/blake2.h>` for
+BLAKE2b and BLAKE2s (RFC 7693). Select 1 to 64 digest bytes for BLAKE2b
+or 1 to 32 for BLAKE2s at initialization. Shorter digests use different
+initial parameters. An empty key selects unkeyed hashing. Each variant
+accepts keys up to its maximum digest length. Append chunks with `update`
+and pass exactly the selected length to `final`. Success wipes the context.
+Clear the context explicitly when abandoning a message.
+
+Enable `TINY_CRYPTO_ENABLE_PBKDF2`, HMAC and an SHA family for
+`<tiny_crypto/pbkdf2.h>`. For example, `TC_PBKDF2_HMAC_SHA256_derive_bounded`
+takes binary password and salt spans, a positive 32-bit iteration count,
+a 32-bit `max_hmac_calls` limit and a disjoint output buffer. Its capacity
+selects the derived key length. A 33-byte SHA-256 result requires two
+digest blocks, so 100,000 iterations cost 200,000 HMAC calls. The function
+returns `TC_RESULT_LIMIT` before writing if the total exceeds the limit.
+Zero permits no calls. Select a trusted limit independently of the input.
+Derivation runs synchronously. Bound password and salt lengths separately
+and wipe the password and derived bytes when finished.
 
 SHA-1, SHA-224 and SHA-256 share `hash.c`, and SHA-384 and SHA-512 share a 64-bit core in
 `sha512.c`. Each hash is enabled independently.
@@ -514,11 +629,20 @@ as a derived key. Lengths are in bytes. A derivation of `n = ceil(out_len / h)` 
 `n <= 2^r - 1` for an `r`-bit counter. Outputs must be disjoint from every input. `TC_ERROR` after
 derivation starts wipes the output.
 
-`TC_SSKDF_SHA1` through `TC_SSKDF_SHA512` implement the SP 800-56C Rev. 2 one-step KDF and take
-FixedInfo as spans, so callers need no concatenation buffer. [HKDF](hkdf.md) covers RFC 5869
+Enable `TINY_CRYPTO_ENABLE_SSKDF=ON` and the selected SHA family for
+[one-step derivation](../src/tiny_crypto/sskdf.h). The output capacity sets the number of
+bytes derived. `TC_SSKDF_SHA1` through `TC_SSKDF_SHA512` implement the SP 800-56C Rev. 2
+one-step KDF and take FixedInfo as spans, so callers need no concatenation buffer.
+[HKDF](hkdf.md) covers RFC 5869
 extract, expand and derive.
 
 ## Block cipher modes
+
+For [runtime AES key widths](../src/tiny_crypto/aes_dynamic.h), set
+`TINY_CRYPTO_AES_ENABLE_DYNAMIC=ON`. Check the length in bytes with
+`TC_AES_DYNAMIC_KEY_LENGTH_SUPPORTED`. Initialize a key with `TC_AES_dynamic_key_init`
+and wipe its schedule with `TC_AES_dynamic_key_clear` after use. The dynamic API covers
+single blocks, CBC and CMAC.
 
 Key a context with `TC_AES_init` or `TC_DES_init`, then load a fresh IV with `TC_AES_set_iv` or
 `TC_DES_set_iv` before each message in an IV mode (CBC, CTR, OFB and the DES CFB modes). Until then
@@ -539,6 +663,7 @@ under one argument rule:
 
 - The context must be initialized, and an IV mode needs an IV from `set_iv`. `buf` may be `NULL`
   only with length zero.
+- ECB requires exactly one block.
 - CBC lengths are a multiple of the block size.
 - `buf`, an IV passed to `set_iv`, and CMAC or ISO 9797 input and tags must be disjoint from the
   context.
@@ -649,5 +774,5 @@ int main(void)
 
 ## Complete workflows
 
-The [documentation index](../README.md#documentation) lists the module and workflow guides. Run the
+The [documentation index](../README.md#api-reference) lists the module and workflow guides. Run the
 [documented test suites](testing.md) for the features your build enables.

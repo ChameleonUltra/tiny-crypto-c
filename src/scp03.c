@@ -437,10 +437,13 @@ TC_SCP_result TC_SCP03_host_external_finish(TC_buffer storage, uint16_t status_w
   tc_scp_aes_session* session = tc_scp_aes_session_get(storage, TC_SCP03_SESSION_MAGIC);
   if (session == NULL)
     return TC_SCP_ARGUMENT;
-  if (session->role != TC_SCP_ROLE_HOST || session->state != TC_SCP_SESSION_PEER_AUTHENTICATED ||
-      !session->pending_response)
+  const tc_scp_external_action action = tc_scp_external_result(
+      session->role,
+      session->state == TC_SCP_SESSION_PEER_AUTHENTICATED && session->pending_response,
+      status_word);
+  if (action == TC_SCP_EXTERNAL_UNEXPECTED)
     return TC_SCP_INVALID;
-  if (status_word != 0x9000u) {
+  if (action == TC_SCP_EXTERNAL_ABORT) {
     tc_scp_aes_session_abort(TC_SCP03_SESSION_MAGIC, storage);
     return TC_SCP_INVALID;
   }

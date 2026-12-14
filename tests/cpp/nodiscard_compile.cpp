@@ -167,7 +167,7 @@ void tiny_crypto_nodiscard_compile(uint8_t* data, size_t length)
   des.init(in);                          /* DISCARDED */
   des.init(in, in);                      /* DISCARDED */
   des.init(des_block, des_block);        /* DISCARDED */
-  des.encrypt_ecb(block);                /* DISCARDED */
+  des.encrypt_ecb(des_block);            /* DISCARDED */
   des.xcrypt_ctr({data, length});        /* DISCARDED */
   des.set_iv(in);                        /* DISCARDED */
   des_cmac(in, in, out);                 /* DISCARDED */

@@ -3,6 +3,7 @@
 #include <tiny_crypto/osdp_sc.h>
 #if TC_ENABLE_OSDP_SC
 #include "aes_internal.h"
+#include "iso9797_internal.h"
 #include "internal.h"
 #include <string.h>
 
@@ -148,7 +149,7 @@ TC_OSDP_SC_result TC_OSDP_SC_pd_start(TC_OSDP_SC_session* session, const TC_OSDP
   if (session->storage[PHASE] != EMPTY)
     return TC_OSDP_SC_STATE;
   if (pd_proof.capacity < BLOCK)
-    return TC_OSDP_SC_BUFFER;
+    return TC_OSDP_SC_LIMIT;
   if (!initialize_keys(session, key, acu_random.data))
     return TC_OSDP_SC_STATE;
   cryptogram(session, acu_random.data, pd_random.data, pd_proof.data);
@@ -167,7 +168,7 @@ TC_OSDP_SC_result TC_OSDP_SC_acu_verify(TC_OSDP_SC_session* session, TC_bytes pd
   if (session->storage[PHASE] != ACU_WAIT_CCRYPT)
     return TC_OSDP_SC_STATE;
   if (acu_proof.capacity < BLOCK)
-    return TC_OSDP_SC_BUFFER;
+    return TC_OSDP_SC_LIMIT;
   uint8_t block[BLOCK];
   cryptogram(session, session->storage + CHAIN, pd_random.data, block);
   if (TC_ct_equal(bytes(block, BLOCK), pd_proof) != TC_OK) {
@@ -191,7 +192,7 @@ TC_OSDP_SC_result TC_OSDP_SC_pd_complete(TC_OSDP_SC_session* session, TC_bytes a
   if (session->storage[PHASE] != PD_WAIT_SCRYPT)
     return TC_OSDP_SC_STATE;
   if (initial_rmac.capacity < BLOCK)
-    return TC_OSDP_SC_BUFFER;
+    return TC_OSDP_SC_LIMIT;
   uint8_t* chain = session->storage + CHAIN;
   if (TC_ct_equal(bytes(chain, BLOCK), acu_proof) != TC_OK)
     return authentication_failure(session);
@@ -214,7 +215,7 @@ TC_OSDP_SC_result TC_OSDP_SC_acu_complete(TC_OSDP_SC_session* session, TC_bytes 
   return TC_OSDP_SC_OK;
 }
 
-/* CBC with the prior MAC as ICV; only the final block uses S-MAC2.
+/* CBC with the prior MAC as ICV. Only the final block uses S-MAC2.
  * A complete final block is already aligned and takes no MAC padding. */
 static void message_mac(const TC_OSDP_SC_session* session, TC_bytes prefix, TC_bytes ciphertext,
                         uint8_t mac[BLOCK])
@@ -298,7 +299,7 @@ TC_OSDP_SC_result TC_OSDP_SC_seal(TC_OSDP_SC_session* session, TC_bytes prefix, 
   if (!reply && session->storage[PHASE] != ACU_SEND)
     return TC_OSDP_SC_STATE;
   if (ciphertext.capacity < length || tag.capacity < TAG)
-    return TC_OSDP_SC_BUFFER;
+    return TC_OSDP_SC_LIMIT;
   if (length != 0) {
     memcpy(ciphertext.data, plaintext.data, plaintext.length);
     tc_internal_iso9797_pad80_write(ciphertext.data + plaintext.length, length - plaintext.length);
@@ -331,7 +332,7 @@ TC_OSDP_SC_result TC_OSDP_SC_open(TC_OSDP_SC_session* session, TC_bytes prefix, 
   if (!reply && session->storage[PHASE] != PD_RECEIVE)
     return TC_OSDP_SC_STATE;
   if (plaintext.capacity < ciphertext.length)
-    return TC_OSDP_SC_BUFFER;
+    return TC_OSDP_SC_LIMIT;
 
   uint8_t mac[BLOCK];
   message_mac(session, prefix, ciphertext, mac);

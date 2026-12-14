@@ -49,12 +49,6 @@ struct cavp_record {
   int have_ct;
 };
 
-static void cavp_record_reset(struct cavp_record* r)
-{
-  r->have_key = r->have_iv = r->have_pt = r->have_ct = 0;
-  r->pt_len = r->ct_len = 0;
-}
-
 /* Parse a binary digit string (CFB1 payloads) into MSB-first packed bits.
    Returns the bit count or -1. */
 static int cavp_parse_bits(const char* s, uint8_t* out, size_t max_bytes)
@@ -441,58 +435,43 @@ static int cavp_mct_case(int mode, const char* file, int encrypt, const struct c
   return 1;
 }
 
-/* Determine mode from a CAVP file name like "TCFB64Monte3.rsp".
-   Returns -1 on unknown names. */
-static int cavp_mode_from_name(const char* name)
-{
-  if (name[0] != 'T')
-    return -1;
-  name++;
-  if (strncmp(name, "ECB", 3) == 0)
-    return CAVP_TECB;
-  if (strncmp(name, "CBC", 3) == 0)
-    return CAVP_TCBC;
-  if (strncmp(name, "CFB64", 5) == 0)
-    return CAVP_TCFB64;
-  if (strncmp(name, "CFB8", 4) == 0)
-    return CAVP_TCFB8;
-  if (strncmp(name, "CFB1", 4) == 0)
-    return CAVP_TCFB1;
-  if (strncmp(name, "OFB", 3) == 0)
-    return CAVP_TOFB;
-  return -1;
-}
+/* CAVS 11.1 KAT/MCT and 18.0 MMT repeat these files for each mode.
+ * The two-key MMT and MCT groups contain only decryption cases. */
+static const char* const mode_names[] = {"TECB", "TCBC", "TCFB1", "TCFB8", "TCFB64", "TOFB"};
 
-static int cavp_run_file(const char* subdir, const char* filename)
+struct cavp_set {
+  enum cavp_suite suite;
+  const char* suffix;
+  long encrypt;
+  long decrypt;
+};
+
+static const struct cavp_set sets[] = {
+    {CAVP_KAT, "invperm", 64, 64}, {CAVP_KAT, "permop", 32, 32},  {CAVP_KAT, "subtab", 19, 19},
+    {CAVP_KAT, "varkey", 56, 56},  {CAVP_KAT, "vartext", 64, 64}, {CAVP_MMT, "MMT2", 0, 10},
+    {CAVP_MMT, "MMT3", 10, 10},    {CAVP_MCT, "Monte2", 0, 400},  {CAVP_MCT, "Monte3", 400, 400}};
+
+static int cavp_run_file(int mode, const struct cavp_set* set)
 {
+  static const char* const subdirs[] = {"kat", "mmt", "mct"};
   char relative[512];
   char line[512];
   tc_cavp_reader reader;
   tc_cavp_event event;
-  struct cavp_record rec;
+  struct cavp_record rec = {.count = -1};
   struct mct_chain chain;
-  int mode = cavp_mode_from_name(filename);
-  int suite = (strstr(filename, "Monte") != NULL) ? CAVP_MCT
-              : (strstr(filename, "MMT") != NULL) ? CAVP_MMT
-                                                  : CAVP_KAT;
   int bitmode = (mode == CAVP_TCFB1);
-  int encrypt = 1;
+  int encrypt = -1;
   int ok = 1;
-  long cases = 0;
+  long encrypted = 0, decrypted = 0;
 
-  if (mode < 0) {
-    fprintf(stderr, "CAVP unknown file name: %s\n", filename);
-    return 0;
-  }
-
-  snprintf(relative, sizeof(relative), "%s/%s", subdir, filename);
+  snprintf(relative, sizeof relative, "%s/%s%s.rsp", subdirs[set->suite], mode_names[mode],
+           set->suffix);
   if (!tc_cavp_open(&reader, CAVP_VECTOR_DIR, relative, line, sizeof line)) {
     fprintf(stderr, "CAVP file not found: %s/%s\n", CAVP_VECTOR_DIR, relative);
     return 0;
   }
 
-  cavp_record_reset(&rec);
-  rec.count = -1;
   chain.active = 0;
 
   while ((event = tc_cavp_next(&reader)) != TC_CAVP_END) {
@@ -504,23 +483,33 @@ static int cavp_run_file(const char* subdir, const char* filename)
       break;
     }
     if (event == TC_CAVP_HEADER) {
-      if (tc_cavp_is(&reader, "ENCRYPT")) {
-        encrypt = 1;
-        chain.active = 0;
-      } else if (tc_cavp_is(&reader, "DECRYPT")) {
-        encrypt = 0;
-        chain.active = 0;
+      encrypt = tc_cavp_is(&reader, "ENCRYPT");
+      if (rec.count >= 0 || (!encrypt && !tc_cavp_is(&reader, "DECRYPT"))) {
+        fprintf(stderr, "CAVP invalid section in %s at line %lu\n", relative, reader.line_number);
+        ok = 0;
+        break;
       }
+      chain.active = 0;
       continue;
     }
     if (event != TC_CAVP_FIELD)
       continue;
 
     if (tc_cavp_is(&reader, "COUNT")) {
-      rec.count = 0;
-      while (*v >= '0' && *v <= '9')
-        rec.count = rec.count * 10 + (*v++ - '0');
+      char expected[32];
+      long next = encrypt ? encrypted : decrypted;
+      snprintf(expected, sizeof expected, "%ld", next);
+      if (encrypt < 0 || rec.count >= 0 || strcmp(v, expected) != 0) {
+        fprintf(stderr, "CAVP invalid COUNT in %s at line %lu\n", relative, reader.line_number);
+        ok = 0;
+        break;
+      }
+      rec = (struct cavp_record){.count = next};
       continue;
+    }
+    if (rec.count < 0) {
+      ok = 0;
+      break;
     }
     if (tc_cavp_is(&reader, "KEYs")) {
       if (tc_test_hex(v, rec.key, 8) != 8) {
@@ -574,92 +563,72 @@ static int cavp_run_file(const char* subdir, const char* filename)
 
     /* A case is complete once both payload fields have been read */
     if (rec.have_pt && rec.have_ct && rec.have_key) {
-      if (suite == CAVP_MCT)
-        ok &= cavp_mct_case(mode, filename, encrypt, &rec, &chain);
+      if (set->suite == CAVP_MCT)
+        ok &= cavp_mct_case(mode, relative, encrypt, &rec, &chain);
       else
-        ok &= cavp_standard_case(mode, filename, encrypt, &rec);
-      cases++;
-      rec.have_pt = rec.have_ct = 0;
-      rec.pt_len = rec.ct_len = 0;
+        ok &= cavp_standard_case(mode, relative, encrypt, &rec);
+      if (encrypt)
+        ++encrypted;
+      else
+        ++decrypted;
+      rec.count = -1;
     }
   }
 
   tc_cavp_close(&reader);
-  if (cases == 0) {
-    fprintf(stderr, "CAVP no cases parsed: %s/%s\n", CAVP_VECTOR_DIR, relative);
+  if (rec.count >= 0) {
+    fprintf(stderr, "CAVP unfinished COUNT %ld in %s\n", rec.count, relative);
+    return 0;
+  }
+  if (encrypted != set->encrypt || decrypted != set->decrypt) {
+    fprintf(stderr, "CAVP incomplete %s: ENCRYPT %ld/%ld, DECRYPT %ld/%ld\n", relative, encrypted,
+            set->encrypt, decrypted, set->decrypt);
     return 0;
   }
   return ok;
 }
 
-/* ------------------------------------------------------------------------- */
-/* Corpus tables                                                             */
-/* ------------------------------------------------------------------------- */
-
-static const char* const cavp_kat_files[] = {
-    "TECBinvperm.rsp",   "TECBpermop.rsp",   "TECBsubtab.rsp",   "TECBvarkey.rsp",
-    "TECBvartext.rsp",   "TCBCinvperm.rsp",  "TCBCpermop.rsp",   "TCBCsubtab.rsp",
-    "TCBCvarkey.rsp",    "TCBCvartext.rsp",  "TCFB1invperm.rsp", "TCFB1permop.rsp",
-    "TCFB1subtab.rsp",   "TCFB1varkey.rsp",  "TCFB1vartext.rsp", "TCFB8invperm.rsp",
-    "TCFB8permop.rsp",   "TCFB8subtab.rsp",  "TCFB8varkey.rsp",  "TCFB8vartext.rsp",
-    "TCFB64invperm.rsp", "TCFB64permop.rsp", "TCFB64subtab.rsp", "TCFB64varkey.rsp",
-    "TCFB64vartext.rsp", "TOFBinvperm.rsp",  "TOFBpermop.rsp",   "TOFBsubtab.rsp",
-    "TOFBvarkey.rsp",    "TOFBvartext.rsp"};
-
-static const char* const cavp_mmt_files[] = {"TECBMMT2.rsp",   "TECBMMT3.rsp",  "TCBCMMT2.rsp",
-                                             "TCBCMMT3.rsp",   "TCFB1MMT2.rsp", "TCFB1MMT3.rsp",
-                                             "TCFB8MMT2.rsp",  "TCFB8MMT3.rsp", "TCFB64MMT2.rsp",
-                                             "TCFB64MMT3.rsp", "TOFBMMT2.rsp",  "TOFBMMT3.rsp"};
-
-static const char* const cavp_mct_files[] = {
-    "TECBMonte2.rsp",   "TECBMonte3.rsp",   "TCBCMonte2.rsp",  "TCBCMonte3.rsp",
-    "TCFB1Monte2.rsp",  "TCFB1Monte3.rsp",  "TCFB8Monte2.rsp", "TCFB8Monte3.rsp",
-    "TCFB64Monte2.rsp", "TCFB64Monte3.rsp", "TOFBMonte2.rsp",  "TOFBMonte3.rsp"};
-
-static MunitResult cavp_run_group(const char* subdir, const char* const* files, size_t file_count,
-                                  const char* prefix)
+static MunitResult cavp_run_group(enum cavp_suite suite, int selected_mode)
 {
-  size_t i;
   size_t ran = 0;
   int failures = 0;
-
-  for (i = 0; i < file_count; ++i) {
-    if (prefix != NULL && strncmp(files[i], prefix, strlen(prefix)) != 0)
+  for (int mode = CAVP_TECB; mode <= CAVP_TOFB; ++mode) {
+    if (selected_mode >= 0 && mode != selected_mode)
       continue;
-    failures += !cavp_run_file(subdir, files[i]);
-    ++ran;
+    for (size_t i = 0; i < sizeof sets / sizeof sets[0]; ++i) {
+      if (sets[i].suite == suite) {
+        failures += !cavp_run_file(mode, &sets[i]);
+        ++ran;
+      }
+    }
   }
-
-  munit_assert_size(ran, >, 0);
+  munit_assert_size(ran, ==, suite == CAVP_KAT ? 30 : suite == CAVP_MMT ? 12 : 2);
   munit_assert_int(failures, ==, 0);
   return MUNIT_OK;
 }
 
 TC_TEST_SHARED(test_cavp_kat)
 {
-  return cavp_run_group("kat", cavp_kat_files, sizeof(cavp_kat_files) / sizeof(cavp_kat_files[0]),
-                        NULL);
+  return cavp_run_group(CAVP_KAT, -1);
 }
 
 TC_TEST_SHARED(test_cavp_mmt)
 {
-  return cavp_run_group("mmt", cavp_mmt_files, sizeof(cavp_mmt_files) / sizeof(cavp_mmt_files[0]),
-                        NULL);
+  return cavp_run_group(CAVP_MMT, -1);
 }
 
-#define TC_DES_CAVP_MCT_TEST(name, prefix)                                                         \
+#define TC_DES_CAVP_MCT_TEST(name, mode)                                                           \
   TC_TEST_SHARED(test_cavp_mct_##name)                                                             \
   {                                                                                                \
-    return cavp_run_group("mct", cavp_mct_files,                                                   \
-                          sizeof(cavp_mct_files) / sizeof(cavp_mct_files[0]), prefix);             \
+    return cavp_run_group(CAVP_MCT, mode);                                                         \
   }
 
-TC_DES_CAVP_MCT_TEST(ecb, "TECB")
-TC_DES_CAVP_MCT_TEST(cbc, "TCBC")
-TC_DES_CAVP_MCT_TEST(cfb1, "TCFB1")
-TC_DES_CAVP_MCT_TEST(cfb8, "TCFB8")
-TC_DES_CAVP_MCT_TEST(cfb64, "TCFB64")
-TC_DES_CAVP_MCT_TEST(ofb, "TOFB")
+TC_DES_CAVP_MCT_TEST(ecb, CAVP_TECB)
+TC_DES_CAVP_MCT_TEST(cbc, CAVP_TCBC)
+TC_DES_CAVP_MCT_TEST(cfb1, CAVP_TCFB1)
+TC_DES_CAVP_MCT_TEST(cfb8, CAVP_TCFB8)
+TC_DES_CAVP_MCT_TEST(cfb64, CAVP_TCFB64)
+TC_DES_CAVP_MCT_TEST(ofb, CAVP_TOFB)
 
 #undef TC_DES_CAVP_MCT_TEST
 

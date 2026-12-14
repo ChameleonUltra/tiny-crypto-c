@@ -23,7 +23,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import feature_registry  # noqa: E402
-DOCUMENTS = [ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md"))
+READMES = [ROOT / name for name in ("README.md", "bindings/rust/README.md",
+                                    "bindings/dotnet/README.md", "docs/README-C.md")]
+DOCUMENTS = sorted(set(READMES).union((ROOT / "docs").glob("*.md")))
 # Documented identifiers must appear in one of these trees. tests and tools
 # hold the environment variables and generators that docs/testing.md names.
 DEFINITION_TREES = ("src", "ffi", "bindings", "examples", "cmake", "tests", "tools", "CMakeLists.txt")
@@ -193,6 +195,8 @@ def anchors(document):
 
 def repository_path(document, target):
     """Resolve paths in the checkout, including absolute links in crate READMEs."""
+    if target.rstrip("/") == REPOSITORY_URL.rstrip("/"):
+        return ROOT / "README.md"
     for view in ("blob", "tree"):
         prefix = f"{REPOSITORY_URL}{view}/master/"
         if target.startswith(prefix):
@@ -275,7 +279,7 @@ def profile_options():
     The registry names the options. config.h holds the profile values, or names
     the feature an option follows. configuration.md shows a followed feature by the
     label in FOLLOWED_LABELS."""
-    config = (ROOT / "src" / "tiny_crypto" / "config.h").read_text()
+    config = feature_registry.config_text()
     values = {m.group(1): tuple("ON" if v == "1" else "OFF" for v in m.groups()[1:])
               for m in re.finditer(r"#define (TC_\w+) TC_PROFILE_VALUE\((\d+), (\d+), (\d+), (\d+)\)",
                                    config)}
@@ -312,15 +316,44 @@ def configuration_option_rows():
     return rows
 
 
-# 1.x identifiers that the migration guide maps to their 2.0 names.
-RETIRED_IDENTIFIERS = {"TC_PIV_CMS_BIOMETRIC_LEGACY", "TC_CHUID_PROFILE_LEGACY_KEY_MAP"}
+# Only the relevant migration guide can name each retired identifier.
+RETIRED_IDENTIFIERS = {
+    "migration-2.0.md": {"TC_PIV_CMS_BIOMETRIC_LEGACY", "TC_CHUID_PROFILE_LEGACY_KEY_MAP"},
+}
 
 
 class DocumentationTests(unittest.TestCase):
+    def test_binding_links(self):
+        guides = {"c": "docs/README-C.md", "rust": "bindings/rust/README.md",
+                  "dotnet": "bindings/dotnet/README.md", "python": "docs/python.md"}
+        brands = {"c": "Tiny-Crypto-C", "rust": "Tiny-Crypto-Rust",
+                  "dotnet": "OpenPhysical.TinyCryptoNet", "python": "Tiny-Crypto-Python"}
+        pages = [*guides.items(), ("python", "bindings/python/README.md"), ("", "README.md")]
+        for language, path in pages:
+            text = (ROOT / path).read_text()
+            heading, = re.findall(r"^# (.+)$", text, re.M)
+            self.assertTrue(heading.startswith(brands.get(language, "Tiny-Crypto")), path)
+            if language == "python":
+                self.assertEqual(heading, brands[language])
+            if language:
+                self.assertIn("https://tiny-crypto.mistial.dev/#choose-a-language", text, path)
+            for other in guides.keys() - {language}:
+                self.assertIn(f"[{brands[other]}](https://tiny-crypto.mistial.dev/{other}/)", text, path)
+
+    def test_package_guides(self):
+        sections = {"Features", "Supported Algorithms", "Quick Start", "API Reference", "License"}
+        for document in READMES:
+            with self.subTest(document=document):
+                text = document.read_text()
+                self.assertEqual(len(re.findall(r"^# .+", text, re.M)), 1)
+                self.assertFalse(sections - set(re.findall(r"^## (.+)$", text, re.M)))
+                quick_start = text.split("## Quick Start\n", 1)[1].split("\n## ", 1)[0]
+                self.assertIn("```", quick_start)
+
     def test_named_identifiers_exist(self):
         defined = defined_identifiers()
         for document in DOCUMENTS:
-            retired = RETIRED_IDENTIFIERS if document.name == "migration-2.0.md" else set()
+            retired = RETIRED_IDENTIFIERS.get(document.name, set())
             for name in sorted(set(IDENTIFIER.findall(document.read_text())) - retired):
                 # A trailing underscore names a family, such as TC_RSA_.
                 if name.endswith("_"):
@@ -331,7 +364,9 @@ class DocumentationTests(unittest.TestCase):
 
     def test_repository_links_resolve(self):
         for document in DOCUMENTS:
-            for target in LINK.findall(document.read_text()):
+            text = document.read_text()
+            for target in LINK.findall(text) + re.findall(r"^\[[^\]]+\]: (\S+)", text, re.M):
+                target = target.split("#", 1)[0]
                 path = repository_path(document, target)
                 if path is not None:
                     self.assertTrue(path.exists(), document.name + " links missing " + target)
@@ -366,7 +401,9 @@ class DocumentationTests(unittest.TestCase):
 
     def test_heading_anchors_resolve(self):
         for document in DOCUMENTS:
-            for target, anchor in ANCHOR_LINK.findall(document.read_text()):
+            text = document.read_text()
+            references = re.findall(r"^\[[^\]]+\]: ([^#\s]+)#(\S+)", text, re.M)
+            for target, anchor in ANCHOR_LINK.findall(text) + references:
                 path = repository_path(document, target)
                 if path is None or path.suffix != ".md":
                     continue
@@ -388,7 +425,7 @@ class DocumentationTests(unittest.TestCase):
                 badge = line.startswith("[![")
                 visible = re.sub(r"\]\([^)\s]*\)", "]()", line)
                 self.assertFalse(len(visible) > MAX_PROSE_COLUMNS and not (single_span or badge),
-                                 "%s:%d exceeds %d columns" % (document.name, number,
+                                 "%s:%d exceeds %d columns" % (document.relative_to(ROOT), number,
                                                                MAX_PROSE_COLUMNS))
 
     def test_calls_match_header_arity(self):

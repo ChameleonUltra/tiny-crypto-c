@@ -15,6 +15,9 @@ run("${CMAKE_COMMAND}" -S "${SOURCE_DIR}" -B "${BINARY_DIR}/library"
   -DCMAKE_BUILD_TYPE=Release
   "-DCMAKE_C_COMPILER=${C_COMPILER}" -DTINY_CRYPTO_BUILD_TESTS=OFF
   -DTINY_CRYPTO_BUILD_BENCHMARKS=OFF
+  -DTINY_CRYPTO_ENABLE_DRBG=ON -DTINY_CRYPTO_DRBG_ENABLE_HASH=ON
+  -DTINY_CRYPTO_DRBG_MAX_ENTROPY_BYTES=48
+  -DTINY_CRYPTO_MIN_TAG_LEN=12 -DTINY_CRYPTO_HMAC_MIN_TAG_LEN=18
   -DTINY_CRYPTO_ENABLE_KMAC256=ON
   -DTINY_CRYPTO_ENABLE_HMAC=ON -DTINY_CRYPTO_ENABLE_HKDF=ON
   -DTINY_CRYPTO_ENABLE_RSA=ON
@@ -60,6 +63,28 @@ foreach(path IN LISTS installed)
     message(FATAL_ERROR "Unexpected product file: ${path}")
   endif()
 endforeach()
+# Each CA component must be requested separately.
+foreach(collection IN ITEMS fpki dod)
+  set(data "${BINARY_DIR}/prefix/share/tiny-crypto-c/${collection}")
+  if(EXISTS "${data}")
+    message(FATAL_ERROR "Unexpected ${collection} data before component install")
+  endif()
+  run("${CMAKE_COMMAND}" --install "${BINARY_DIR}/library" --config Release --component "${collection}")
+  set(directory "${SOURCE_DIR}/assets/${collection}")
+  file(STRINGS "${directory}/SHA256SUMS" entries)
+  set(names README.md SHA256SUMS)
+  foreach(entry IN LISTS entries)
+    string(REGEX REPLACE "^[a-f0-9]+  " "" name "${entry}")
+    list(APPEND names "${name}")
+  endforeach()
+  foreach(name IN LISTS names)
+    file(SHA256 "${directory}/${name}" original)
+    file(SHA256 "${data}/${name}" copy)
+    if(NOT original STREQUAL copy)
+      message(FATAL_ERROR "CA asset differs after installation: ${name}")
+    endif()
+  endforeach()
+endforeach()
 foreach(license LICENSE LICENSES/Unicode-3.0.txt)
   get_filename_component(name "${license}" NAME)
   file(SHA256 "${SOURCE_DIR}/${license}" source_license)
@@ -89,12 +114,15 @@ if(NOT C_COMPILER MATCHES "(^|[/\\\\])cl(\\.exe)?$")
   # symbolic value that config.h defines after build_config.h.
   run("${C_COMPILER}" -std=c99 -I "${BINARY_DIR}/prefix/custom-include"
     -DTC_ENABLE_SHA384=1 -DTC_RESOURCE_PROFILE=TC_RESOURCE_DEFAULT
+    -DTC_DRBG_MAX_ENTROPY_BYTES=48u -DTC_MIN_TAG_LEN=12 -DTC_HMAC_MIN_TAG_LEN=18
     -DTC_AES_SBOX_MODE=TC_AES_SBOX_MODE_CONSTANT_TIME
     -DTC_DES_SBOX_MODE=TC_DES_SBOX_MODE_CONSTANT_TIME
     -c "${SOURCE_DIR}/tests/cmake/installed_config.c"
     -o "${BINARY_DIR}/installed_config_match.o")
   # A definition that contradicts the installed build fails at compile time.
   foreach(conflict "TC_ENABLE_SHA384=0" "TC_RESOURCE_PROFILE=TC_RESOURCE_MICRO"
+      "TC_DRBG_MAX_ENTROPY_BYTES=64" "TC_MIN_TAG_LEN=8" "TC_HMAC_MIN_TAG_LEN=16"
+      "TC_ECDSA_SIGN_VERIFY=0" "TC_AES_CAVP=1" "TC_PIV_CITE_TEST_OIDS=1"
       "TC_AES_GCM_GHASH_MODE=TC_AES_GCM_GHASH_MODE_WIDE"
       "TC_DES_SBOX_MODE=TC_DES_SBOX_MODE_FAST")
     string(REGEX REPLACE "=.*" "" macro "${conflict}")

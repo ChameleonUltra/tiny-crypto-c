@@ -1,8 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#include <tiny_crypto/ffi.h>
 #include <tiny_crypto/osdp_sc.h>
-#include "internal.h"
+#include "internal_ffi.h"
 
 #if TC_ENABLE_OSDP_SC
 typedef struct {
@@ -11,16 +10,6 @@ typedef struct {
 } aligned_session;
 
 #define NONE ((TC_buffer){NULL, 0})
-
-static TC_bytes span(TC_FFI_bytes value)
-{
-  return (TC_bytes){value.data, value.length};
-}
-
-static TC_buffer buffer(TC_FFI_workspace value)
-{
-  return (TC_buffer){value.data, value.capacity};
-}
 
 static TC_OSDP_SC_session* checked_session(const TC_FFI_workspace* workspace, TC_buffer output,
                                            TC_buffer tag, size_t* written)
@@ -41,24 +30,6 @@ static TC_OSDP_SC_session* checked_session(const TC_FFI_workspace* workspace, TC
 static int key_source_valid(uint32_t source)
 {
   return source == TC_FFI_OSDP_SC_PROVISIONED || source == TC_FFI_OSDP_SC_INSTALLATION;
-}
-
-static int32_t result(TC_OSDP_SC_result status)
-{
-  switch (status) {
-  case TC_OSDP_SC_OK:
-    return TC_FFI_OK;
-  case TC_OSDP_SC_ARGUMENT:
-    return TC_FFI_ARGUMENT;
-  case TC_OSDP_SC_BUFFER:
-    return TC_FFI_LIMIT;
-  case TC_OSDP_SC_STATE:
-    return TC_FFI_OSDP_SC_STATE;
-  case TC_OSDP_SC_AUTH:
-    return TC_FFI_OSDP_SC_AUTH;
-  default:
-    return TC_FFI_ERROR;
-  }
 }
 #endif
 
@@ -83,7 +54,7 @@ size_t TC_FFI_CALL TC_FFI_osdp_sc_session_alignment(void)
 int32_t TC_FFI_CALL TC_FFI_osdp_sc_ciphertext_size(size_t plaintext, size_t* ciphertext)
 {
 #if TC_ENABLE_OSDP_SC
-  return result(TC_OSDP_SC_ciphertext_size(plaintext, ciphertext));
+  return ffi_result(TC_OSDP_SC_ciphertext_size(plaintext, ciphertext));
 #else
   (void)plaintext;
   (void)ciphertext;
@@ -129,8 +100,8 @@ int32_t TC_FFI_CALL TC_FFI_osdp_sc_acu_start(const TC_FFI_workspace* workspace, 
   TC_OSDP_SC_session* session = checked_session(workspace, NONE, NONE, NULL);
   if (!session || !key_source_valid(source))
     return TC_FFI_ARGUMENT;
-  const TC_OSDP_SC_key key = {(TC_OSDP_SC_key_source)source, span(scbk)};
-  return result(TC_OSDP_SC_acu_start(session, &key, span(acu_random)));
+  const TC_OSDP_SC_key key = {(TC_OSDP_SC_key_source)source, ffi_bytes(scbk)};
+  return ffi_result(TC_OSDP_SC_acu_start(session, &key, ffi_bytes(acu_random)));
 #else
   (void)workspace;
   (void)source;
@@ -145,12 +116,13 @@ int32_t TC_FFI_CALL TC_FFI_osdp_sc_pd_start(const TC_FFI_workspace* workspace, u
                                             TC_FFI_bytes pd_random, TC_FFI_workspace pd_proof)
 {
 #if TC_ENABLE_OSDP_SC
-  const TC_buffer proof = buffer(pd_proof);
+  const TC_buffer proof = ffi_buffer(pd_proof);
   TC_OSDP_SC_session* session = checked_session(workspace, proof, NONE, NULL);
   if (!session || !key_source_valid(source))
     return TC_FFI_ARGUMENT;
-  const TC_OSDP_SC_key key = {(TC_OSDP_SC_key_source)source, span(scbk)};
-  return result(TC_OSDP_SC_pd_start(session, &key, span(acu_random), span(pd_random), proof));
+  const TC_OSDP_SC_key key = {(TC_OSDP_SC_key_source)source, ffi_bytes(scbk)};
+  return ffi_result(
+      TC_OSDP_SC_pd_start(session, &key, ffi_bytes(acu_random), ffi_bytes(pd_random), proof));
 #else
   (void)workspace;
   (void)source;
@@ -167,9 +139,10 @@ int32_t TC_FFI_CALL TC_FFI_osdp_sc_acu_verify(const TC_FFI_workspace* workspace,
                                               TC_FFI_workspace acu_proof)
 {
 #if TC_ENABLE_OSDP_SC
-  const TC_buffer proof = buffer(acu_proof);
+  const TC_buffer proof = ffi_buffer(acu_proof);
   TC_OSDP_SC_session* session = checked_session(workspace, proof, NONE, NULL);
-  return session ? result(TC_OSDP_SC_acu_verify(session, span(pd_random), span(pd_proof), proof))
+  return session ? ffi_result(TC_OSDP_SC_acu_verify(session, ffi_bytes(pd_random),
+                                                    ffi_bytes(pd_proof), proof))
                  : TC_FFI_ARGUMENT;
 #else
   (void)workspace;
@@ -185,9 +158,10 @@ int32_t TC_FFI_CALL TC_FFI_osdp_sc_pd_complete(const TC_FFI_workspace* workspace
                                                TC_FFI_workspace initial_rmac)
 {
 #if TC_ENABLE_OSDP_SC
-  const TC_buffer rmac = buffer(initial_rmac);
+  const TC_buffer rmac = ffi_buffer(initial_rmac);
   TC_OSDP_SC_session* session = checked_session(workspace, rmac, NONE, NULL);
-  return session ? result(TC_OSDP_SC_pd_complete(session, span(acu_proof), rmac)) : TC_FFI_ARGUMENT;
+  return session ? ffi_result(TC_OSDP_SC_pd_complete(session, ffi_bytes(acu_proof), rmac))
+                 : TC_FFI_ARGUMENT;
 #else
   (void)workspace;
   (void)acu_proof;
@@ -201,7 +175,8 @@ int32_t TC_FFI_CALL TC_FFI_osdp_sc_acu_complete(const TC_FFI_workspace* workspac
 {
 #if TC_ENABLE_OSDP_SC
   TC_OSDP_SC_session* session = checked_session(workspace, NONE, NONE, NULL);
-  return session ? result(TC_OSDP_SC_acu_complete(session, span(initial_rmac))) : TC_FFI_ARGUMENT;
+  return session ? ffi_result(TC_OSDP_SC_acu_complete(session, ffi_bytes(initial_rmac)))
+                 : TC_FFI_ARGUMENT;
 #else
   (void)workspace;
   (void)initial_rmac;
@@ -214,9 +189,10 @@ int32_t TC_FFI_CALL TC_FFI_osdp_sc_seal(const TC_FFI_workspace* workspace, TC_FF
                                         TC_FFI_workspace tag)
 {
 #if TC_ENABLE_OSDP_SC
-  const TC_buffer output = buffer(ciphertext), mac = buffer(tag);
+  const TC_buffer output = ffi_buffer(ciphertext), mac = ffi_buffer(tag);
   TC_OSDP_SC_session* session = checked_session(workspace, output, mac, NULL);
-  return session ? result(TC_OSDP_SC_seal(session, span(prefix), span(plaintext), output, mac))
+  return session ? ffi_result(TC_OSDP_SC_seal(session, ffi_bytes(prefix), ffi_bytes(plaintext),
+                                              output, mac))
                  : TC_FFI_ARGUMENT;
 #else
   (void)workspace;
@@ -233,10 +209,10 @@ int32_t TC_FFI_CALL TC_FFI_osdp_sc_open(const TC_FFI_workspace* workspace, TC_FF
                                         TC_FFI_workspace plaintext, size_t* written)
 {
 #if TC_ENABLE_OSDP_SC
-  const TC_buffer output = buffer(plaintext);
+  const TC_buffer output = ffi_buffer(plaintext);
   TC_OSDP_SC_session* session = checked_session(workspace, output, NONE, written);
-  return session ? result(TC_OSDP_SC_open(session, span(prefix), span(ciphertext), span(tag),
-                                          output, written))
+  return session ? ffi_result(TC_OSDP_SC_open(session, ffi_bytes(prefix), ffi_bytes(ciphertext),
+                                              ffi_bytes(tag), output, written))
                  : TC_FFI_ARGUMENT;
 #else
   (void)workspace;

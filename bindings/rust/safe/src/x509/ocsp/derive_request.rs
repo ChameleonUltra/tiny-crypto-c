@@ -12,19 +12,24 @@ use tiny_crypto_c_sys as sys;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CertIdHash {
     #[cfg(tc_capability = "x509-ocsp-request-from-certificate-sha1")]
+    /// Hash the issuer name and public key with SHA-1.
     Sha1,
     #[cfg(tc_capability = "x509-ocsp-request-from-certificate-sha256")]
+    /// Hash the issuer name and public key with SHA-256.
     Sha256,
 }
 
 /// An unsigned request derived from a complete DER certificate.
 pub struct CertificateRequest<'a> {
+    /// Original certificate for which status is requested.
     pub certificate: &'a [u8],
     /// The certificate's issuer name and public key.
     pub issuer: Issuer<'a>,
+    /// Algorithm used to construct the OCSP CertID.
     pub hash: CertIdHash,
     /// Empty, or 32 to 128 random bytes supplied by the caller.
     pub nonce: &'a [u8],
+    /// Limits for processing encoded inputs.
     pub parsing: Limits,
 }
 
@@ -77,6 +82,7 @@ impl CertificateRequest<'_> {
             parsing: &parsing,
         };
         let mut length = 0;
+        // SAFETY: The output buffer and length are disjoint from the borrowed request fields.
         let result = status(unsafe {
             sys::TC_X509_ocsp_request_encode(
                 &call,

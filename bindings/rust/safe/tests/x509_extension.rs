@@ -134,6 +134,19 @@ fn basic_constraints_preserve_a_zero_path_length() {
 
 #[cfg(tc_capability = "x509-extension-key-usage")]
 #[test]
+fn key_usage_bits_match_the_native_signing_flags() {
+    use tiny_crypto_rust::constants::{KEY_USAGE_CERT_SIGN, KEY_USAGE_CRL_SIGN};
+    let usage = extension::key_usage(&[3, 2, 1, 6], LIMITS).unwrap();
+    assert_eq!(
+        i32::from(usage.bits()),
+        KEY_USAGE_CERT_SIGN | KEY_USAGE_CRL_SIGN
+    );
+    assert!(usage.contains(extension::KeyPurpose::CertificateSigning));
+    assert!(usage.contains(extension::KeyPurpose::CrlSigning));
+}
+
+#[cfg(tc_capability = "x509-extension-key-usage")]
+#[test]
 fn key_usage_rejects_bits_after_the_last_purpose() {
     let usage = extension::key_usage(b"\x03\x02\x07\x80", LIMITS).unwrap();
     assert!(usage.contains(extension::KeyPurpose::DigitalSignature));

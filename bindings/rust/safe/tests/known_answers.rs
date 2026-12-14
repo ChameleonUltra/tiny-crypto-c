@@ -462,7 +462,7 @@ ec_cases!(p384, 48,
 // RFC 6979 Appendix A, the "sample" message under each SHA variant.
 macro_rules! deterministic_vector {
     ($feature:literal, $case:ident, $curve:ident, $sign:ident, $secret:literal,
-     $key:literal, $digest:literal, $expected:literal $(, rejected = $rejected:literal)? $(,)?) => {
+     $key:expr, $digest:expr, $expected:literal $(, rejected = $rejected:literal)? $(,)?) => {
         #[cfg(tc_capability = $feature)]
         #[test]
         fn $case() {
@@ -599,6 +599,171 @@ deterministic_vector!("brainpool-p512-ecdsa-rfc6979-sha256", brainpool_p512_sha2
     "8bfc655de5ca030f4747c1d0bc42c78d8914028ee39a961ec3f12b013db831356731b70476865bb75f542d834415ae6597c17e837f55e66bf1e270a932a5ef7b4ee33a571b066a6f11673b5acfbcc7ad689e6c0b78023a688022e5ec1e7d3cbd6444422f97c4c2ca3b9497bd6894f61c47d3b91f96cf70124a302fb1b25c1cc7",
     rejected = 2,
 );
+
+// RFC 10073 §§2.2, 3.2 and Appendix E, ECDSA components only.
+// https://github.com/lamps-wg/draft-composite-sigs/blob/f0627ab/src/testvectors.json
+// Base64-decode the named cases. Take the ECPrivateKey after the 32-byte seed
+// in sk, the trailing SEC1 point in pk, and the DER ECDSA signatures after
+// 3309 or 4627 bytes in s and sWithContext. Encode each as fixed-width r || s.
+// Hash M' = "CompositeAlgorithmSignatures2025" || label || uint8(len(ctx))
+// || ctx || SHA512(m) using SHA256 for BP256 and SHA384 for BP384.
+// Each row gives the digest, randomized RFC signature, and a separate RFC 6979
+// answer from OpenSSL 3.6.3 (cryptography 48, ECDSA deterministic_signing=True).
+macro_rules! rfc10073 {
+    ($curve:ident, $width:literal, $sign:ident, $sign_feature:literal, $verify_feature:literal,
+     $secret:literal, $public:literal,
+     empty: ($empty:literal, $s:literal, $det:literal $(,)?),
+     context: ($context:literal, $sc:literal, $detc:literal $(,)?) $(,)?) => {
+        #[cfg(any(tc_capability = $sign_feature, tc_capability = $verify_feature))]
+        mod $curve {
+            use crate::hex;
+
+            // In both empty-context cases the first RFC 6979 candidate exceeds the order.
+            deterministic_vector!(
+                $sign_feature,
+                sign_empty,
+                $curve,
+                $sign,
+                $secret,
+                $public,
+                $empty,
+                $det,
+                rejected = 1
+            );
+            deterministic_vector!(
+                $sign_feature,
+                sign_context,
+                $curve,
+                $sign,
+                $secret,
+                $public,
+                $context,
+                $detc
+            );
+
+            #[cfg(tc_capability = $verify_feature)]
+            #[test]
+            fn verify_published_signatures() {
+                use tiny_crypto_rust::ec::{$curve, Operation, VerificationWorkspace, WorkBudget};
+                let public = $curve::PublicKey::from_sec1(hex($public)).unwrap();
+                let digests = [hex::<$width>($empty), hex::<$width>($context)];
+                let mut workspace = VerificationWorkspace::new();
+                let units = $curve::work_units(Operation::VerifyPrehashed).unwrap();
+                for (i, signature) in [hex($s), hex($sc)].iter().enumerate() {
+                    for (j, digest) in digests.iter().enumerate() {
+                        let mut budget = WorkBudget::new(units);
+                        let result = $curve::verify_prehashed(
+                            &public,
+                            digest,
+                            signature,
+                            &mut workspace,
+                            &mut budget,
+                        );
+                        let expected = if i == j {
+                            Ok(())
+                        } else {
+                            Err(tiny_crypto_rust::Error::Invalid)
+                        };
+                        assert_eq!(result, expected);
+                    }
+                }
+            }
+        }
+    };
+}
+
+mod rfc10073 {
+
+    // id-MLDSA65-ECDSA-brainpoolP256r1-SHA512
+    // Label COMPSIG-MLDSA65-ECDSA-BP256-SHA512
+    rfc10073!(
+        brainpool_p256, 32, sign_rfc6979_sha256,
+        "brainpool-p256-ecdsa-rfc6979-sha256", "brainpool-p256-ecdsa-verify-prehashed",
+        "8e70bafd537b48c708554789a5656a387eef1cc59210a40b4d4cda87ec3d9a7a",
+        "0473be1ba065a8fdc2baafec2ad0e82ab9407617bcaca14e43282b5b20cb9492262b95ff044d91002bbccdbf0002cf88428ba93fe7f2e7fd06557e10dfb7adc19d",
+        empty: (
+            "2e9aa5a7fdcba68bc4f9ce857d2f66b7700a254b5c5b5de7d2dbf20fe0e3ab92",
+            "0cc0d119c5f9ae1140b9abe8920fde77b5b86501fb690fd838354fad9b9ebc88978a5badc3b13576e2da9043ed6dee9600016ea7e60649244cf826a1007492fb",
+            "008c312a84d8a218d0c78213f1353f0a923bd73f63af1c4bb3e134b07ebffe14a94080cb915ee1d811229830425491bb40515bb24813f788263cccee443147c2",
+        ),
+        context: (
+            "b95fd76cb39d9b7aaae5c64fdf8753e33b3903d49fd3f2ada99e715f2777e689",
+            "160600564bfc23e086919f5b7875b2eeeccbe38c1906fef1188edabb49670908167dc0e3cdb2efc7a99e30b2025286ee3ff76777374c62b1407eab0e6a50d080",
+            "54ef9a2dfb25c11cc0bc7d0f4fdd9f6718d1a1b0c63b54129695c55200edcc92445aa3448ec4a78907deeb592fa0250dde4e6cf702be15817ac66cff94821fde",
+        ),
+    );
+
+    // id-MLDSA87-ECDSA-brainpoolP384r1-SHA512
+    // Label COMPSIG-MLDSA87-ECDSA-BP384-SHA512
+    rfc10073!(
+        brainpool_p384, 48, sign_rfc6979_sha384,
+        "brainpool-p384-ecdsa-rfc6979-sha384", "brainpool-p384-ecdsa-verify-prehashed",
+        "04c70204a18ab087af2cfbde62f9bed5ffd8e1911e8c74dc111126d2a69746a1ff33862675423a63bebf6a906e99122d",
+        "0463142d527e1321232b8db7c4480ebed6ec78ea3e4a5ba310ff49e75b7cfc170e53095ad3bf85fbb8826aae2e60acba1b6872f36ca2cc8bdc0c260de03b97faaea1ae9b3a37ebacd942abdf99fd80fd9434aa8dc6b4af75d261a5b51a560ed1ca",
+        empty: (
+            "671e69e500d93f99c069e6f9c68ed607ba229dc5b70ac21b203cbd6b618c8fcb48c0fe6b3c7e8ff937718d3b49008453",
+            "36fff06d26588d8593297243b4652395f4e75e4c8c4911edc1d44dc344d35896f925b371ece9495da8b7cdb161d516a22931d09625483b360fad0fb0c3a9c7d30e4ab60428862cf32bc736c84e53183bdd02a5aa7c114ea69dccfc6d62c518b5",
+            "23cfb91fcdd02c07c10d0245cc4fbb39c3a4f8935cc0592b3fcd4cdb5f434f130eb041917da95c3073a63080a72825f76f952970a9bcbbb9ed503d0e433ee253b76bef4240502fe922ee3270c08f13e0faf3e2455ac8bb32a0afb782079d46ac",
+        ),
+        context: (
+            "1b1ba1cabe9e9e3272393f92bb9fb81594f1fc676e0195bba398c94be8f395928a5f33b583770fe07378a98ca7ebbc27",
+            "5d73b83226a385415c31092a7f914401862119c99efa174b2df10ef74fb3f7294b371795f24f71dc940de5cbf950f9e689ebfe1c10117016fd83bf12a2306cf51550948cd86dd1765f3f5368fc8a39eda3a02c176e80452da96f797bf18abfdf",
+            "82602091b07e3e583d8f4fe6afa06af467adf2e2c3d75bb9c6bb0b327bbbaec7ea987ff37fa2242fd6ab1de8cecbad9549cae7f677026a79c5652066a70c669df6611ab178d5ed804e76b7b4407621535e8582546c18408143bc3a492aec1218",
+        ),
+    );
+}
+
+// draft-ietf-cose-c509-test-vectors-05 §§3.10.1–2, synthetic Brainpool P512r1
+// key and X.509 certificate. See docs/verification.md for source fingerprints.
+// Both digests cover the same 623 DER TBSCertificate bytes. The draft supplies
+// the SHAKE256 signature only. Store both signatures as 64-byte r || 64-byte s.
+#[cfg(any(
+    tc_capability = "brainpool-p512-ecdsa-rfc6979-sha512",
+    tc_capability = "brainpool-p512-ecdsa-verify-prehashed"
+))]
+mod c509_brainpool_p512 {
+    use crate::hex;
+
+    const PUBLIC: &str = "046d327067d334ce53fa29317aa207b85ca237623f19a10c594bf024fc3ffeb64fab5884d0d448a271552e02e7cf44d8bf104da182cec1de895c8418b8529d9b8b2c4b80a736ddc56471d6a52c6ce414e69d57356b15fc08a46b61fa5b721fabc76932f3836dade4f70f6f0cacb8d3351a7eb54eff077c402368c49bb715b53458";
+    const SHA512: &str = "00f3b6b29ea3ffec4aa01d4bf2eae7bf637f7027c550ca0162d59655a4629f435fd52e6e42049f79aba9482c5b2fd275b39ae7e58a943146220da8fcad7c0c86";
+
+    // Independent answer from cryptography 48 / OpenSSL 3.6.3 using
+    // key.sign(tbs_certificate_bytes, ECDSA(SHA512(), deterministic_signing=True)).
+    deterministic_vector!(
+        "brainpool-p512-ecdsa-rfc6979-sha512",
+        sign_sha512,
+        brainpool_p512,
+        sign_rfc6979_sha512,
+        "4f3952a9d68e5792571b7cedb5bf5cb714442e2a44c38907d1ba2a6b28773c0d36516e25790eb21aeab1ee2c9640a3b36584f9b675e552a1a1ee387ffa5dcaf2",
+        PUBLIC,
+        SHA512,
+        "0dab182a497a0d7dd402a23e319f5f77e5f99290b4b89218a670210caee459745e98143f324d17d59385c6bcdcd0db9014bdc4fd9f1fa878f8b3055b945c39020644a21e746be4968185302a2761289b2bc4af5c45492709fbc8f5514ca82aa28b3d3c882cb8f8b589ec4cb67713213afbad7233569bb460dc7c0f9999b31d20",
+    );
+
+    #[cfg(tc_capability = "brainpool-p512-ecdsa-verify-prehashed")]
+    #[test]
+    fn verify_published_shake256_signature() {
+        use tiny_crypto_rust::ec::{
+            brainpool_p512 as curve, Operation, VerificationWorkspace, WorkBudget,
+        };
+        // RFC 8692 §4.1.2 specifies 512 output bits for ECDSA with SHAKE256.
+        let shake = hex::<64>("da7f30d0581c9172b3d347968e8659a51d9ffc74b8b47fef1966e1487de080c72c59cd17f0a76c14f8334b79ef0bad15c7c764f95f95aba943d195c26d050118");
+        let signature = hex("a15f88586099555f6a4701c41cdf62538ad8b96c8444044d9211cbdbf1184deb9cdca2119c88ef2282e2620e1326a278984eaf127f1dca00077433ff20dfab58353e4393e0dcffcc079618fa91c845df9e29f638c4adfeeba6abe84edee299189bf660d451bca2d97d225e71bce70c63f715a9914d1f95d37d35f4d49f653cab");
+        let public = curve::PublicKey::from_sec1(hex(PUBLIC)).unwrap();
+        let mut workspace = VerificationWorkspace::new();
+        let units = curve::work_units(Operation::VerifyPrehashed).unwrap();
+        for (digest, expected) in [
+            (shake, Ok(())),
+            (hex(SHA512), Err(tiny_crypto_rust::Error::Invalid)),
+        ] {
+            let mut budget = WorkBudget::new(units);
+            assert_eq!(
+                curve::verify_prehashed(&public, &digest, &signature, &mut workspace, &mut budget),
+                expected
+            );
+        }
+    }
+}
 
 macro_rules! random_sign_vector {
     ($feature:literal, $case:ident, $curve:ident, $secret:literal, $key:literal,
@@ -1202,6 +1367,7 @@ macro_rules! iv_mode_vectors {
             #[cfg(tc_capability = $encrypt)]
             {
                 let mut blocks = plaintext;
+                assert!(core::mem::needs_drop::<tiny_crypto_rust::modes::CbcEncryptor<'_>>());
                 let mut message = key.cbc_encryptor(iv);
                 assert_eq!(
                     message.encrypt_in_place(&mut blocks[..7]),
@@ -1216,6 +1382,7 @@ macro_rules! iv_mode_vectors {
             #[cfg(tc_capability = $decrypt)]
             {
                 let mut blocks = hex::<32>($cbc_result);
+                assert!(core::mem::needs_drop::<tiny_crypto_rust::modes::CbcDecryptor<'_>>());
                 let mut message = key.cbc_decryptor(iv);
                 message.decrypt_in_place(&mut blocks[..16]).unwrap();
                 message.decrypt_in_place(&mut blocks[16..]).unwrap();
@@ -2481,7 +2648,7 @@ fn kmac256_fixed_output() {
     ))]
     use tiny_crypto_rust::Error;
 
-    // The 65-byte answer is openssl-65-custom from acvp_kmac256_aft.tsv.
+    // The 65-byte answer is openssl-65-custom from kmac256.tsv.
     // The 4-byte and 145-byte answers use the same inputs with OpenSSL
     // KMAC256's size parameter set to the requested output length.
     let key = hex::<32>("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f");

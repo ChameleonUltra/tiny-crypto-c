@@ -1,7 +1,9 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include <tiny_crypto/piv_printed.h>
 #include "x509_time_internal.h"
+#include "calendar_internal.h"
 #include "tlv_internal.h"
 #if TC_PIV_NEEDS_PRINTED || TC_ENABLE_PIV_OBJECTS
 #include "credential_text_internal.h"
@@ -190,8 +192,7 @@ TC_TLV_result tc_piv_printed_read(TC_bytes input, TC_PIV_printed_encoding encodi
 #endif
 #endif
 
-#if TC_ENABLE_PIV_OBJECTS
-#include <tiny_crypto/piv_printed.h>
+#if TC_PIV_HAS_PRINTED_EXPIRATION
 
 TC_TLV_result TC_PIV_printed_expiration_check(const TC_PIV_printed* printed,
                                               TC_bytes chuid_expiration, const TC_X509_time* at,

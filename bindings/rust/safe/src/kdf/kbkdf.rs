@@ -155,7 +155,7 @@ pub fn fixed_input_into<'a>(
     if key_bytes > (u32::MAX / 8) as usize {
         return Err(Error::Limit);
     }
-    // The slice borrows keep both inputs disjoint from the writable output.
+    // SAFETY: The slice borrows keep both inputs disjoint from the writable output.
     // The native encoder rejects a zero byte in the label before writing.
     status(unsafe {
         sys::TC_KBKDF_fixed_input(span(label), span(context), key_bytes, buffer(output))
@@ -226,7 +226,7 @@ macro_rules! prf {
                     counter_location: 0,
                     use_counter: 1,
                 };
-                // The input spans and the output remain borrowed for the call.
+                // SAFETY: The input spans and the output remain borrowed for the call.
                 status(unsafe {
                     sys::$native_counter(
                         span(key),
@@ -251,7 +251,7 @@ macro_rules! prf {
             ) -> Result<(), Error> {
                 check_lengths(key, output, $block_bytes, counter.map(|value| value.width))?;
                 let params = chained_params(counter);
-                // The input spans and the output remain borrowed for the call.
+                // SAFETY: The input spans and the output remain borrowed for the call.
                 status(unsafe {
                     sys::$native_feedback(span(key), &params, span(iv), span(fixed), buffer(output))
                 })
@@ -269,7 +269,7 @@ macro_rules! prf {
             ) -> Result<(), Error> {
                 check_lengths(key, output, $block_bytes, counter.map(|value| value.width))?;
                 let params = chained_params(counter);
-                // The input spans and the output remain borrowed for the call.
+                // SAFETY: The input spans and the output remain borrowed for the call.
                 status(unsafe {
                     sys::$native_pipeline(span(key), &params, span(fixed), buffer(output))
                 })

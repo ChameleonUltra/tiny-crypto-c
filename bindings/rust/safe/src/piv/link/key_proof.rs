@@ -8,7 +8,11 @@ use crate::{
     Entropy, Error,
 };
 #[cfg(tc_piv_ordinary_key_proof)]
-use crate::{piv::CardProfile, x509::UtcTime};
+use crate::{
+    piv::CardProfile,
+    status,
+    x509::{DigestSignature, UtcTime},
+};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
@@ -17,7 +21,7 @@ pub use crate::execution::WorkBudget;
 #[cfg(tc_twic_nexgen_key_proof)]
 mod nexgen;
 #[cfg(tc_twic_nexgen_key_proof)]
-pub use nexgen::{NexgenPadding, NexgenRequest, NexgenRoute};
+pub use nexgen::{NexgenAlgorithm, NexgenRequest, NexgenRoute};
 
 /// Card key that signs the challenge with GENERAL AUTHENTICATE.
 #[cfg(tc_piv_ordinary_key_proof)]
@@ -47,10 +51,21 @@ impl Slot {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RsaPadding {
     #[cfg(tc_piv_key_proof_rsa_v15)]
+    /// RSA signature with PKCS #1 v1.5 encoding.
     Pkcs1v15,
     /// PSS with MGF1-SHA-256 and a 32-byte random salt.
     #[cfg(tc_piv_key_proof_rsa_pss)]
     Pss,
+}
+
+/// Selected GENERAL AUTHENTICATE algorithm and challenge encoding.
+#[cfg(tc_piv_ordinary_key_proof)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Parameters {
+    /// Algorithm identifier from SP 800-78-5 Table 9.
+    pub algorithm: u8,
+    /// Signature bytes to check against the original signed data.
+    pub signature: DigestSignature,
 }
 
 /// Card profile, policy time, and any permitted RSA options.
@@ -96,7 +111,28 @@ impl Policy {
         self
     }
 
-    fn native(self) -> sys::TC_PIV_key_policy {
+    /// Select the proof parameters without card I/O or entropy.
+    /// This checks key usage, the key, policy and enabled algorithms.
+    /// Check certificate trust, revocation and slot binding separately.
+    pub fn parameters(self, certificate: &Certificate<'_>) -> Result<Parameters, Error> {
+        let mut output = MaybeUninit::uninit();
+        // SAFETY: The selector reads borrowed key metadata and writes a separate result.
+        status(unsafe {
+            sys::TC_PIV_key_parameters_select(
+                &certificate.native(),
+                &self.native(),
+                output.as_mut_ptr(),
+            )
+        })?;
+        // SAFETY: The selector writes the complete record on success.
+        let selected = unsafe { output.assume_init() };
+        Ok(Parameters {
+            algorithm: selected.algorithm,
+            signature: DigestSignature::from_native(&selected.challenge.signature)?,
+        })
+    }
+
+    pub(super) fn native(self) -> sys::TC_PIV_key_policy {
         let profile = match self.profile {
             CardProfile::Piv => sys::TC_PIV_card_profile_TC_PIV_CARD,
             CardProfile::TwicLegacy => sys::TC_PIV_card_profile_TC_TWIC_LEGACY_CARD,
@@ -129,16 +165,20 @@ pub struct Request<'cert, 'der> {
     /// Validate the certificate's trust, revocation status, and binding to the
     /// card and slot before proving possession.
     pub certificate: &'cert Certificate<'der>,
+    /// Key slot to challenge.
     pub slot: Slot,
+    /// Policy applied to this operation.
     pub policy: Policy,
 }
 
 /// Caller-owned storage for one proof, sized for the selected build.
-pub struct Workspace(MaybeUninit<sys::TC_PIV_key_proof_workspace>);
+pub struct Workspace(pub(super) MaybeUninit<sys::TC_PIV_key_proof_workspace>);
 
 impl Workspace {
+    /// Storage size required in bytes for this build.
     pub const BYTES: usize = core::mem::size_of::<Self>();
 
+    /// Initialize empty storage for reuse by the caller.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -181,6 +221,7 @@ impl<T: Transport> Link<'_, T> {
             workspace,
             work,
             verify,
+            // SAFETY: The stack request and certificate outlive the synchronous proof exchange.
             |link, random, call, wire, exchange, send| unsafe {
                 sys::tc_piv_key_proof_begin(link, &request, random, call, wire, exchange, send)
             },
@@ -223,6 +264,7 @@ impl<T: Transport> Link<'_, T> {
         let result = with_random(entropy, |random| {
             self.drive(
                 |link, exchange, send| begin(link, random, &call, wire, exchange, send),
+                // SAFETY: The verifier, proof storage and response are live until completion returns.
                 |link, outcome| unsafe {
                     let (result, answer) = super::raw_answer(&outcome);
                     sys::tc_piv_key_proof_finish(link, certificate, &call, wire, result, answer)

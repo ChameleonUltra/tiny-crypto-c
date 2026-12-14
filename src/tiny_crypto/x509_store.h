@@ -37,7 +37,7 @@ extern "C" {
 #define TC_X509_PATH_INHIBIT_MAPPING 2u
 #define TC_X509_PATH_INHIBIT_ANY_POLICY 4u
 
-/* One trust anchor with its RFC 5937 path controls. Validation applies the
+/** One trust anchor with its RFC 5937 path controls. Validation applies the
  * normalized fields names, policy_set, policy_flags and path_len. The
  * extension spans are checked for controls those fields must reflect.
  *
@@ -48,7 +48,8 @@ extern "C" {
  * normalized fields. certificate_extensions holds the anchor
  * certificate's own extensions. A path control there whose normalized field
  * is empty makes validation return UNSUPPORTED, unless replaced_controls marks
- * it as replaced. Build records from certificates with
+ * it as replaced. An unreplaced basicConstraints pathLen bounds path_len.
+ * Build records from certificates with
  * TC_X509_store_anchor_from_certificate, or from a TrustAnchorList with
  * TC_X509_trust_anchor_next. */
 typedef struct {
@@ -73,7 +74,7 @@ typedef struct {
 } TC_X509_store_anchor;
 
 #if TC_ENABLE_X509_PATH || TC_ENABLE_X509_ANCHOR_CONVERSION
-/* Build an anchor record from a parsed anchor certificate with the rules of
+/** Build an anchor record from a parsed anchor certificate with the rules of
  * the RFC 5914 TrustAnchorList certificate choice. certificatePolicies,
  * nameConstraints, policyConstraints, inhibitAnyPolicy and the
  * basicConstraints pathLen fill the normalized fields (RFC 5937 section 2).
@@ -94,7 +95,7 @@ TC_TLV_result TC_X509_store_anchor_from_certificate(const TC_X509_certificate* c
                                                     TC_X509_store_anchor* out);
 #endif
 
-/* Array-backed source for a fixed, caller-owned snapshot. All records and
+/** Array-backed source for a fixed, caller-owned snapshot. All records and
  * their borrowed DER must remain stable until readers release the snapshot. */
 typedef struct {
   const TC_bytes* candidates;
@@ -103,7 +104,7 @@ typedef struct {
   size_t anchor_count;
 } TC_X509_store_array;
 
-/* Candidates are untrusted certificates. Anchors carry explicit local trust.
+/** Candidates are untrusted certificates. Anchors carry explicit local trust.
  * Callbacks return borrowed records, consume work without increasing it, and
  * return OK only after writing out. An unavailable record is a read error.
  * Reads propagate LIMIT and UNSUPPORTED. Other failure codes become ARGUMENT.
@@ -115,7 +116,7 @@ typedef struct {
   TC_TLV_result (*anchor)(void* context, size_t index, size_t* work, TC_X509_store_anchor* out);
 } TC_X509_store_source;
 #if TC_X509_EXPOSE_ARRAY_SOURCE
-/* Describe a TC_X509_store_array as a source. out->context points at array,
+/** Describe a TC_X509_store_array as a source. out->context points at array,
  * so keep the array and its records stable while the source is used. Each
  * record read charges one work unit. Charges no work itself.
  * Returns OK with out written. ARGUMENT for NULL arguments, NULL record
@@ -125,20 +126,21 @@ TC_TLV_result TC_X509_store_array_source(const TC_X509_store_array* array,
                                          TC_X509_store_source* out);
 #endif
 
-/* Zero-initialize these objects. Fields are managed by the store functions.
+/** Zero-initialize these objects. Fields are managed by the store functions.
  * state follows the TC_snapshot_state lifecycle in snapshot.h. */
 typedef struct {
   TC_X509_store_source source;
   size_t readers;
   TC_snapshot_state state;
 } TC_X509_store_snapshot;
+/** Holds published certificate snapshots and tracks active readers. */
 typedef struct {
   TC_X509_store_snapshot* current;
   size_t revision;
 } TC_X509_store;
 
 #if TC_X509_NEEDS_STORE_SNAPSHOT
-/* Snapshot store. Serialize every call with the application's lock. Store,
+/** Snapshot store. Serialize every call with the application's lock. Store,
  * slots, source and result pointers occupy disjoint storage. publish and
  * acquire check the store, the published slot and their arguments for overlap.
  * Keep each live slot at one address. Keep the source context and record bytes
@@ -153,12 +155,12 @@ typedef struct {
  * changes only on OK. */
 TC_TLV_result TC_X509_store_prepare(TC_X509_store_snapshot* slot,
                                     const TC_X509_store_source* source);
-/* Return a PREPARED slot without readers to FREE and clear its source
+/** Return a PREPARED slot without readers to FREE and clear its source
  * descriptor. The caller owns the underlying record storage.
  * Returns OK, or ARGUMENT for a NULL slot or any other state, with the slot
  * unchanged. */
 TC_TLV_result TC_X509_store_discard(TC_X509_store_snapshot* slot);
-/* Make slot CURRENT. Authorize and persist changes before publication.
+/** Make slot CURRENT. Authorize and persist changes before publication.
  * revision must equal store->revision, which then increments. The previous
  * slot becomes RETIRED while it has readers and FREE otherwise. Publishing
  * an empty source removes all anchors for later readers.
@@ -168,7 +170,7 @@ TC_TLV_result TC_X509_store_discard(TC_X509_store_snapshot* slot);
  * both slots unchanged. */
 TC_TLV_result TC_X509_store_publish(TC_X509_store* store, size_t revision,
                                     TC_X509_store_snapshot* slot);
-/* Add a reader to the current snapshot and write it to out. Each successful
+/** Add a reader to the current snapshot and write it to out. Each successful
  * acquire needs one release, after all borrowed results expire. Old readers
  * keep the old trust configuration across publication. Applications that
  * need immediate distrust cancel or revalidate those operations.
@@ -176,7 +178,7 @@ TC_TLV_result TC_X509_store_publish(TC_X509_store* store, size_t revision,
  * for NULL arguments, overlap or a current slot outside CURRENT. LIMIT when
  * the reader count would overflow. out changes only on OK. */
 TC_TLV_result TC_X509_store_acquire(TC_X509_store* store, TC_X509_store_snapshot** out);
-/* Release one acquired reference. The last reader of a RETIRED slot returns
+/** Release one acquired reference. The last reader of a RETIRED slot returns
  * it to FREE and clears its descriptor, so the caller can reclaim its context
  * and record storage.
  * Returns OK, or ARGUMENT for a NULL slot, no readers, or a slot outside

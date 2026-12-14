@@ -1,6 +1,7 @@
 {
   "name": "tiny-crypto-c",
-  "version": "2.1.0",
+  "version": "3.0.0",
+  "homepage": "https://tiny-crypto.mistial.dev/c/",
   "description":
       "Provides AES, DES/3DES, SHA-1/SHA-2, HMAC/CMAC/KMAC, KBKDF/HKDF/SSKDF, DRBG, RSA/ECDSA/ECDH, X.509/CMS/OCSP, and PIV/TWIC/APDU validation with caller-owned storage and secret-state wiping",
   "keywords":
@@ -19,8 +20,11 @@
   "export": {
     "include": [
       "src/*",
-      "examples/AESCTR/*",
-      "examples/SHA256/*",
+      "examples/platformio.ini",
+      "examples/AESCTR/AESCTR.ino",
+      "examples/AESCTR/platformio.ini",
+      "examples/SHA256/SHA256.ino",
+      "examples/SHA256/platformio.ini",
       "library.json",
       "library.properties",
       "LICENSE",

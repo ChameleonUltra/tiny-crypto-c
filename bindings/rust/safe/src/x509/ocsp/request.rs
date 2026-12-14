@@ -9,12 +9,18 @@ use tiny_crypto_c_sys as sys;
 /// STRING payload without its tag, length, or unused-bits octet.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum IssuerHashes<'a> {
+    /// SHA-1 for legacy profiles.
     Sha1 {
+        /// Digest of the issuer's encoded distinguished name.
         name: &'a [u8; 20],
+        /// Digest of the issuer public key bits.
         key: &'a [u8; 20],
     },
+    /// SHA-256 with a 32-byte digest.
     Sha256 {
+        /// Digest of the issuer's encoded distinguished name.
         name: &'a [u8; 32],
+        /// Digest of the issuer public key bits.
         key: &'a [u8; 32],
     },
 }
@@ -22,6 +28,7 @@ pub enum IssuerHashes<'a> {
 /// Inputs identifying one certificate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CertId<'a> {
+    /// Hashes that identify the issuer of the target certificate.
     pub issuer: IssuerHashes<'a>,
     /// Positive DER INTEGER contents, including a leading zero if required.
     pub serial: &'a [u8],
@@ -52,7 +59,9 @@ pub struct CertId<'a> {
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Request<'a> {
+    /// Issuer hashes and certificate serial identifying the query target.
     pub cert_id: CertId<'a>,
+    /// Nonce to include in this request.
     pub nonce: &'a [u8],
 }
 
@@ -91,7 +100,7 @@ impl Request<'_> {
             serial: span(self.cert_id.serial),
         };
         let mut length = 0;
-        // Output and length are exclusive, and borrowed inputs stay live for the call.
+        // SAFETY: Output and length are exclusive, and borrowed inputs stay live for the call.
         let result = status(unsafe {
             sys::TC_X509_ocsp_request_write(&id, span(self.nonce), buffer(output), &mut length)
         });

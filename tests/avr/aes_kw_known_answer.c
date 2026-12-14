@@ -112,7 +112,7 @@ int main(void)
 {
   UCSR0B = 1 << TXEN0;
   UCSR0C = 3 << UCSZ00;
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_AES_SBOX_RUNTIME_TABLES
   TC_AES_init_sbox();
 #endif
   const int ok = rfc3394() && kwp_round_trips() && counter_high_byte();

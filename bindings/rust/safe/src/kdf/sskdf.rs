@@ -61,7 +61,7 @@ macro_rules! algorithm {
                 if output.is_empty() || output.len() as u64 > Self::MAX_OUTPUT_BYTES {
                     return Err(Error::Limit);
                 }
-                // The descriptors and inputs are readable and disjoint from
+                // SAFETY: The descriptors and inputs are readable and disjoint from
                 // the writable output for this call.
                 status(unsafe {
                     sys::$derive(

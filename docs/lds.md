@@ -4,6 +4,10 @@
 
 # LDS security objects
 
+A Logical Data Structure (LDS) Security Object lists the digest for each covered data group.
+To check a group, authenticate the signed object, find the group number and compare its
+expected digest with a hash of the original group bytes.
+
 `TINY_CRYPTO_LDS_OPERATIONS` selects `read`, `read-content`, and `hash-find`.
 `read-content` accepts BER OCTET STRING content and requires BER support.
 `TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS` selects the digest algorithms for

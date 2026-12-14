@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
 #include "internal.h"
+#include "iso9797_internal.h"
 #include "mac_core_internal.h"
 #include "scp_tdea_internal.h"
 
@@ -129,7 +130,8 @@ TC_status tc_scp_pad80(TC_bytes input, TC_buffer output, size_t prefix, size_t* 
 {
   size_t used;
   if (written == NULL || !tc_internal_span_valid(input.data, input.length) ||
-      !tc_internal_span_valid(output.data, output.capacity) || input.length > SIZE_MAX - prefix - 8)
+      !tc_internal_span_valid(output.data, output.capacity) || prefix > SIZE_MAX - 8u ||
+      input.length > SIZE_MAX - 8u - prefix)
     return TC_ERROR;
   used = (prefix + input.length + 8u) & ~(size_t)7u;
   if (used > output.capacity)
@@ -259,6 +261,19 @@ static TC_SCP_result external_mac(TC_SCP_TDEA_workspace* workspace, TC_bytes key
 }
 
 #if TC_SCP01_ENABLE_HOST || TC_SCP02_ENABLE_HOST
+TC_SCP_result tc_scp_tdea_verify_peer(const void* session, size_t session_size,
+                                      const TC_SCP_TDEA_workspace* workspace,
+                                      const uint8_t expected[TC_SCP_TDEA_CRYPTOGRAM_BYTES],
+                                      TC_bytes received, uint8_t* state)
+{
+  if (!tc_scp_tdea_storage_disjoint(session, session_size, workspace, &received, 1))
+    return TC_SCP_ARGUMENT;
+  const TC_SCP_result result = tc_scp_compare(expected, received);
+  if (result == TC_SCP_OK)
+    *state = TC_SCP_SESSION_PEER_AUTHENTICATED;
+  return result;
+}
+
 TC_SCP_result tc_scp_external_build(TC_SCP_TDEA_workspace* workspace, TC_bytes key,
                                     TC_SCP_command auth, unsigned mac_options, TC_buffer output,
                                     uint8_t tag[8], TC_SCP_command* command)

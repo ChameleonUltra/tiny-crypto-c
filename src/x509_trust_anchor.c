@@ -16,12 +16,6 @@
 
 /* Helpers for the TrustAnchorInfo choice. */
 #if TC_TAF_ENABLE_TRUST_ANCHOR_INFO
-static TC_TLV_result contents_reader(TC_TLV_reader* reader, TC_bytes bytes,
-                                     const TC_TLV_limits* limits)
-{
-  return tc_tlv_reader_init(reader, bytes, TC_TLV_DER, limits);
-}
-
 static TC_TLV_result utf8_string(TC_bytes value, size_t max_characters)
 {
   size_t offset = 0, count = 0;
@@ -78,7 +72,7 @@ static TC_TLV_result name_constraints(TC_bytes contents, const TC_TLV_limits* li
   TC_X509_name_constraints names = {{NULL, 0}, {NULL, 0}};
   static const uint8_t subtree_tags[] = {0xa0, 0xa1}; /* permitted, excluded */
   size_t previous = 0, index;
-  TC_TLV_result result = contents_reader(&reader, contents, limits);
+  TC_TLV_result result = tc_pki_contents_reader(&reader, contents, limits);
   if (result != TC_TLV_OK)
     return result;
   if (tc_pki_end(&reader))
@@ -112,10 +106,10 @@ static TC_TLV_result cert_path_controls(TC_bytes contents, const TC_TLV_limits* 
    * policyFlags [2], nameConstr [3], pathLenConstraint [4]. */
   static const uint8_t control_tags[] = {0xa0, 0xa1, 0x82, 0xa3, 0x84};
   size_t previous = 0, index;
-  TC_TLV_result result = contents_reader(&reader, contents, limits);
+  TC_TLV_result result = tc_pki_contents_reader(&reader, contents, limits);
   if (result != TC_TLV_OK)
     return result;
-  result = tc_pki_field(&reader, 0x30, &element);
+  result = tc_pki_field(&reader, TC_ASN1_SEQUENCE, &element);
   if (result != TC_TLV_OK || !element.value.length ||
       encoded_name(element.encoded, limits) != TC_TLV_OK)
     return TC_TLV_INVALID;
@@ -189,11 +183,11 @@ static TC_TLV_result trust_anchor_info(TC_bytes contents, const TC_TLV_limits* l
 {
   TC_TLV_reader reader;
   TC_TLV_element element;
-  TC_TLV_result result = contents_reader(&reader, contents, limits);
+  TC_TLV_result result = tc_pki_contents_reader(&reader, contents, limits);
   TC_bytes spki;
   /* RFC 5914 TrustAnchorInfo after keyId: taTitle, certPath, exts [1],
    * taTitleLangTag [2]. */
-  static const uint8_t optional_tags[] = {0x0c, 0x30, 0xa1, 0x82};
+  static const uint8_t optional_tags[] = {0x0c, TC_ASN1_SEQUENCE, 0xa1, 0x82};
   size_t previous = 0, index;
   if (result != TC_TLV_OK)
     return result;
@@ -209,7 +203,7 @@ static TC_TLV_result trust_anchor_info(TC_bytes contents, const TC_TLV_limits* l
       return TC_TLV_INVALID; /* DEFAULT v1 is omitted in DER. */
     return TC_TLV_UNSUPPORTED;
   }
-  if (!tc_tlv_tag_is(&element, 0x30))
+  if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE))
     return TC_TLV_INVALID;
   spki = element.encoded;
   result = tc_x509_subject_public_key(spki, &out->trust.public_key);
@@ -237,7 +231,7 @@ static TC_TLV_result trust_anchor_info(TC_bytes contents, const TC_TLV_limits* l
     } else if (index == 2) {
       TC_TLV_element inner;
       result = tc_tlv_read_definite(element.value, TC_TLV_DER, limits, &inner);
-      if (result != TC_TLV_OK || !tc_tlv_tag_is(&inner, 0x30) ||
+      if (result != TC_TLV_OK || !tc_tlv_tag_is(&inner, TC_ASN1_SEQUENCE) ||
           inner.encoded.length != element.value.length)
         return TC_TLV_INVALID;
       out->extensions = inner.value;
@@ -286,7 +280,7 @@ TC_TLV_result TC_X509_trust_anchor_list_init(TC_X509_trust_anchor_reader* reader
   if (tc_pki_storage_plan_finish(&plan, NULL) != TC_TLV_OK)
     return TC_TLV_ARGUMENT;
   /* RFC 5914 section 4: TrustAnchorList ::= SEQUENCE SIZE (1..MAX). */
-  result = tc_pki_value_open(&parsed.reader, encoded, 0x30, limits, 0);
+  result = tc_pki_value_open(&parsed.reader, encoded, TC_ASN1_SEQUENCE, limits, 0);
   if (result != TC_TLV_OK)
     return result;
   result = tc_tlv_walk(encoded, TC_TLV_DER, limits, workspace->frames, NULL, NULL);
@@ -341,10 +335,11 @@ TC_TLV_result TC_X509_trust_anchor_next(TC_X509_trust_anchor_reader* reader,
   result = tc_tlv_next(&next, &choice);
   if (result != TC_TLV_OK)
     return result;
-  if (tc_tlv_tag_is(&choice, 0x30)) {
+  if (tc_tlv_tag_is(&choice, TC_ASN1_SEQUENCE)) {
 #if TC_TAF_ENABLE_CERTIFICATE
     TC_X509_certificate certificate;
-    result = tc_x509_certificate_read(choice.encoded, 0x30, limits, workspace, &certificate);
+    result =
+        tc_x509_certificate_read(choice.encoded, TC_ASN1_SEQUENCE, limits, workspace, &certificate);
     if (result == TC_TLV_OK)
       result = tc_x509_anchor_certificate(&certificate, limits, workspace, &parsed);
     if (result != TC_TLV_OK)
@@ -368,7 +363,7 @@ TC_TLV_result TC_X509_trust_anchor_next(TC_X509_trust_anchor_reader* reader,
 #if TC_TAF_ENABLE_TRUST_ANCHOR_INFO
     TC_TLV_element info;
     result = tc_tlv_read_definite(choice.value, TC_TLV_DER, limits, &info);
-    if (result != TC_TLV_OK || !tc_tlv_tag_is(&info, 0x30) ||
+    if (result != TC_TLV_OK || !tc_tlv_tag_is(&info, TC_ASN1_SEQUENCE) ||
         info.encoded.length != choice.value.length)
       return TC_TLV_INVALID;
     result = trust_anchor_info(info.value, limits, workspace, &parsed);

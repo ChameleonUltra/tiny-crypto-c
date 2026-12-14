@@ -25,7 +25,7 @@ fn seal(
         return Err(Error::Limit);
     }
     let mut tag = Tag::default();
-    // Text buffers are disjoint or exactly in place. The tag has independent storage.
+    // SAFETY: Text buffers are disjoint or exactly in place. The tag has independent storage.
     status(unsafe {
         sys::TC_AES_EAX_PRIME_encrypt(span(key), span(header), input, output, buffer(&mut tag))
     })?;
@@ -43,7 +43,7 @@ fn open(
     if input.length > output.capacity {
         return Err(Error::Limit);
     }
-    // Text buffers are disjoint or exactly in place. All other inputs are read-only.
+    // SAFETY: Text buffers are disjoint or exactly in place. All other inputs are read-only.
     status(unsafe {
         sys::TC_AES_EAX_PRIME_decrypt(span(key), span(header), input, span(tag), output)
     })
@@ -52,6 +52,7 @@ fn open(
 macro_rules! width {
     ($name:ident, $bytes:literal, $seal:literal, $open:literal) => {
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]
+        /// Key for EAX-prime authenticated encryption.
         pub type $name = Key<$bytes>;
 
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]

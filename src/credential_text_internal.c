@@ -5,6 +5,7 @@
     TC_ENABLE_TWIC_TPK || TC_PIV_ENABLE_KEY_HISTORY || TC_ENABLE_AAMVA || TC_ENABLE_LDS ||         \
     TC_PIV_NEEDS_PRINTED || TC_ENABLE_PIV_SECURITY_AUTHENTICATION
 #include "credential_text_internal.h"
+#include "calendar_internal.h"
 #if TC_PIV_NEEDS_CARD_IDENTIFIERS || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||                     \
     TC_PIV_ENABLE_KEY_HISTORY
 int tc_credential_hex_digit(uint8_t value)

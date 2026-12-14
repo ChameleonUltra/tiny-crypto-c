@@ -45,9 +45,15 @@ TC_ASSERT_NOT_MOVABLE(tiny_crypto::PIVSM);
 TC_ASSERT_NOT_COPYABLE(tiny_crypto::PIVLink);
 TC_ASSERT_NOT_MOVABLE(tiny_crypto::PIVLink);
 TC_ASSERT_NOT_COPYABLE(tiny_crypto::APDUChannel);
+TC_ASSERT_NOT_COPYABLE(tiny_crypto::APDUExchange);
+TC_ASSERT_NOT_MOVABLE(tiny_crypto::APDUExchange);
 TC_ASSERT_NOT_MOVABLE(tiny_crypto::APDUChannel);
 TC_ASSERT_NOT_COPYABLE(tiny_crypto::PIVInventory);
 TC_ASSERT_NOT_MOVABLE(tiny_crypto::PIVInventory);
+#if TC_TLV_ENABLE_STREAM && TC_TLV_STREAM_PROFILES
+TC_ASSERT_NOT_COPYABLE(tiny_crypto::TLVStream);
+TC_ASSERT_NOT_MOVABLE(tiny_crypto::TLVStream);
+#endif
 
 /* TLVReader holds a cursor over borrowed input, and a copy is a saved
  * position. tests/cpp/tlv.cpp checks that a copy continues independently. */

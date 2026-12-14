@@ -51,7 +51,7 @@ def main():
                     f"{len(by_bits[bits])} != {EXPECTED_BYTE_ALIGNED[bits]}")
             fixture = Path(td) / f"ctr_{bits}.txt"
             fixture.write_text("\n".join(by_bits[bits]) + "\n", encoding="ascii")
-            run_reader([reader, "--vectors", fixture])
+            run_reader([reader, "--vectors", fixture], expected_records=len(by_bits[bits]))
     if bit_granular != EXPECTED_BIT_GRANULAR:
         raise AssertionError(
             f"ACVP AES-CTR bit-granular vector count changed: "

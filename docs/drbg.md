@@ -4,6 +4,10 @@
 
 # Deterministic random bit generators
 
+A deterministic random bit generator (DRBG) expands a secret seed into a sequence of random
+bytes. Two instances starting with identical state and receiving the same inputs produce
+identical output. Your application supplies fresh entropy for initialization and reseeding.
+
 Enable `TINY_CRYPTO_ENABLE_DRBG=ON` and include `<tiny_crypto/drbg.h>`. The library provides the
 three NIST SP 800-90A Rev. 1 mechanisms:
 
@@ -100,9 +104,10 @@ disjoint from additional input.
 ## Storage
 
 The caller owns the `TC_DRBG`, whose fields are private. It holds the working state, one entropy
-buffer of `TC_DRBG_MAX_ENTROPY_BYTES` (64 by default, at least 48, set in `config.h`) and scratch
-for the largest enabled hash, HMAC or AES key schedule, which keeps stack use low. Place it in
-static or long-lived storage.
+buffer of `TC_DRBG_MAX_ENTROPY_BYTES` (64 by default, at least 48) and scratch for the largest
+enabled hash, HMAC or AES key schedule. Place it in static or long-lived storage. Set the buffer
+size with `TINY_CRYPTO_DRBG_MAX_ENTROPY_BYTES` in CMake. The size affects the context layout,
+so every translation unit must use the same value.
 
 | Configuration                                 | `sizeof(TC_DRBG)` on a 64-bit host | On AVR (ATmega2560) |
 | --------------------------------------------- | ---------------------------------: | ------------------: |

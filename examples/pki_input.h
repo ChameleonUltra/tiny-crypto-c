@@ -15,12 +15,6 @@ extern "C" {
  * Invalid pointer/capacity arguments preserve buffer and out. */
 int example_read_stream(FILE* stream, uint8_t* buffer, size_t capacity, TC_bytes* out);
 int example_read_file(const char* path, uint8_t* buffer, size_t capacity, TC_bytes* out);
-/* Read a nonempty regular file and its creation time in Unix seconds.
- * Returns 1 on success. out borrows buffer. Both outputs stay unchanged on
- * failure. Missing timestamps fail the read. Read/close failures clear buffer.
- * Invalid arguments and open failures leave it unchanged. */
-int example_read_created_file(const char* path, uint8_t* buffer, size_t capacity, TC_bytes* out,
-                              uint64_t* created);
 
 /* Write the dump file name DIR/<tag in lowercase hex>.bin into out. Returns 1
  * when the whole name and its NUL fit in capacity, and 0 for NULL arguments,

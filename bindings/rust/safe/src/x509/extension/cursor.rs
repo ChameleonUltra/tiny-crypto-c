@@ -13,8 +13,11 @@ use core::mem::MaybeUninit;
 #[cfg(tc_capability = "x509-extension-iterate")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Extension<'a> {
+    /// Object identifier contents, without the ASN.1 tag and length.
     pub oid: &'a [u8],
+    /// Contents of the extension's OCTET STRING.
     pub value: &'a [u8],
+    /// Whether an unrecognized extension requires rejection.
     pub critical: bool,
 }
 
@@ -24,7 +27,9 @@ pub struct Extensions<'a>(Cursor<'a, sys::TC_TLV_reader>);
 
 #[cfg(tc_capability = "x509-extension-iterate")]
 impl<'a> Extensions<'a> {
+    /// Start bounded traversal of the optional encoded extension sequence.
     pub fn new(input: Option<&'a [u8]>, limits: Limits) -> Result<Self, Error> {
+        // SAFETY: The cursor retains the optional extension bytes and copies the supplied limits.
         Cursor::new(input.unwrap_or_default(), |out| unsafe {
             sys::TC_X509_extensions_init(out, crate::optional_span(input), &limits.into())
         })
@@ -55,17 +60,21 @@ impl FusedIterator for Extensions<'_> {}
 #[cfg(tc_capability = "x509-extension-policy-mappings")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PolicyMapping<'a> {
+    /// Policy OID in the issuing authority's domain.
     pub issuer_policy: &'a [u8],
+    /// Policy OID in the subject authority's domain.
     pub subject_policy: &'a [u8],
 }
 
 #[cfg(tc_capability = "x509-extension-policy-mappings")]
+/// Iterate issuer-to-subject policy mappings, reporting malformed entries.
 pub struct PolicyMappings<'a>(Cursor<'a, sys::TC_TLV_reader>);
 
 #[cfg(tc_capability = "x509-extension-policy-mappings")]
 impl<'a> PolicyMappings<'a> {
     /// Open a nonempty PolicyMappings sequence.
     pub fn new(input: &'a [u8], limits: Limits) -> Result<Self, Error> {
+        // SAFETY: The policy cursor keeps the encoded sequence borrowed through iteration.
         Cursor::new(input, |out| unsafe {
             sys::TC_X509_policy_mappings_init(out, crate::span(input), &limits.into())
         })
@@ -95,7 +104,9 @@ impl FusedIterator for PolicyMappings<'_> {}
 #[cfg(tc_capability = "x509-extension-policies")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Policy<'a> {
+    /// Object identifier contents, without the ASN.1 tag and length.
     pub oid: &'a [u8],
+    /// Optional policy qualifiers in the source encoding.
     pub qualifiers: Option<&'a [u8]>,
 }
 
@@ -114,6 +125,7 @@ impl<'a, 'scratch> Policies<'a, 'scratch> {
         limits: Limits,
         workspace: &'scratch mut OidWorkspace<N>,
     ) -> Result<Self, Error> {
+        // SAFETY: The policy iterator holds both the input and exclusive OID scratch borrow.
         let cursor = Cursor::new(input, |out| unsafe {
             sys::TC_X509_policies_init(
                 out,
@@ -152,17 +164,21 @@ impl FusedIterator for Policies<'_, '_> {}
 #[cfg(tc_capability = "x509-extension-policy-qualifiers")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PolicyQualifier<'a> {
+    /// Object identifier contents, without the ASN.1 tag and length.
     pub oid: &'a [u8],
+    /// Value borrowed from the original encoding.
     pub value: &'a [u8],
 }
 
 #[cfg(tc_capability = "x509-extension-policy-qualifiers")]
+/// Iterate policy qualifier identifiers and encoded values.
 pub struct PolicyQualifiers<'a>(Cursor<'a, sys::TC_TLV_reader>);
 
 #[cfg(tc_capability = "x509-extension-policy-qualifiers")]
 impl<'a> PolicyQualifiers<'a> {
     /// Open a qualifier sequence, or pass None for absent qualifiers.
     pub fn new(input: Option<&'a [u8]>, limits: Limits) -> Result<Self, Error> {
+        // SAFETY: The qualifier cursor retains the sequence when present and copies the limits.
         Cursor::new(input.unwrap_or_default(), |out| unsafe {
             sys::TC_X509_policy_qualifiers_init(out, crate::optional_span(input), &limits.into())
         })

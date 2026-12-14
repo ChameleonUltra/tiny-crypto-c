@@ -132,13 +132,14 @@ static void check_certificate_controls(const char* profile, const TC_bytes* chai
           TC_X509_PATH_UNSUPPORTED);
     }
   }
-  /* A TrustAnchorInfo exts basicConstraints pathLen can only lower path_len
-   * (RFC 5914 section 2.5). A record whose path_len misses it fails closed. */
+  /* Normalize restrictions from each extension list into path_len. An
+   * explicit CertPathControls replacement applies only to the certificate
+   * extension (RFC 5914 section 2.5). */
   {
     /* Extension { basicConstraints, OCTET STRING { cA TRUE, pathLen n } } */
     uint8_t basic[] = {0x30, 15, 6, 3, 0x55, 0x1d, 19, 4, 8, 0x30, 6, 1, 1, 0xff, 2, 1, 1};
     const struct {
-      uint8_t exts_path_len, has_path_len;
+      uint8_t extension_path_len, has_path_len;
       size_t path_len;
       TC_X509_path_status expected;
     } cases[] = {{1, 0, 0, TC_X509_PATH_UNSUPPORTED},
@@ -146,19 +147,28 @@ static void check_certificate_controls(const char* profile, const TC_bytes* chai
                  {1, 1, 1, TC_X509_PATH_VALID},
                  {5, 1, 1, TC_X509_PATH_VALID},
                  {0, 1, 0, TC_X509_PATH_INVALID}};
-    bare.certificate_extensions = (TC_bytes){NULL, 0};
-    bare.extensions = (TC_bytes){basic, sizeof basic};
-    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
-      basic[sizeof basic - 1] = cases[i].exts_path_len;
-      bare.has_path_len = cases[i].has_path_len;
-      bare.path_len = cases[i].path_len;
-      munit_assert_int(
-          TC_X509_path_validate_with_anchor(chain, 2, &bare, options, workspace, &result), ==,
-          cases[i].expected);
+    const TC_bytes restriction = {basic, sizeof basic}, absent = {NULL, 0};
+    for (size_t certificate = 0; certificate < 2; ++certificate) {
+      bare.certificate_extensions = certificate ? restriction : absent;
+      bare.extensions = certificate ? absent : restriction;
+      for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        basic[sizeof basic - 1] = cases[i].extension_path_len;
+        bare.has_path_len = cases[i].has_path_len;
+        bare.path_len = cases[i].path_len;
+        munit_assert_int(
+            TC_X509_path_validate_with_anchor(chain, 2, &bare, options, workspace, &result), ==,
+            cases[i].expected);
+      }
     }
-    bare.extensions = (TC_bytes){NULL, 0};
-    bare.has_path_len = 0;
-    bare.path_len = 0;
+    bare.replaced_controls = TC_X509_ANCHOR_REPLACED_PATH_LEN;
+    bare.path_len = 1;
+    munit_assert_int(
+        TC_X509_path_validate_with_anchor(chain, 2, &bare, options, workspace, &result), ==,
+        TC_X509_PATH_VALID);
+    bare.extensions = restriction;
+    munit_assert_int(
+        TC_X509_path_validate_with_anchor(chain, 2, &bare, options, workspace, &result), ==,
+        TC_X509_PATH_UNSUPPORTED);
   }
   /* The builder normalizes the anchor certificate itself. */
   munit_assert_int(TC_X509_read(encoded_root, &limits, &parser, &root), ==, TC_TLV_OK);

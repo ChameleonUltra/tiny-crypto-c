@@ -4,11 +4,17 @@
 
 # Credential validation
 
+A signature check tells you whether a particular key verifies the signed bytes. Validation
+also asks whether the signer was authorized for that purpose at the time you selected.
+
 `<tiny_crypto/validation.h>` validates certificates and CMS objects, and
 `<tiny_crypto/credential.h>` validates PIV and TWIC objects. These operations combine signature
 checks, path discovery, certificate policy and CRL evidence. Enable
 `TINY_CRYPTO_ENABLE_CMS_VALIDATION` for the generic API. PIV objects and composed credentials are
 separate optional features.
+
+Use the [workflow guide](README.md#choose-a-credential-workflow) to select a higher-level
+card check, a composed credential decision or a live reader example.
 
 ## Set up storage
 
@@ -69,6 +75,30 @@ bounds.
 establish trust. Keep both unchanged until the acceptance decision and every use of borrowed
 results end. Use separate contexts when card and content-signing trust have different anchors or
 policies. Sequential contexts can share one arena.
+
+### Compatibility options
+
+Call `TC_validation_options_set_compatibility(&options, flags)` before initializing a context.
+Each call replaces all four choices. Use `TC_COMPAT_STRICT` for numbered CRLs, DER and explicit
+NULL parameters for rsaEncryption. Zero initialization selects the same strict settings.
+Unknown bits leave the options unchanged and return
+`TC_RESULT_ARGUMENT`.
+
+Combine only the flags required by the source with bitwise OR.
+
+- `TC_COMPAT_CRL_THIS_UPDATE` orders applicable CRLs by thisUpdate and permits missing CRL numbers.
+- `TC_COMPAT_CMS_BER_ENVELOPE` permits BER framing around the signed content.
+- `TC_COMPAT_CMS_BER_ATTRIBUTES` permits definite-length signed attributes in their encoded order.
+- `TC_COMPAT_CMS_ABSENT_RSA_PARAMETERS` permits omitted rsaEncryption parameters.
+
+The Gen3 ICAM replay uses
+`TC_COMPAT_CRL_THIS_UPDATE | TC_COMPAT_CMS_ABSENT_RSA_PARAMETERS`.
+It still checks DER, signer trust and revocation. Configure the identifier set, anchors, evidence
+requirements and card profile separately. The CITE test OIDs are a build option.
+
+C++ exposes `tiny_crypto::validation::set_compatibility`. Safe Rust accepts
+`ValidationCompatibility` through `Context::with_compatibility`. The [host bindings](ffi.md)
+expose the same four choices per validation call.
 
 ### Revocation evidence policy
 

@@ -582,6 +582,16 @@ static MunitResult chuid_binding(const MunitParameter params[], void* user_data)
                    ==, TC_CREDENTIAL_VALID);
   munit_assert_ptr_equal(security.signer.data, chuid.signer.data);
   munit_assert_int(security.profile, ==, card_profile);
+
+  uint8_t* unsigned_contents = state->unsigned_chuid + (parts[0].data - state->unsigned_chuid);
+  unsigned_contents[parts[0].length - 1] ^= 1;
+  TC_PIV_security_report rejected;
+  work = WORK;
+  const TC_credential_status tampered = TC_PIV_security_validate(
+      &security_request, &state->context, &security_workspace, &work, &rejected);
+  unsigned_contents[parts[0].length - 1] ^= 1;
+  munit_assert_int(tampered, ==, TC_CREDENTIAL_INVALID);
+
   for (size_t i = 0; i < sizeof results / sizeof *results; ++i) {
     TC_PIV_security_validation_request changed = security_request;
     changed.chuid = results[i];
@@ -701,12 +711,12 @@ static MunitResult digest_policy(const MunitParameter params[], void* user_data)
   munit_assert_false(tc_piv_digest_oid_allowed(TC_TWIC_LEGACY_CARD, other));
   munit_assert_false(tc_piv_digest_oid_allowed(TC_TWIC_NEXGEN_CARD, legacy));
   munit_assert_true(tc_piv_digest_oid_allowed(TC_TWIC_NEXGEN_CARD, nexgen));
-  munit_assert_false(tc_piv_digest_oid_allowed(TC_TWIC_NEXGEN_CARD, other));
+  munit_assert_true(tc_piv_digest_oid_allowed(TC_TWIC_NEXGEN_CARD, other));
   munit_assert_true(tc_piv_digest_oid_allowed(TC_PIV_CARD, other));
   munit_assert_true(tc_piv_digest_allowed(TC_TWIC_LEGACY_CARD, TC_HASH_SHA1));
   munit_assert_false(tc_piv_digest_allowed(TC_TWIC_NEXGEN_CARD, TC_HASH_SHA1));
   munit_assert_true(tc_piv_digest_allowed(TC_TWIC_NEXGEN_CARD, TC_HASH_SHA256));
-  munit_assert_false(tc_piv_digest_allowed(TC_TWIC_NEXGEN_CARD, TC_HASH_SHA384));
+  munit_assert_true(tc_piv_digest_allowed(TC_TWIC_NEXGEN_CARD, TC_HASH_SHA384));
   return MUNIT_OK;
 }
 

@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-/* RFC 5914 TrustAnchorList reader. init binds the list, limits and workspace.
+/** RFC 5914 TrustAnchorList reader. init binds the list, limits and workspace.
  * Treat members as private after init. The reader and decoded records borrow
  * the DER. Keep it unchanged through validation. The caller owns the
  * workspace frames and extension OID scratch. Keep them alive and exclusive
@@ -23,7 +23,7 @@ typedef struct {
 } TC_X509_trust_anchor_reader;
 
 #if TC_ENABLE_TRUST_ANCHOR_FORMAT
-/* Bind a DER TrustAnchorList, a SEQUENCE of one or more TrustAnchorChoice
+/** Bind a DER TrustAnchorList, a SEQUENCE of one or more TrustAnchorChoice
  * values (RFC 5914 section 4), to reader. init walks the complete list under
  * limits, so every anchor fits them, and limits also apply to each anchor
  * that next decodes. frames need one entry per constructed nesting level of
@@ -37,7 +37,7 @@ typedef struct {
 TC_TLV_result TC_X509_trust_anchor_list_init(TC_X509_trust_anchor_reader* reader, TC_bytes encoded,
                                              const TC_TLV_limits* limits,
                                              const TC_X509_workspace* workspace);
-/* Decode the next TrustAnchorChoice (RFC 5914 section 2): a Certificate, a
+/** Decode the next TrustAnchorChoice (RFC 5914 section 2): a Certificate, a
  * TBSCertificate or a TrustAnchorInfo, each into a TC_X509_store_anchor with
  * normalized path controls (RFC 5937 section 2). A TrustAnchorInfo without
  * certPath is returned with x509_unusable set. Its public key remains

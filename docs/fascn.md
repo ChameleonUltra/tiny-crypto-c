@@ -4,6 +4,10 @@
 
 # FASC-N identifiers
 
+A Federal Agency Smart Credential Number (FASC-N) packs several decimal fields into 25 bytes.
+If you read it from a Cardholder Unique Identifier (CHUID), first remove the surrounding tag
+and length.
+
 Include `<tiny_crypto/fascn.h>` and enable `TINY_CRYPTO_ENABLE_FASCN`. `TC_FASCN_read` decodes a
 25-byte FASC-N into numeric fields. It checks the sentinels, field separators, decimal digits, odd
 parity and longitudinal checksum of

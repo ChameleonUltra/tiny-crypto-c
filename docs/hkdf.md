@@ -4,6 +4,10 @@
 
 # HKDF
 
+HKDF turns shared secret material into keys for specific purposes. Extraction produces a
+pseudorandom key. Expansion combines that key with context bytes called `info`. To derive
+separate keys for sending and receiving, use the direction labels defined by your protocol.
+
 Derive keys with RFC 5869 HKDF using HMAC-SHA-1, SHA-224, SHA-256, SHA-384, or SHA-512. Enable
 `TINY_CRYPTO_ENABLE_HMAC`, `TINY_CRYPTO_ENABLE_HKDF`, and at least one SHA family. Include
 `<tiny_crypto/hkdf.h>` for C or `<tiny_crypto/hkdf.hpp>` for C++.

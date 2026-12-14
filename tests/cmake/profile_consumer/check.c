@@ -20,8 +20,12 @@
     TC_AES_GCM_GHASH_MODE != EXPECT_GHASH
 #error "Memory defaults disagree"
 #endif
+#if !defined(TC_PIV_CITE_TEST_OIDS) || TC_PIV_CITE_TEST_OIDS
+#error "Resource profiles must use production PIV identifiers"
+#endif
 #if TC_AES_SBOX_MODE != TC_AES_SBOX_MODE_CONSTANT_TIME ||                                          \
-    TC_DES_SBOX_MODE != TC_DES_SBOX_MODE_CONSTANT_TIME
+    TC_DES_SBOX_MODE != TC_DES_SBOX_MODE_CONSTANT_TIME || !TC_ECDSA_SIGN_VERIFY || TC_AES_CAVP ||  \
+    TC_DRBG_MAX_ENTROPY_BYTES != 64 || TC_MIN_TAG_LEN != 8 || TC_HMAC_MIN_TAG_LEN != 16
 #error "Profiles must retain security defaults"
 #endif
 typedef int tc_profile_checked;

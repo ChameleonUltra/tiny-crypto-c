@@ -7,7 +7,7 @@
  * before calling these helpers. */
 #ifndef TC_AES_GHASH_INTERNAL_H
 #define TC_AES_GHASH_INTERNAL_H
-#include "aes_internal.h"
+#include <tiny_crypto/aes.h>
 
 #if TC_AES_ENABLE_GCM
 /* Resolve the backend once for both the implementation and build reports. */

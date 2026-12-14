@@ -21,12 +21,15 @@ struct Manifest {
     limits: Option<Limits>,
     #[serde(default)]
     tuning: Tuning,
+    #[serde(default)]
+    piv_cite_test_oids: bool,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Tuning {
     aes_sbox: Option<AesSbox>,
+    des_sbox: Option<DesSbox>,
     gcm_ghash: Option<GcmGhash>,
     ec_limbs: Option<EcLimbs>,
 }
@@ -39,6 +42,13 @@ enum AesSbox {
     Fast,
     Runtime,
     RuntimeWords,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum DesSbox {
+    ConstantTime,
+    Fast,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +84,17 @@ impl Tuning {
                 AesSbox::RuntimeWords => "runtime-words",
             };
             options.insert("TINY_CRYPTO_AES_SBOX_MODE".to_owned(), mode.to_owned());
+        }
+        if let Some(sbox) = self.des_sbox {
+            assert!(
+                native.contains("TC_ENABLE_DES"),
+                "tuning.des_sbox requires DES"
+            );
+            let mode = match sbox {
+                DesSbox::ConstantTime => "constant-time",
+                DesSbox::Fast => "fast",
+            };
+            options.insert("TINY_CRYPTO_DES_SBOX_MODE".to_owned(), mode.to_owned());
         }
         if let Some(ghash) = self.gcm_ghash {
             assert!(
@@ -144,6 +165,7 @@ struct Capability {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RsaPadding {
+    oaep_excluded: Vec<[u16; 2]>,
     widths: Vec<u16>,
     hashes: Vec<u16>,
     operations: Vec<RsaPaddingOperation>,
@@ -168,8 +190,9 @@ impl RsaPadding {
             let mut exposed = operation.cargo.clone();
             for width in &self.widths {
                 for hash in &self.hashes {
-                    // RSA-1024 cannot hold two 64-byte message digests and the OAEP framing.
-                    if operation.selector.starts_with("oaep-") && *width == 1024 && *hash == 512 {
+                    if operation.selector.starts_with("oaep-")
+                        && self.oaep_excluded.contains(&[*width, *hash])
+                    {
                         continue;
                     }
                     for mgf in &self.hashes {
@@ -294,10 +317,11 @@ struct EcSelector {
     hash: Option<u16>,
 }
 
-const EC_CURVE_MASKS: [&str; 12] = [
+const EC_CURVE_MASKS: [&str; 13] = [
     "PUBLIC",
     "VALIDATE",
     "ECDH",
+    "POINT",
     "VERIFY",
     "SIGN_RANDOM",
     "SIGN_RFC6979",
@@ -330,9 +354,20 @@ struct NativeOption {
 struct NativeTuning(Rc<RefCell<BTreeMap<&'static str, i64>>>);
 
 impl bindgen::callbacks::ParseCallbacks for NativeTuning {
+    fn process_comment(&self, comment: &str) -> Option<String> {
+        // C array subscripts otherwise become links in Rust documentation.
+        Some(
+            comment
+                .replace('[', "\\[")
+                .replace(']', "\\]")
+                .replace('<', "\\<"),
+        )
+    }
+
     fn int_macro(&self, name: &str, value: i64) -> Option<bindgen::callbacks::IntKind> {
         let field = match name {
             "TC_RUST_TUNING_SBOX" => "aes_sbox",
+            "TC_RUST_TUNING_DES_SBOX" => "des_sbox",
             "TC_RUST_TUNING_GHASH" => "gcm_ghash",
             "TC_RUST_TUNING_EC_BITS" => "ec_limb_bits",
             _ => return None,
@@ -348,6 +383,7 @@ impl NativeTuning {
 
         for (field, expression) in [
             ("aes_sbox", "TC_AES_SBOX_MODE"),
+            ("des_sbox", "TC_DES_SBOX_MODE"),
             ("gcm_ghash", "TC_AES_GCM_GHASH_EFFECTIVE_MODE"),
             ("ec_limb_bits", "TC_EC_WORD_BITS"),
         ] {
@@ -368,6 +404,7 @@ impl NativeTuning {
             .map(|(&field, &value)| {
                 let option = match field {
                     "aes_sbox" => "TC_AES_SBOX_MODE",
+                    "des_sbox" => "TC_DES_SBOX_MODE",
                     "gcm_ghash" => "TC_AES_GCM_GHASH_MODE",
                     "ec_limb_bits" => return (field, value.into()),
                     _ => unreachable!("unknown tuning field"),
@@ -509,6 +546,9 @@ fn main() {
         mut capabilities,
         rsa_padding,
     } = toml::from_str(include_str!("capabilities.toml")).expect("invalid capability registry");
+    // The registry drives both the native workspace constants and safe cfg values.
+    let rsa_widths = &rsa_padding.widths;
+    assert!(!rsa_widths.is_empty() && rsa_widths.iter().all(|width| *width > 0 && width % 8 == 0));
     rsa_padding.insert_selectors(&mut capabilities);
     let registry: Registry = serde_json::from_str(include_str!("../../../cmake/features.json"))
         .expect("invalid native feature registry");
@@ -568,6 +608,7 @@ fn main() {
         .collect();
     let mut limits = None;
     let mut tuning = Tuning::default();
+    let mut piv_cite_test_oids = false;
     let mut permitted = None;
     if let Some(path) = env::var_os(CONFIG_ENV).map(PathBuf::from) {
         assert!(path.is_absolute(), "{CONFIG_ENV} must be an absolute path. Set relative = true in .cargo/config.toml to resolve a relative path.");
@@ -590,6 +631,7 @@ fn main() {
         permitted = manifest.allow;
         limits = manifest.limits;
         tuning = manifest.tuning;
+        piv_cite_test_oids = manifest.piv_cite_test_oids;
     }
 
     let selected = expand_selectors(&selected, &capabilities);
@@ -601,7 +643,7 @@ fn main() {
             "selected capabilities outside manifest allowlist: {excluded:?}"
         );
     }
-    let native: BTreeSet<_> = selected
+    let mut native: BTreeSet<_> = selected
         .iter()
         .flat_map(|id| capabilities[id].switches.iter().map(String::as_str))
         .collect();
@@ -613,6 +655,7 @@ fn main() {
         .iter()
         .filter_map(|id| id.strip_prefix("twic-nexgen-key-proof-rsa2048-"))
         .collect();
+    let twic_nexgen_ecdsa_p384 = selected.contains("twic-nexgen-key-proof-ecdsa-p384");
     let mut tlv_profiles: BTreeMap<_, Vec<_>> = [
         "header", "read", "cursor", "tree", "walk", "stream", "encode",
     ]
@@ -644,6 +687,15 @@ fn main() {
         .iter()
         .filter_map(|id| id.strip_prefix("x509-crl-prepare-source-"))
         .collect();
+    for id in ["piv-card-crl-targets", "piv-card-check"] {
+        assert!(
+            !selected.contains(id)
+                || selected.contains("piv-inventory")
+                || selected.contains("twic-inventory-legacy")
+                || selected.contains("twic-inventory-nexgen"),
+            "{id} requires a PIV or TWIC inventory selector"
+        );
+    }
     assert!(
         !selected.contains("x509-crl-verify-prepared")
             || !crl_prepare_hashes.is_empty()
@@ -674,11 +726,15 @@ fn main() {
             "{capability} requires piv-sm-cs2 or piv-sm-cs7"
         );
     }
+    let has_piv_cvc_curve =
+        selected.contains("piv-cvc-verify-p256") || selected.contains("piv-cvc-verify-p384");
+    assert!(
+        !selected.contains("piv-cvc-verify-intermediate") || has_piv_cvc_curve,
+        "piv-cvc-verify-intermediate requires a CVC verification curve"
+    );
     assert!(
         !selected.contains("piv-cvc-signer-authenticate")
-            || (selected.contains("x509-trust-validate")
-                && (selected.contains("piv-cvc-verify-p256")
-                    || selected.contains("piv-cvc-verify-p384"))),
+            || (selected.contains("x509-trust-validate") && has_piv_cvc_curve),
         "piv-cvc-signer-authenticate requires x509-trust-validate and a CVC verification curve"
     );
     assert!(
@@ -686,6 +742,17 @@ fn main() {
             || selected.contains("piv-cvc-signer-authenticate"),
         "twic-cvc-signer-authenticate requires piv-cvc-signer-authenticate"
     );
+    if selected.contains("cms-validation") {
+        assert!(
+            ["validation-workspace", "x509-trust-validate", "x509-certificate-read"]
+                .iter()
+                .all(|id| selected.contains(*id))
+                // Composed validation uses the digest-verifier hash selection.
+                && selected.iter().filter_map(|id| id.strip_prefix("cms-signed-data-path-"))
+                    .any(|hash| selected.contains(&format!("cms-verify-digest-{hash}"))),
+            "cms-validation requires validation-workspace, x509-trust-validate, x509-certificate-read and matching CMS signed-data path and digest hashes"
+        );
+    }
     if selected.contains("piv-chuid-authenticate") {
         assert!(
             selected.contains("piv-cms-chuid")
@@ -705,6 +772,41 @@ fn main() {
             (piv_reader && piv_profile) || (twic_reader && twic_profile),
             "piv-chuid-authenticate requires a viable signed PIV or TWIC route"
         );
+    }
+    if selected.contains("piv-card-check") {
+        assert!(
+            selected.contains("piv-card-report")
+                && selected.contains("piv-card-certificate-validation")
+                && selected.contains("piv-credential-validation"),
+            "piv-card-check requires piv-card-report, piv-card-certificate-validation and piv-credential-validation"
+        );
+        // The optional SM card CVC check verifies the live link's peer.
+        assert!(
+            !native.contains("TC_ENABLE_PIV_CVC") || native.contains("TC_ENABLE_PIV_SM_APDU"),
+            "piv-card-check with piv-cvc-read requires piv-sm-link or piv-vci"
+        );
+    }
+    if selected.contains("piv-card-certificate-validation") {
+        assert!(
+            selected.contains("cms-validation")
+                && (selected.contains("piv-certificate-profile")
+                    || selected.contains("twic-certificate-profile")),
+            "piv-card-certificate-validation requires cms-validation and a PIV or TWIC certificate profile"
+        );
+    }
+    if selected.contains("piv-credential-validation") {
+        assert!(
+            selected.contains("cms-validation") && selected.contains("piv-security-authenticate"),
+            "piv-credential-validation requires cms-validation and piv-security-authenticate"
+        );
+        if selected.contains("twic-certificate-profile") {
+            native.insert("TC_ENABLE_TWIC");
+        }
+        // A separate TWIC transport selection can also enable the TWIC
+        // identifier readers when the full PIV object family is present.
+        if native.contains("TC_ENABLE_TWIC") {
+            native.insert("TC_ENABLE_TWIC_UUID");
+        }
     }
     let piv_security_hashes: Vec<_> = selected
         .iter()
@@ -985,9 +1087,7 @@ fn main() {
         .iter()
         .filter_map(|id| capabilities[id].rsa_keygen)
         .collect();
-    assert!(rsa_keygen
-        .iter()
-        .all(|width| matches!(width, 1024 | 2048 | 3072 | 4096)));
+    assert!(rsa_keygen.iter().all(|width| rsa_widths.contains(width)));
     let mut rsa_use: BTreeMap<_, BTreeSet<_>> = [
         "RAW_PUBLIC",
         "RAW_PRIVATE",
@@ -1026,7 +1126,7 @@ fn main() {
     for id in &selected {
         if let Some(selection) = &capabilities[id].rsa_use {
             assert!(
-                matches!(selection.width, 1024 | 2048 | 3072 | 4096),
+                rsa_widths.contains(&selection.width),
                 "invalid RSA width in {id}"
             );
             rsa_use
@@ -1087,6 +1187,11 @@ fn main() {
             if native.contains(switch) { "ON" } else { "OFF" }.to_owned(),
         );
     }
+    // Pin both choices so a production rebuild clears any prior CITE setting.
+    options.insert(
+        "TINY_CRYPTO_PIV_CITE_TEST_OIDS".to_owned(),
+        if piv_cite_test_oids { "ON" } else { "OFF" }.to_owned(),
+    );
     tuning.configure(&native, &mut options);
     for (operation, widths) in &aes_modes {
         let mask = if widths.is_empty() {
@@ -1348,10 +1453,15 @@ fn main() {
         },
     );
     options.insert(
+        "TINY_CRYPTO_TWIC_NEXGEN_KEY_PROOF_ECDSA_P384".to_owned(),
+        if twic_nexgen_ecdsa_p384 { "ON" } else { "OFF" }.to_owned(),
+    );
+    options.insert(
         "TINY_CRYPTO_X509_EXPOSE_CERTIFICATE_READ".to_owned(),
         if selected.contains("x509-certificate-read")
             || !piv_proof_algorithms.is_empty()
             || !twic_nexgen_padding.is_empty()
+            || twic_nexgen_ecdsa_p384
         {
             "ON"
         } else {
@@ -1373,7 +1483,13 @@ fn main() {
     let install = build_native(&mut config, &out, &registry, &options);
     let include = install.join("include");
     let native_tuning = NativeTuning::default();
+    let width_entries = rsa_widths
+        .iter()
+        .map(|width| format!("entry(operation, {width})"))
+        .collect::<Vec<_>>()
+        .join(" ");
     let bindings = bindgen::Builder::default()
+        .clang_arg(format!("-DTC_RUST_RSA_WIDTHS(entry,operation)={width_entries}"))
         .parse_callbacks(Box::new(native_tuning.clone()))
         .header_contents(
             "tiny_crypto_rust.h",
@@ -1458,6 +1574,9 @@ enum tc_rust_x509_sizes {
 #if TC_ENABLE_AES
 #define TC_RUST_TUNING_SBOX TC_AES_SBOX_MODE
 #endif
+#if TC_ENABLE_DES
+#define TC_RUST_TUNING_DES_SBOX TC_DES_SBOX_MODE
+#endif
 #if TC_AES_ENABLE_GCM
 #include <aes_ghash_internal.h>
 #define TC_RUST_TUNING_GHASH TC_AES_GCM_GHASH_EFFECTIVE_MODE
@@ -1466,62 +1585,46 @@ enum tc_rust_x509_sizes {
 #include <tiny_crypto/ec.h>
 #define TC_RUST_TUNING_EC_BITS TC_EC_WORD_BITS
 #endif
+#define TC_RUST_RSA_WORDS(operation, width) \
+    TC_RSA_##operation##_##width##_WORDS = TC_RSA_##operation##_WORKSPACE_WORDS(width),
 #if TC_RSA_RAW_PUBLIC_MASK
 enum tc_rust_rsa_raw_public_words {
-    TC_RSA_RAW_PUBLIC_1024_WORDS = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(1024),
-    TC_RSA_RAW_PUBLIC_2048_WORDS = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(2048),
-    TC_RSA_RAW_PUBLIC_3072_WORDS = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(3072),
-    TC_RSA_RAW_PUBLIC_4096_WORDS = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(4096),
+    TC_RUST_RSA_WIDTHS(TC_RUST_RSA_WORDS, RAW_PUBLIC)
 };
 #endif
 #if TC_RSA_RAW_PRIVATE_MASK
 enum tc_rust_rsa_raw_private_words {
-    TC_RSA_RAW_PRIVATE_1024_WORDS = TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(1024),
-    TC_RSA_RAW_PRIVATE_2048_WORDS = TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(2048),
-    TC_RSA_RAW_PRIVATE_3072_WORDS = TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(3072),
-    TC_RSA_RAW_PRIVATE_4096_WORDS = TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(4096),
+    TC_RUST_RSA_WIDTHS(TC_RUST_RSA_WORDS, RAW_PRIVATE)
 };
 #endif
 #if TC_RSA_KEY_INSPECTION_MASK
+#define TC_RUST_RSA_CRT_WORK(operation, width) \
+    TC_RSA_##operation##_CRT_##width##_WORK = TC_RSA_##operation##_CRT_WORK((width) / 8u),
 enum tc_rust_rsa_inspection_values {
-    TC_RSA_CRT_1024_WORDS = TC_RSA_CRT_WORKSPACE_WORDS(1024),
-    TC_RSA_VALIDATE_1024_WORDS = TC_RSA_VALIDATE_WORKSPACE_WORDS(1024),
-    TC_RSA_VALIDATE_CRT_1024_WORK = TC_RSA_VALIDATE_CRT_WORK(128),
-    TC_RSA_DERIVE_CRT_1024_WORK = TC_RSA_DERIVE_CRT_WORK(128),
-    TC_RSA_CRT_2048_WORDS = TC_RSA_CRT_WORKSPACE_WORDS(2048),
-    TC_RSA_VALIDATE_2048_WORDS = TC_RSA_VALIDATE_WORKSPACE_WORDS(2048),
-    TC_RSA_VALIDATE_CRT_2048_WORK = TC_RSA_VALIDATE_CRT_WORK(256),
-    TC_RSA_DERIVE_CRT_2048_WORK = TC_RSA_DERIVE_CRT_WORK(256),
-    TC_RSA_CRT_3072_WORDS = TC_RSA_CRT_WORKSPACE_WORDS(3072),
-    TC_RSA_VALIDATE_3072_WORDS = TC_RSA_VALIDATE_WORKSPACE_WORDS(3072),
-    TC_RSA_VALIDATE_CRT_3072_WORK = TC_RSA_VALIDATE_CRT_WORK(384),
-    TC_RSA_DERIVE_CRT_3072_WORK = TC_RSA_DERIVE_CRT_WORK(384),
-    TC_RSA_CRT_4096_WORDS = TC_RSA_CRT_WORKSPACE_WORDS(4096),
-    TC_RSA_VALIDATE_4096_WORDS = TC_RSA_VALIDATE_WORKSPACE_WORDS(4096),
-    TC_RSA_VALIDATE_CRT_4096_WORK = TC_RSA_VALIDATE_CRT_WORK(512),
-    TC_RSA_DERIVE_CRT_4096_WORK = TC_RSA_DERIVE_CRT_WORK(512),
+    TC_RUST_RSA_WIDTHS(TC_RUST_RSA_WORDS, CRT)
+    TC_RUST_RSA_WIDTHS(TC_RUST_RSA_WORDS, VALIDATE)
+    TC_RUST_RSA_WIDTHS(TC_RUST_RSA_CRT_WORK, VALIDATE)
+    TC_RUST_RSA_WIDTHS(TC_RUST_RSA_CRT_WORK, DERIVE)
 };
+#undef TC_RUST_RSA_CRT_WORK
 #endif
 #if TC_RSA_PREPARE_PUBLIC_MASK
+#define TC_RUST_RSA_PREPARE(operation, width) \
+    TC_RSA_PREPARE_##width##_##operation = TC_RSA_PREPARE_##operation(width),
 enum tc_rust_rsa_prepare_values {
-    TC_RSA_PREPARE_1024_CACHE_WORDS = TC_RSA_PREPARE_CACHE_WORDS(1024),
-    TC_RSA_PREPARE_1024_WORKSPACE_WORDS = TC_RSA_PREPARE_WORKSPACE_WORDS(1024),
-    TC_RSA_PREPARE_1024_WORK = TC_RSA_PREPARE_WORK(1024),
-    TC_RSA_PREPARE_2048_CACHE_WORDS = TC_RSA_PREPARE_CACHE_WORDS(2048),
-    TC_RSA_PREPARE_2048_WORKSPACE_WORDS = TC_RSA_PREPARE_WORKSPACE_WORDS(2048),
-    TC_RSA_PREPARE_2048_WORK = TC_RSA_PREPARE_WORK(2048),
-    TC_RSA_PREPARE_3072_CACHE_WORDS = TC_RSA_PREPARE_CACHE_WORDS(3072),
-    TC_RSA_PREPARE_3072_WORKSPACE_WORDS = TC_RSA_PREPARE_WORKSPACE_WORDS(3072),
-    TC_RSA_PREPARE_3072_WORK = TC_RSA_PREPARE_WORK(3072),
-    TC_RSA_PREPARE_4096_CACHE_WORDS = TC_RSA_PREPARE_CACHE_WORDS(4096),
-    TC_RSA_PREPARE_4096_WORKSPACE_WORDS = TC_RSA_PREPARE_WORKSPACE_WORDS(4096),
-    TC_RSA_PREPARE_4096_WORK = TC_RSA_PREPARE_WORK(4096),
+    TC_RUST_RSA_WIDTHS(TC_RUST_RSA_PREPARE, CACHE_WORDS)
+    TC_RUST_RSA_WIDTHS(TC_RUST_RSA_PREPARE, WORKSPACE_WORDS)
+    TC_RUST_RSA_WIDTHS(TC_RUST_RSA_PREPARE, WORK)
 };
+#undef TC_RUST_RSA_PREPARE
 #endif
-#define TC_RUST_RSA_WORDS(operation, width) \
-    TC_RSA_##operation##_##width##_WORDS = TC_RSA_##operation##_WORKSPACE_WORDS(width),
-#define TC_RUST_RSA_WIDTHS(entry, operation) \
-    entry(operation, 1024) entry(operation, 2048) entry(operation, 3072) entry(operation, 4096)
+#if TC_RSA_PSS_MASK || TC_RSA_OAEP_MASK
+#define TC_RUST_RSA_BYTES(operation, width) TC_RSA_##width##_BYTES = (width) / 8u,
+enum tc_rust_rsa_modulus_bytes {
+    TC_RUST_RSA_WIDTHS(TC_RUST_RSA_BYTES, MODULUS)
+};
+#undef TC_RUST_RSA_BYTES
+#endif
 #if TC_RSA_VERIFY_MASK
 enum tc_rust_rsa_verify_words {
     TC_RUST_RSA_WIDTHS(TC_RUST_RSA_WORDS, VERIFY)
@@ -1534,11 +1637,11 @@ enum tc_rust_rsa_sign_words {
 #endif
 #if TC_RSA_OAEP_MASK
 enum tc_rust_rsa_oaep_overhead {
-    TC_RSA_OAEP_SHA1_OVERHEAD = TC_RSA_OAEP_OVERHEAD(20),
-    TC_RSA_OAEP_SHA224_OVERHEAD = TC_RSA_OAEP_OVERHEAD(28),
-    TC_RSA_OAEP_SHA256_OVERHEAD = TC_RSA_OAEP_OVERHEAD(32),
-    TC_RSA_OAEP_SHA384_OVERHEAD = TC_RSA_OAEP_OVERHEAD(48),
-    TC_RSA_OAEP_SHA512_OVERHEAD = TC_RSA_OAEP_OVERHEAD(64),
+    TC_RSA_OAEP_SHA1_OVERHEAD = TC_RSA_OAEP_OVERHEAD(TC_SHA1_DIGESTLEN),
+    TC_RSA_OAEP_SHA224_OVERHEAD = TC_RSA_OAEP_OVERHEAD(TC_SHA224_DIGESTLEN),
+    TC_RSA_OAEP_SHA256_OVERHEAD = TC_RSA_OAEP_OVERHEAD(TC_SHA256_DIGESTLEN),
+    TC_RSA_OAEP_SHA384_OVERHEAD = TC_RSA_OAEP_OVERHEAD(TC_SHA384_DIGESTLEN),
+    TC_RSA_OAEP_SHA512_OVERHEAD = TC_RSA_OAEP_OVERHEAD(TC_SHA512_DIGESTLEN),
 };
 enum tc_rust_rsa_oaep_words {
     TC_RUST_RSA_WIDTHS(TC_RUST_RSA_WORDS, ENCRYPT)
@@ -1561,13 +1664,22 @@ enum tc_rust_rsa_oaep_words {
         .derive_debug(false)
         .allowlist_type("TC_(bytes|buffer|result|status|(MD5|SHA[0-9]+)_ctx|AES_key_ctx|AES_dynamic_key|AES_(GCM|CMAC)_ctx|DES_CMAC_ctx|DES_ISO9797_(ctx|algorithm|padding)|EC_curve|EC_operation|EC(D?SA)?_workspace|work_budget|execution|EC_execution|RSA_(word|operation|workspace|keygen_state)|KBKDF_params)")
         .allowlist_function("tc_aes_(gcm|ccm|eax)_tag_class")
-        .allowlist_function("TC_(secure_zero|ct_equal|CRC(16|32)_update|(MD5|SHA[0-9]+)_(init|update|final|digest)|AES_((ECB|dynamic)_(encrypt|decrypt)|key_init|key_ctx_clear|dynamic_key_(init|clear))|RSA_(workspace_words|keygen_(init|step|clear|step_work))|DES_ISO9797_(init|update|final|ctx_clear|(MAC|verify)(_short_tag)?)|AN10922_diversify|KBKDF_(fixed_input|(HMAC_SHA[0-9]+|(AES|DES)_CMAC)_(counter|feedback|pipeline))|SSKDF_SHA[0-9]+|HKDF_SHA[0-9]+_(extract|expand|derive)|KMAC256_(init|update|ctx_clear|(digest|final|verify)(_short_tag)?)|HMAC_SHA[0-9]+_(init|update|final|ctx_clear|digest(_short_tag)?|verify(_short_tag)?)|(AES|DES)_CMAC(_(verify(_short_tag)?|short_tag|init|set_iv|update|final|ctx_clear))?|AES_(CCM|EAX(_PRIME)?)_(encrypt|decrypt)(_short_tag)?|AES_SIV_(encrypt|decrypt)|AES_KWP?_(wrap|unwrap)|AES_GCM_(encrypt(_short_tag|_update|_finish)?|decrypt(_short_tag)?|init(_short_tag)?|aad_update|ctx_clear)|ECDH|ECDSA_verify_digest|ECDSA_sign_digest(_external_random)?|EC_(operation_work|public_key|validate_public_key|generate_key_pair))")
-        .allowlist_function("TC_AES_init_sbox")
+        .allowlist_function("TC_PBKDF2_HMAC_SHA[0-9]+_derive_bounded")
+        .allowlist_function("TC_BLAKE2[BS]_(init|update|final|ctx_clear)")
+        .allowlist_var("TC_BLAKE2[BS]_(MAX_DIGESTLEN|MAX_KEYLEN|BLOCKLEN)")
+        .allowlist_function("TC_(ChaCha20|Salsa20)_(init|xor|ctx_clear)")
+        .allowlist_function("TC_(secure_zero|ct_equal|CRC(16|32)_update|(MD5|SHA[0-9]+)_(init|update|final|ctx_clear|digest)|AES_((ECB|dynamic)_(encrypt|decrypt)|key_init|key_ctx_clear|dynamic_key_(init|clear))|RSA_(workspace_words|keygen_(init|step|clear|step_work))|DES_ISO9797_(init|update|final|ctx_clear|(MAC|verify)(_short_tag)?)|AN10922_diversify|KBKDF_(fixed_input|(HMAC_SHA[0-9]+|(AES|DES)_CMAC)_(counter|feedback|pipeline))|SSKDF_SHA[0-9]+|HKDF_SHA[0-9]+_(extract|expand|derive)|KMAC256_(init|update|ctx_clear|(digest|final|verify)(_short_tag)?)|HMAC_SHA[0-9]+_(init|update|final|ctx_clear|digest(_short_tag)?|verify(_short_tag)?)|(AES|DES)_CMAC(_(verify(_short_tag)?|short_tag|init|set_iv|update|final|ctx_clear))?|AES_(CCM|EAX(_PRIME)?)_(encrypt|decrypt)(_short_tag)?|AES_SIV_(encrypt|decrypt)|AES_KWP?_(wrap|unwrap)|AES_GCM_(encrypt(_short_tag|_update|_finish)?|decrypt(_short_tag)?|init(_short_tag)?|aad_update|ctx_clear)|ECDH|ECDSA_verify_digest|ECDSA_sign_digest(_external_random)?|EC_(operation_work|point_add|point_multiply|public_key|validate_public_key|generate_key_pair))")
+        .allowlist_function("TC_AES_(init_sbox|init|ctx_clear|set_iv|CBC_(encrypt|decrypt)|(CTR|OFB)_crypt)")
+        .allowlist_function("TC_DES_(init|ctx_clear|set_iv|(ECB|CFB1|CFB8|CFB64)_(encrypt|decrypt)|CBC_(encrypt|decrypt)(_inverse)?|(CTR|OFB)_crypt)")
+        .allowlist_var("TC_AES_(KEYLEN|BLOCKLEN)")
+        .allowlist_var("TC_DES_(KEYLEN(_2KEY|_3KEY)?|BLOCKLEN)")
         .allowlist_function("TC_AES_dynamic_(CBC_(encrypt|decrypt)|CMAC_(init|update|final|clear|verify))")
         .allowlist_function("TC_RSA_(raw_public|public_work|raw_private|private_work|validation_work|validate_(private_key|crt)|derive_crt|encode_(v15|pss)_(digest|work)|verify_(v15|pss)_(digest|prepared)|verify_(v15|pss)_(work|prepared_work)|sign_(v15|pss)_(digest|work)|prepare_public_key|prepared_public_(key_clear|work))")
+        .allowlist_function("TC_(EC_coordinate_bytes|RSA_(modulus_supported|exponent_in_fips_range))")
         .allowlist_function("TC_RSA_((encrypt|decrypt)_oaep(_work)?|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_CMS_(signed_data_read|signer_info_read|signers_init|signer_next|signed_attributes_read|signer_verify_(content|digest))|tc_cms_signer_info_read_checked")
+        .allowlist_function("TC_CMS_(content_digest(_check)?|digest_algorithms_check)")
         .allowlist_function("TC_CMS_(signer|signed_data)_path_build")
         .allowlist_function("tc_piv_security_(group_find|mapping_at)")
         .allowlist_function("TC_PIV_CMS_(read|identifiers_match)")
@@ -1586,11 +1698,17 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_X509_signature_verify(_message|_digest)?|TC_X509_native_provider|tc_x509_read")
         .allowlist_function("TC_X509_(trust_anchor_(list_init|next)|store_anchor_from_certificate)")
         .allowlist_function("TC_X509_path_(build|validate(_with_anchor)?|workspace_(alignment|size|init))")
+        .allowlist_function("TC_X509_(certificate_names_check|issuer_check)")
         .allowlist_function("TC_X509_path_check_revocation")
         .allowlist_function("tc_x509_path_(build_work|revocation_coverage)")
         .allowlist_function("TC_X509_store_(array_source|prepare|discard|publish|acquire|release)|tc_x509_store_array_source")
         .allowlist_type("TC_X509_path_storage")
         .opaque_type("TC_X509_path_storage")
+        .allowlist_function("TC_validation_(capacity_init|context_init|options_set_compatibility|workspace_(alignment|size|init))")
+        .allowlist_function("TC_(CMS|X509)_validate")
+        .allowlist_type("TC_validation_compatibility")
+        .allowlist_type("TC_validation_storage")
+        .opaque_type("TC_validation_storage")
         .allowlist_var("TC_X509_(ANCHOR_(REPLACED_[A-Z_]+|USAGE_CRL_SIGN)|PATH_(REQUIRE_EXPLICIT_POLICY|INHIBIT_MAPPING|INHIBIT_ANY_POLICY))")
         .allowlist_var("TC_X509_PATH_(REQUIRE_KEY_USAGE|REQUIRE_EXTENDED_KEY_USAGE|INHIBIT_ANY_PURPOSE|PURPOSE_TARGET_ONLY|SCP11_OCE|SCP11_SD)")
         .allowlist_function("TC_X509_(name_(init|equal|within|constraints_check)|rdn_(next|attributes_init)|attribute_next|general_name(_next|_within)|general_names(_contents)?_init|general_subtrees_init|general_subtree_next)")
@@ -1603,7 +1721,9 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_APDU_(command_(size|encode)|proprietary_command_encode|response_read|status_classify|channel_(init(_manual)?|clear|restrict|exchanges_left)|exchange_(begin|resume|abort)|transceive(_proprietary)?)")
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_((select|get_data|verify)_(begin|finish)|pin_(check|retry_check|pad)|link_info_get|link_status)")
         .allowlist_function("TC_PIV_key_prove|TC_TWIC_nexgen_key_prove|tc_piv_key_proof_(begin|finish)|tc_twic_nexgen_key_proof_begin")
+        .allowlist_function("TC_PIV_key_parameters_select")
         .allowlist_function("TC_PIV_certificate_identity_read")
+        .allowlist_function("TC_(PIV|TWIC)_(authentication_identifiers_read|card_identifiers_(read|match))")
         .allowlist_function("TC_PIV_(oid_identify|civ_content_signing_policy)")
         .allowlist_function("tc_piv_digest(_oid)?_allowed")
         .allowlist_function("tc_piv_catalog_(access_met|digest_target)")
@@ -1617,28 +1737,35 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_type("tc_rust_piv_vci_sizes")
         .allowlist_function("TC_PIV_catalog_(count|at|find)")
         .allowlist_function("TC_PIV_inventory_(read|find|clear)|tc_piv_inventory_(init|begin|finish)")
+        .allowlist_function("TC_PIV_card_(check|prove_keys|crl_targets|chuid_profile)")
+        .allowlist_var("TC_PIV_CARD_(PROVE_.*|SLOT_.*|CERTIFICATES)")
+        // Keep the C union and avoid generating unsafe field accessors.
+        .manually_drop_union("TC_PIV_card_check_scratch")
+        .allowlist_function("TC_PIV_card_certificate_validate(_with_ocsp)?")
+        .allowlist_function("TC_PIV_card_report_(find|accepts)")
+        .allowlist_type("TC_PIV_check_(kind|outcome|reason)")
         .allowlist_var("TC_PIV_INVENTORY_PAIRING_CODE")
         .allowlist_type("TC_PIV_object_state")
-        .allowlist_function("TC_PIV_SM_(begin|clear|get_state|finish|peer_matches|ciphertext_size|protect|unprotect)")
+        .allowlist_function("TC_PIV_SM_(begin|clear|get_state|finish|authenticate_response|peer_matches|ciphertext_size|protect|unprotect)")
         .allowlist_function("TC_PIV_(SM_key_request|link_(secure|unsecure|sm_peer_matches))|tc_piv_sm_key_request_(begin|finish)")
         .allowlist_function("tc_piv_link_unsecure_scoped")
         .allowlist_type("tc_rust_piv_sm_sizes")
         .allowlist_var("TC_PIV_SM_AUTHENTICATED_SPANS_MAX")
-        .allowlist_type("TC_PIV_SM(_workspace)?")
-        .opaque_type("TC_PIV_SM(_workspace)?")
-        .blocklist_type("TC_PIV_SM(_workspace)?__bindgen_ty_.*")
+        .allowlist_type("TC_PIV_SM((_authentication)?_workspace)?")
+        .opaque_type("TC_PIV_SM((_authentication)?_workspace)?")
+        .blocklist_type("TC_PIV_SM((_authentication)?_workspace)?__bindgen_ty_.*")
         .allowlist_type("TC_SCP_(command|role|session_state|message_operation)|TC_SCP03_mode")
-        .allowlist_function("TC_SCP0[12]_(session_(init|authenticate_peer|clear)|host_external_(command|finish)|card_(session_cryptogram|external_accept)|command_(protect|unprotect))")
-        .allowlist_function("TC_SCP02_(response_(protect|unprotect)|begin_rmac|(host|card)_end_rmac|pseudorandom_challenge)")
-        .allowlist_function("TC_SCP03_(message_capacity|host_(begin|external_(command|finish))|card_(begin|external_accept)|session_(size|alignment|command_protect|command_unprotect|response_protect|response_unprotect|response_ne|begin_rmac|end_rmac|abort|clear))")
-        .allowlist_function("TC_SCP11_(message_capacity|auth_command_(data|parse)|handshake_scratch_size|host_confirm|card_reply|session_keys_(init|clear)|messaging_init_with_policy|session_(size|alignment|command_(protect|unprotect)|response_(protect|unprotect|ne)|abort|clear))")
-        .allowlist_function("TC_SCP11_(certificate_store_(parse|chain)|gp_store_authorize)")
-        .allowlist_function("TC_SCP11_(authorizations_(parse|match_aid|check_privileges|check_memory|store_data)|x509_extension_parse)")
+        .allowlist_function("TC_SCP(01|02|03|11)_.*")
         .allowlist_var("TC_SCP_(ROLE_(HOST|CARD)|SECURITY_(NONE|C_MAC|C_ENCRYPTION|R_MAC|R_ENCRYPTION))|TC_SCP03_S(8|16)")
         .allowlist_type("TC_PIV_(object_kind|requirement|access)")
         .allowlist_var("TC_PIV_OBJECT_SECRET")
+        .allowlist_function("TC_CMS_credential_validate")
+        .allowlist_function("TC_PIV_(CHUID|biometric|content_signer|CVC)_validate")
+        .allowlist_function("TC_TWIC_unsigned_CHUID_validate")
+        .allowlist_function("TC_PIV_security_(group_find|authenticate|digest_check|validate)")
         .allowlist_function("TC_PIV_(security_read|CBEFF_(read|metadata_read|format_identify))")
         .allowlist_function("TC_PIV_(printed|fingerprint|face|face_image)_read")
+        .allowlist_function("TC_PIV_printed_expiration_check")
         .allowlist_function("TC_PIV_CVC_(read|chain_verify)")
         .allowlist_type("TC_PIV_CVC_role")
         .allowlist_function("TC_EAC_CVC_(read|public_key_read|extensions_init|extension_next|check_encoding)")
@@ -1657,6 +1784,8 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_type("TC_GZIP_workspace")
         .opaque_type("TC_GZIP_workspace")
         .allowlist_type("tc_rust_rsa_(raw_public|raw_private|verify|sign|oaep)_words|tc_rust_rsa_(inspection|prepare)_values|tc_rust_rsa_oaep_overhead")
+        .allowlist_type("tc_rust_rsa_modulus_bytes")
+        .allowlist_var("TC_SHA(1|224|256|384|512)_DIGESTLEN")
         .allowlist_var("TC_RSA_VALIDATION_ROUNDS")
         .allowlist_type("TC_DRBG|TC_DRBG_config")
         // The native state is private. Suppress nested union declarations that
@@ -1681,10 +1810,12 @@ enum tc_rust_rsa_oaep_words {
         .expect("cannot write tiny-crypto bindings");
     let layouts = verify_native_layout(&out, &mut config, &native_tuning);
     let tuning = native_tuning.report(&registry);
+    println!("cargo:rustc-check-cfg=cfg(tc_aes_runtime_sbox)");
     if matches!(
         tuning.get("aes_sbox").and_then(serde_json::Value::as_str),
         Some("runtime" | "runtime-words")
     ) {
+        println!("cargo:rustc-cfg=tc_aes_runtime_sbox");
         println!("cargo:aes_runtime_sbox=1");
     }
     if tuning.get("gcm_ghash").and_then(serde_json::Value::as_str) == Some("hardware") {
@@ -1709,6 +1840,7 @@ enum tc_rust_rsa_oaep_words {
             "lds_operations": lds_operations,
             "lds_hash_check_algorithms": lds_hashes,
             "piv_security_digest_algorithms": piv_security_hashes,
+            "piv_cite_test_oids": piv_cite_test_oids,
             "credential_formats": credential_formats,
             "piv_commands": piv_commands,
             "ccl_operations": ccl_operations,
@@ -1742,6 +1874,14 @@ enum tc_rust_rsa_oaep_words {
             println!("cargo:des_{}=1", operation.to_ascii_lowercase());
         }
     }
+    println!(
+        "cargo:rsa_widths={}",
+        rsa_widths
+            .iter()
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    );
     println!("cargo:rsa_keygen={}", u8::from(!rsa_keygen.is_empty()));
     for (operation, widths) in &rsa_use {
         if !widths.is_empty() {
@@ -1878,8 +2018,31 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
             | "TC_PIV_object"
             | "TC_PIV_inventory"
             | "TC_PIV_inventory_plan"
+            | "TC_PIV_crl_target_workspace"
+            | "TC_PIV_check"
+            | "TC_PIV_check_requirement"
+            | "TC_PIV_card_report"
+            | "TC_PIV_card_check_request"
+            | "TC_PIV_card_check_scratch"
+            | "TC_PIV_card_check_workspace"
+            | "TC_PIV_card_check_ocsp"
+            | "TC_PIV_card_proof_request"
+            | "TC_PIV_CHUID_report"
+            | "TC_PIV_CHUID_validation_request"
+            | "TC_PIV_biometric_validation_request"
+            | "TC_PIV_biometric_report"
+            | "TC_PIV_CVC_validation_request"
+            | "TC_TWIC_unsigned_CHUID_validation_request"
+            | "TC_PIV_security_data"
+            | "TC_PIV_security_validation_workspace"
+            | "TC_PIV_security_signature_request"
+            | "TC_PIV_security_validation_request"
+            | "TC_PIV_security_report"
+            | "TC_PIV_security_map"
             | "TC_PIV_SM"
             | "TC_PIV_SM_workspace"
+            | "TC_PIV_SM_authentication"
+            | "TC_PIV_SM_authentication_workspace"
             | "TC_PIV_SM_handshake"
             | "TC_PIV_SM_peer"
             | "TC_PIV_SM_protect_request"
@@ -1900,10 +2063,14 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
             | "TC_PIV_CVC"
             | "TC_PIV_CVC_chain_request"
             | "TC_PIV_key_policy"
+            | "TC_PIV_key_parameters"
             | "TC_PIV_key_proof_request"
             | "TC_PIV_certificate_identity_request"
             | "TC_PIV_certificate_identity"
             | "TC_PIV_card_identifiers"
+            | "TC_PIV_card_certificate_request"
+            | "TC_PIV_card_certificate_report"
+            | "TC_PIV_card_certificate_ocsp"
             | "TC_TWIC_nexgen_proof_request"
             | "TC_PIV_key_proof_workspace"
             | "TC_EAC_CVC"
@@ -1941,6 +2108,16 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
             | "TC_CMS_validation_request"
             | "TC_CMS_path_options"
             | "TC_CMS_path_workspace"
+            | "TC_CMS_revocation_policy"
+            | "TC_CMS_credential_workspace"
+            | "TC_validation_storage"
+            | "TC_validation_capacity"
+            | "TC_validation_workspace"
+            | "TC_validation_trust"
+            | "TC_validation_context"
+            | "TC_validation_options"
+            | "TC_validation_certificate_policy"
+            | "TC_X509_validation_report"
             | "TC_KEY_rsa_private_key"
             | "TC_signature_algorithm"
             | "TC_OSDP_SC_key"
@@ -1955,7 +2132,11 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
             | "TC_SCP02_session_request"
             | "TC_SCP03_configuration"
             | "TC_SCP03_challenges"
+            | "TC_SCP03_session_keys"
             | "TC_SCP11_auth_parameters"
+            | "TC_SCP11_auth_response"
+            | "TC_SCP11_implementation"
+            | "TC_SCP11_key_agreement_request"
             | "TC_SCP11_auth_command"
             | "TC_SCP11_configuration"
             | "TC_SCP11_host_confirm_request"
@@ -2070,9 +2251,16 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
                 || ty.starts_with("TC_HMAC_SHA")
                 || matches!(
                     ty,
-                    "TC_KMAC256_ctx"
+                    "TC_BLAKE2B_ctx"
+                        | "TC_BLAKE2S_ctx"
+                        | "TC_stream_state"
+                        | "TC_ChaCha20_ctx"
+                        | "TC_Salsa20_ctx"
+                        | "TC_KMAC256_ctx"
                         | "TC_MD5_ctx"
                         | "TC_AES_key_ctx"
+                        | "TC_AES_ctx"
+                        | "TC_DES_ctx"
                         | "TC_AES_GCM_ctx"
                         | "TC_AES_CMAC_ctx"
                         | "TC_DES_CMAC_ctx"

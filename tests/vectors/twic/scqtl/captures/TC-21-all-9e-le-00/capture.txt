@@ -1,0 +1,14 @@
+schema=1
+label=TC-21
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796758113
+physical_label=FASC-N on CCL
+identification=operator-confirmed
+twic_chuid_fascn_agrees=True
+signed_chuid_on_production_ccl_2026-12-08=False
+unsigned_chuid_on_production_ccl_2026-12-08=False
+test_ccl_check=not evaluated; official test CCL unavailable

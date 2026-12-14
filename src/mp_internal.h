@@ -50,7 +50,7 @@ static inline tc_mp_word tc_mp_mask(unsigned bit)
  * per limb width defines them: rsa_mp.c at TC_RSA_WORD_BITS with external
  * linkage, and ec.c at TC_EC_WORD_BITS as static copies, since the two
  * widths can differ in one build. A unit that needs its own copies defines
- * TC_MP_LOCAL before including mp_arith_internal.h; every other unit sees
+ * TC_MP_LOCAL before including mp_arith_internal.h. Every other unit sees
  * the prototypes and links against rsa_mp.c. */
 #ifdef TC_MP_LOCAL
 #define TC_MP_ARITH static inline
@@ -164,8 +164,8 @@ static inline tc_mp_word tc_mp_montgomery_factor(tc_mp_word low)
 }
 
 /* Compute R^2 mod p for p > 1. out, p and scratch are disjoint n-limb arrays.
- * n > 0 and n*2*word_bits must fit size_t. Inputs need not fill the top limb;
- * the doubling count depends only on n. */
+ * n > 0 and n*2*word_bits must fit size_t. Inputs need not fill the top limb.
+ * The doubling count depends only on n. */
 TC_MP_ARITH void tc_mp_montgomery_r2(tc_mp_word* out, const tc_mp_word* p, size_t n,
                                      tc_mp_word* scratch);
 
@@ -239,7 +239,7 @@ TC_MP_ARITH void tc_mp_montgomery(tc_mp_word* out, const tc_mp_word* a, const tc
 TC_MP_ARITH void tc_mp_montgomery_reduce(tc_mp_word* out, const tc_mp_modulus* m);
 
 /* base^exponent for Montgomery residues base and one below p. exponent is
- * big-endian and at most width bytes; it is read as width bytes with leading
+ * big-endian and at most width bytes. It is read as width bytes with leading
  * zeros, so the work depends only on width. Each bit costs two multiplies,
  * and selection never indexes memory by exponent bits. out and temporary (n
  * limbs) are disjoint from each other, the inputs and the modulus scratch.
@@ -257,7 +257,7 @@ static inline void tc_mp_power(tc_mp_word* out, const tc_mp_word* base, TC_bytes
 #if TC_RSA_POWER_MODE == TC_RSA_POWER_MODE_WINDOW
 /* tc_mp_power_padded with 4-bit windows: four squarings and one multiply
  * per nibble. table holds sixteen n-limb powers of base, read under masks so
- * the access pattern does not depend on the exponent; the caller wipes it.
+ * the access pattern does not depend on the exponent. The caller wipes it.
  * temporary (n limbs), out, table and the inputs are disjoint. */
 TC_MP_ARITH void tc_mp_power_window(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
                                     size_t width, const tc_mp_word* one, const tc_mp_modulus* m,

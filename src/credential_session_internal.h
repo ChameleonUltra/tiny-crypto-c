@@ -55,6 +55,13 @@ TC_TLV_result tc_credential_session_bind(tc_credential_session* session,
                                          const TC_validation_context* context,
                                          const tc_credential_storage* storage, size_t* work);
 
+/* After binding, the first path slot holds the signer until the path search
+ * starts. The derived policy borrows DER and static data, never the slot. */
+TC_TLV_result tc_credential_session_signer(tc_credential_session* session,
+                                           const TC_validation_context* context, TC_bytes encoded,
+                                           TC_PIV_oid_profile oids, const TC_X509_time* expiration,
+                                           size_t* work);
+
 /* Charge the encoded object against the input limit and work. */
 TC_TLV_result tc_credential_session_input(const tc_credential_session* session, TC_bytes encoded,
                                           size_t* work);

@@ -6,8 +6,9 @@ use tiny_crypto_c_sys::TC_bytes;
 #[repr(transparent)]
 pub struct BytePart<'a>(TC_bytes, PhantomData<&'a [u8]>);
 
-// The descriptor borrows immutable bytes for 'a and never writes them.
+// SAFETY: Moving the descriptor preserves the lifetime of its shared byte slice.
 unsafe impl Send for BytePart<'_> {}
+// SAFETY: Sharing the descriptor only permits immutable reads of the slice.
 unsafe impl Sync for BytePart<'_> {}
 
 impl<'a> BytePart<'a> {
@@ -19,7 +20,7 @@ impl<'a> BytePart<'a> {
     /// Return the bytes carried by this part.
     #[cfg(any(tc_x509_message_input, tc_x509_store_snapshot))]
     pub fn as_bytes(&self) -> &'a [u8] {
-        // The constructor borrows even an empty slice with a valid Rust pointer.
+        // SAFETY: The constructor borrows even an empty slice with a valid Rust pointer.
         unsafe { core::slice::from_raw_parts(self.0.data, self.0.length) }
     }
 

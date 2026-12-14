@@ -45,6 +45,10 @@ tc_header_probe(sskdf_sha512_only sskdf.h
 tc_header_probe(sskdf_without_sha sskdf.h "TC_ENABLE_SSKDF=1;${no_sha}"
   "Single-step KDF requires an enabled SHA algorithm")
 
+tc_header_probe(piv_cite_test_oids piv_oid.h "TC_ENABLE_PIV_OIDS=1;TC_PIV_CITE_TEST_OIDS=1" "")
+tc_header_probe(piv_cite_invalid common.h "TC_PIV_CITE_TEST_OIDS=2"
+  "TC_PIV_CITE_TEST_OIDS must be 0 or 1")
+
 # config.h checks the DRBG entropy bound for every header that includes it.
 set(drbg TC_ENABLE_DRBG=1 TC_DRBG_ENABLE_HASH=1)
 tc_header_probe(drbg_entropy_47 common.h "${drbg};TC_DRBG_MAX_ENTROPY_BYTES=47u"

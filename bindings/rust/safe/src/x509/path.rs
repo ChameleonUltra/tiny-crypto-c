@@ -58,8 +58,16 @@ pub use crate::byte_part::BytePart as PolicyOid;
 pub struct PathStorage(MaybeUninit<sys::TC_X509_path_storage>);
 
 impl PathStorage {
+    /// Create an empty arena unit for path validation.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
+    }
+
+    /// Minimum byte alignment required by the native path workspace.
+    /// A slice of `PathStorage` already meets this requirement.
+    pub fn alignment() -> usize {
+        // SAFETY: The query returns the native workspace alignment without reading caller data.
+        unsafe { sys::TC_X509_path_workspace_alignment() }
     }
 }
 
@@ -72,15 +80,25 @@ impl Default for PathStorage {
 /// Capacity of the bounded arrays used during validation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PathCapacity {
+    /// Capacity for nested processing frames.
     pub frames: usize,
+    /// Capacity for extension identifiers used to detect duplicates.
     pub extension_oids: usize,
+    /// Capacity for Unicode scalars used in name comparison.
     pub name_scalars: usize,
+    /// Capacity for attributes used in name comparison.
     pub name_attributes: usize,
+    /// Number of policy tree nodes available.
     pub policy_nodes: usize,
+    /// Capacity for links between policy tree nodes.
     pub policy_edges: usize,
+    /// Capacity for expected policy identifiers.
     pub policy_expected: usize,
+    /// Capacity for issuer-to-subject policy mappings.
     pub policy_mappings: usize,
+    /// Capacity for accepted policy identifiers.
     pub policies: usize,
+    /// Maximum number of certificate records the workspace holds.
     pub certificates: usize,
 }
 
@@ -102,6 +120,7 @@ impl PathCapacity {
 
     /// Number of storage elements needed for these capacities.
     pub fn storage_len(self) -> Result<usize, Error> {
+        // SAFETY: The temporary capacity descriptor is readable and the size output is separate.
         let bytes: usize =
             read_native(|out| unsafe { sys::TC_X509_path_workspace_size(&self.native(), out) })?;
         Ok(bytes.div_ceil(size_of::<PathStorage>()))
@@ -115,7 +134,10 @@ pub struct PathWorkspace<'arena> {
 }
 
 impl<'arena> PathWorkspace<'arena> {
+    /// Partition the caller's arena according to `capacity`. Returns an error if the arena is too
+    /// small.
     pub fn new(capacity: PathCapacity, arena: &'arena mut [PathStorage]) -> Result<Self, Error> {
+        // SAFETY: The caller lends aligned arena storage exclusively for the workspace lifetime.
         let native = read_native(|out| unsafe {
             sys::TC_X509_path_workspace_init(
                 &capacity.native(),
@@ -151,7 +173,9 @@ pub enum PolicyRequirement {
 ))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Scp11PeerRole {
+    /// Authenticate the off-card peer.
     OffCardEntity,
+    /// Authenticate the card security domain.
     SecurityDomain,
 }
 
@@ -159,14 +183,21 @@ pub enum Scp11PeerRole {
 #[cfg(tc_x509_path)]
 #[derive(Clone, Copy)]
 pub struct PathOptions<'a> {
+    /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
+    /// Clock difference allowed by the time checks, in seconds.
     pub clock_skew_seconds: u32,
+    /// Limits for processing encoded inputs.
     pub parsing: Limits,
+    /// Upper bound on the number of certificates processed.
     pub max_certificates: usize,
+    /// Maximum input size in bytes.
     pub max_input: usize,
+    /// Upper bound on work charged to this operation.
     pub max_work: usize,
     /// DER OID contents. An empty list allows any policy.
     pub initial_policies: &'a [PolicyOid<'a>],
+    /// Policy acceptance criterion for the resulting path.
     pub policy_requirement: PolicyRequirement,
     /// Required target KeyUsage bits in the native `TC_KEY_USAGE_*` numbering.
     pub required_key_usage: Option<u16>,
@@ -186,6 +217,7 @@ pub struct PathOptions<'a> {
 
 #[cfg(tc_x509_path)]
 impl PathOptions<'_> {
+    /// Bound the path length, encoded bytes and validation work at the given evaluation time.
     pub const fn new(
         at: UtcTime,
         parsing: Limits,
@@ -259,7 +291,9 @@ impl PathOptions<'_> {
 /// The target key, work charged by validation, and the resulting valid policies.
 #[cfg(tc_x509_path)]
 pub struct ValidPath<'a, 'scratch> {
+    /// Authenticated public key from the target certificate.
     pub public_key: PublicKey<'a>,
+    /// Units consumed while validating this path.
     pub work_used: usize,
     policies: &'scratch [sys::TC_bytes],
 }
@@ -269,7 +303,7 @@ impl<'a> ValidPath<'a, '_> {
     /// Iterate the contents of the accepted policy OIDs.
     pub fn policies(&self) -> impl Iterator<Item = &'a [u8]> + '_ {
         self.policies.iter().map(|policy| {
-            // The validator returns OID contents borrowed from the chain,
+            // SAFETY: The validator returns OID contents borrowed from the chain,
             // initial policies, anchor, or its static anyPolicy OID.
             unsafe { slice::from_raw_parts(policy.data, policy.length) }
         })
@@ -297,9 +331,10 @@ unsafe extern "C" fn verify_certificate<F>(
 where
     F: FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 {
-    // The native validator calls the provider once per certificate, in order,
+    // SAFETY: The native validator calls the provider once per certificate, in order,
     // borrowing its TBS encoding and the previous certificate's public key.
     let provider = unsafe { &mut *context.cast::<Provider<'_, F>>() };
+    // SAFETY: The verifier borrows the path work counter exclusively until it returns.
     with_signature_budget(unsafe { &mut *work }, |budget| {
         if count != 1 {
             return Err(Error::NativeFailure);
@@ -309,15 +344,18 @@ where
             .get(provider.index)
             .ok_or(Error::NativeFailure)?
             .as_bytes();
+        // SAFETY: The one-part count check makes the first message descriptor readable.
         let signed_bytes = borrowed_span(input, unsafe { message.read() })?;
         let parts = [MessagePart::new(signed_bytes)];
         let signed = SignedMessage {
             parts: &parts,
+            // SAFETY: The callback supplies the parsed algorithm of the current certificate.
             algorithm: AlgorithmIdentifier::from_native(input, unsafe { algorithm.read() })?,
             signature: borrowed_span(input, signature)?,
         };
         let issuer = match provider.index.checked_sub(1) {
             Some(previous) => {
+                // SAFETY: The issuer descriptor is live and its spans are checked against the prior DER.
                 PublicKey::from_native(provider.chain[previous].as_bytes(), unsafe {
                     issuer.read()
                 })?
@@ -331,6 +369,9 @@ where
 }
 
 /// Validate the chain using the supplied verifier for its certificate signatures.
+///
+/// Use [`TrustAnchor::new`] for an issuer name and key alone. When the anchor
+/// carries path controls, pass it intact so validation also enforces them.
 ///
 /// The verifier must check the signature under the provided issuer key and
 /// algorithm before returning success. An accepted path borrows the chain,
@@ -357,6 +398,7 @@ where
         verify_digest: None,
         context: (&mut provider as *mut Provider<'_, F>).cast(),
     });
+    // SAFETY: The chain, anchor and verifier outlive the call and the workspace is exclusive.
     let report: sys::TC_X509_path_report = read_native(|out| unsafe {
         sys::TC_X509_path_validate_with_anchor(
             BytePart::native_parts(chain),
@@ -385,7 +427,7 @@ fn valid_report<'a, 'scratch>(
         {
             return Err(Error::NativeFailure);
         }
-        // Successful validation initializes exactly policy_count entries.
+        // SAFETY: Successful validation initializes exactly policy_count entries.
         unsafe { slice::from_raw_parts(report.policies, report.policy_count) }
     };
     Ok(ValidPath {

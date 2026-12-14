@@ -15,8 +15,11 @@ use tiny_crypto_c_sys as sys;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum SignerProfile {
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv,
+    /// PIV-Interoperable profile.
     PivI,
+    /// Commercial identity verification profile.
     Civ,
     /// TWIC Legacy and NEXGEN use the same compatible content-signing OIDs.
     #[cfg(tc_capability = "twic-cvc-signer-authenticate")]
@@ -43,14 +46,17 @@ pub struct AuthenticatedSigner<'der> {
 }
 
 impl<'der> AuthenticatedSigner<'der> {
+    /// Return the certificate associated with this result.
     pub const fn certificate(&self) -> &Certificate<'der> {
         &self.certificate
     }
 
+    /// Return the trust evidence used to authenticate the signer.
     pub const fn trust(&self) -> &Authenticated<'der> {
         &self.trust
     }
 
+    /// Return the profile used for this credential.
     pub const fn profile(&self) -> SignerProfile {
         self.profile
     }
@@ -76,7 +82,7 @@ pub fn authenticate_signer<
     verify: impl FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<OutcomeFor<AuthenticatedSigner<'der>>, Error> {
     let mut parsed = MaybeUninit::uninit();
-    // The policy overlay only tightens target constraints and borrows the
+    // SAFETY: The policy overlay only tightens target constraints and borrows the
     // original certificate or static OIDs. Revocation uses the held context.
     let outcome = unsafe {
         trust.authenticate_with_policy(
@@ -100,7 +106,7 @@ pub fn authenticate_signer<
     }?;
     match outcome {
         OutcomeFor::Accepted(trust) => {
-            // A successful policy overlay initialized the signer view.
+            // SAFETY: A successful policy overlay initialized the signer view.
             let certificate = Certificate::from_native(der, unsafe { parsed.assume_init() })?;
             Ok(OutcomeFor::Accepted(AuthenticatedSigner {
                 certificate,

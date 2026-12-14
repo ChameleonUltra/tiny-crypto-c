@@ -15,10 +15,10 @@
 #if TC_ENABLE_GZIP
 
 namespace tiny_crypto {
-/* Owns reusable scratch. Input and output remain caller-owned. */
+/** Owns reusable scratch. Input and output remain caller-owned. */
 class GZIPDecoder {
 public:
-  /* TC_GZIP_decode requires no workspace initialization and wipes workspace_
+  /** TC_GZIP_decode requires no workspace initialization and wipes workspace_
    * before returning, so default construction skips a 1 KiB zero-fill. */
   GZIPDecoder() noexcept = default;
   GZIPDecoder(const GZIPDecoder&) = delete;
@@ -26,7 +26,7 @@ public:
   GZIPDecoder(GZIPDecoder&&) = delete;
   GZIPDecoder& operator=(GZIPDecoder&&) = delete;
 
-  /* TC_GZIP_decode with the owned workspace, which is wiped after each call.
+  /** TC_GZIP_decode with the owned workspace, which is wiped after each call.
    * Statuses, work and output rules match gzip.h. Calls on one decoder must
    * be serialized. */
   TC_CPP_NODISCARD TC_GZIP_result decode(TC_bytes input, size_t& work, TC_buffer output,
@@ -35,7 +35,7 @@ public:
     return TC_GZIP_decode(input, &workspace_, &work, output, &output_length);
   }
 
-  /* Decode a whole input array into a whole output array. */
+  /** Decode a whole input array into a whole output array. */
   template <size_t InputSize, size_t OutputSize>
   TC_CPP_NODISCARD TC_GZIP_result decode(const uint8_t (&input)[InputSize], size_t& work,
                                          uint8_t (&output)[OutputSize],

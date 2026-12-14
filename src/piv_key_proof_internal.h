@@ -40,11 +40,11 @@ TC_PIV_result tc_piv_key_proof_finish(TC_PIV_link* link, const TC_X509_certifica
 /* Key rules of a card profile.
  * rsa1024             RSA-1024 (06) is accepted when the policy allows it.
  * rsa2048_sunset      SP 800-78-5 Table 10 ends RSA-2048 (07) after 2030.
- * required_algorithm  0, or the only algorithm identifier accepted. */
+ * algorithm_mask      0, or one bit per accepted PIV algorithm identifier. */
 typedef struct {
   uint8_t rsa1024;
   uint8_t rsa2048_sunset;
-  uint8_t required_algorithm;
+  uint32_t algorithm_mask;
 } tc_piv_key_profile_rules;
 
 /* Rules of profile, or NULL for an unknown one. */

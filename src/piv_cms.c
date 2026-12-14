@@ -3,29 +3,29 @@
 #include <tiny_crypto/piv_cms.h>
 #if TC_PIV_NEEDS_CMS
 #include "pki_reader_internal.h"
+#include "tlv_internal.h"
 #include "pki_tree_internal.h"
 #include "pki_octets_internal.h"
 #include "cms_base_internal.h"
 #include "piv_oid_internal.h"
-#include "twic_oid_internal.h"
 
 #include "piv_cms_internal.h"
 #include "twic_profile_internal.h"
 
 int tc_piv_digest_allowed(TC_PIV_card_profile profile, TC_hash_algorithm hash)
 {
-  /* TWIC Part 2 v5 section 3.3.4. */
+  /* TWIC Part 2 v11 sections 3.3.4 and 4.3. */
   if (!tc_twic_card_profile(profile))
     return 1;
-  return hash == TC_HASH_SHA256 || (profile == TC_TWIC_LEGACY_CARD && hash == TC_HASH_SHA1);
+  return hash == TC_HASH_SHA256 || (profile == TC_TWIC_LEGACY_CARD && hash == TC_HASH_SHA1) ||
+         (profile == TC_TWIC_NEXGEN_CARD && hash == TC_HASH_SHA384);
 }
 
 #if TC_ENABLE_TWIC
 static int digest_oid_matches(TC_bytes oid, TC_hash_algorithm hash)
 {
   tc_hash_info info;
-  return tc_hash_info_get(hash, &info) && oid.length == info.oid.length &&
-         !memcmp(oid.data, info.oid.data, oid.length);
+  return tc_hash_info_get(hash, &info) && tc_pki_equal(oid, info.oid);
 }
 #endif
 
@@ -37,6 +37,8 @@ int tc_piv_digest_oid_allowed(TC_PIV_card_profile profile, TC_bytes oid)
       return 0;
     if (digest_oid_matches(oid, TC_HASH_SHA256))
       return tc_piv_digest_allowed(profile, TC_HASH_SHA256);
+    if (digest_oid_matches(oid, TC_HASH_SHA384))
+      return tc_piv_digest_allowed(profile, TC_HASH_SHA384);
     return tc_piv_digest_allowed(profile, TC_HASH_SHA1) && digest_oid_matches(oid, TC_HASH_SHA1);
   }
 #else
@@ -111,12 +113,7 @@ TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
         parsed.envelope.certificates.data)
       return TC_TLV_INVALID;
   } else {
-    TC_PIV_oid content = tc_piv_shared_oid_identify(parsed.envelope.content_type);
-#if TC_PIV_CMS_NEEDS_TWIC_OIDS
-    /* TWIC Part 2 v5 section 6 pairs these identifiers for both applications. */
-    if (content == TC_PIV_OID_UNKNOWN && selected.attribute_oids == TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC)
-      content = tc_twic_oid_identify(parsed.envelope.content_type);
-#endif
+    const TC_PIV_oid content = tc_piv_shared_oid_identify(parsed.envelope.content_type);
     if (content !=
         (kind == TC_PIV_CMS_CHUID ? TC_PIV_OID_CHUID_CONTENT : TC_PIV_OID_BIOMETRIC_CONTENT))
       return TC_TLV_INVALID;
@@ -125,7 +122,7 @@ TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
     result = tc_pki_tree_open(parsed.envelope.certificates, 0xa0, envelope, limits, &tree, &reader);
     if (result != TC_TLV_OK)
       return result;
-    result = tc_pki_tree_field(&reader, 0x30, &tree, &element);
+    result = tc_pki_tree_field(&reader, TC_ASN1_SEQUENCE, &tree, &element);
     if (result != TC_TLV_OK)
       return result;
     parsed.certificate = element.encoded;
@@ -134,10 +131,10 @@ TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
       return result == TC_TLV_OK ? TC_TLV_INVALID : result;
   } else if (kind == TC_PIV_CMS_CHUID)
     return TC_TLV_INVALID;
-  result = tc_pki_tree_open(parsed.envelope.signers, 0x31, envelope, limits, &tree, &reader);
+  result = tc_pki_tree_open(parsed.envelope.signers, TC_ASN1_SET, envelope, limits, &tree, &reader);
   if (result != TC_TLV_OK)
     return result;
-  result = tc_pki_tree_field(&reader, 0x30, &tree, &element);
+  result = tc_pki_tree_field(&reader, TC_ASN1_SEQUENCE, &tree, &element);
   if (result != TC_TLV_OK)
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
   if (!tc_pki_end(&reader))

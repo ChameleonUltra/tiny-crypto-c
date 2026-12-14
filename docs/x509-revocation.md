@@ -4,6 +4,10 @@
 
 # X.509 path revocation
 
+Keep the certificate chain that passed path validation. Check the revocation evidence against
+that same chain at the same evaluation time. A missing or stale response can leave the status
+of a required certificate unresolved.
+
 Include `<tiny_crypto/x509_revocation.h>`. For a CRL-only build, enable
 `TINY_CRYPTO_ENABLE_X509_CRL_RESOLVE`, `TINY_CRYPTO_ENABLE_X509_CRL_INDEX`,
 `TINY_CRYPTO_ENABLE_X509_PATH_DISCOVER`, DER and TLV. The broader
@@ -96,6 +100,11 @@ call and lie outside every workspace array.
 
 The signer arrays borrow views into the fixed source snapshot. OCSP verification uses the
 validation workspace. Insufficient storage or work returns `TC_TLV_LIMIT`.
+
+The resolver first checks the certificate's distribution points. If reason coverage is still
+incomplete, RFC 5280 section 6.3.3 allows other CRLs from the certificate issuer. This pass
+uses the issuer DN and issuer alternative names for the distribution point name. Issuing
+distribution point and reason constraints still apply.
 
 For each target, the resolver reuses scope groups across distribution point scans. It keeps the
 last validated signer path and its per-CRL signature results for repeat checks against that signer.

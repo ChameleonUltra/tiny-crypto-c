@@ -4,12 +4,12 @@
 import argparse
 import gzip
 from pathlib import Path
-import subprocess
 import sys
 
 from differential import pack_record
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from munit_runner import run_reader
 from piv.corpus import fields_of
 
 MIN_CERTIFICATES = 30
@@ -49,9 +49,9 @@ def main():
         compressed += 1
     if certificates < MIN_CERTIFICATES or compressed < MIN_COMPRESSED:
         raise AssertionError(f"Incomplete SD33 corpus: {certificates} certificates, {compressed} compressed")
-    print(f"Checked {compressed} captured GZIP certificates and checksum mutations "
+    print(f"Checking {compressed} captured GZIP certificates and checksum mutations "
           f"from {certificates} certificate containers", flush=True)
-    subprocess.run([str(args.reader)], input=records, check=True)
+    run_reader([args.reader], input_bytes=records, expected_records=2 * compressed)
 
 
 if __name__ == "__main__":

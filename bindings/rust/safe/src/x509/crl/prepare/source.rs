@@ -3,7 +3,7 @@
 
 use super::{
     prepared, status, sys, Error, HeldState, MaybeUninit, PhantomData, PrepareLimits, PreparedCrl,
-    Scratch, Storage, Target,
+    Scratch, Storage, StorageLease, Target,
 };
 
 /// The source could not read the requested bytes.
@@ -29,9 +29,10 @@ unsafe extern "C" fn read<S: Source>(
     destination: *mut u8,
     length: usize,
 ) -> sys::TC_status {
-    // The job exclusively borrows the source and its initialized window.
+    // SAFETY: The job exclusively borrows the source and its initialized window.
     // Native code calls only with a nonempty range inside that window.
     let source = unsafe { &mut *context.cast::<S>() };
+    // SAFETY: The reader lends an initialized, writable window separate from the source.
     let destination = unsafe { core::slice::from_raw_parts_mut(destination, length) };
     match source.read_at(offset, destination) {
         Ok(count) if count == length => sys::TC_result_TC_RESULT_OK,
@@ -40,10 +41,13 @@ unsafe extern "C" fn read<S: Source>(
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Whether the operation has finished or can be resumed with more work.
 pub enum Progress {
+    /// More work is needed. Resume with the same state.
     Pending,
     /// Refill the work budget before retrying. The job made no progress.
     NeedsWork,
+    /// The operation finished and the result is available.
     Complete,
 }
 
@@ -56,7 +60,7 @@ enum Phase {
 /// An active CRL scan, with exclusive access to source and temporary scratch.
 pub struct Preparation<'record, 'scan, S> {
     held: HeldState<'record>,
-    storage: Storage<'record>,
+    storage: StorageLease<'record>,
     targets: &'record [Target<'record>],
     phase: Phase,
     _scan: PhantomData<&'scan mut S>,
@@ -71,10 +75,11 @@ impl<'record, 'scan, S: Source> Preparation<'record, 'scan, S> {
         source: &'scan mut S,
         targets: &'record [Target<'record>],
         limits: PrepareLimits,
-        mut storage: Storage<'record>,
+        storage: Storage<'record>,
         scratch: &'scan mut Scratch<'_, DEPTH, OIDS>,
         work: &mut usize,
     ) -> Result<Self, Error> {
+        let storage = storage.into_lease();
         let source = sys::TC_source {
             length: source.length(),
             context: core::ptr::from_mut(source).cast(),
@@ -82,7 +87,7 @@ impl<'record, 'scan, S: Source> Preparation<'record, 'scan, S> {
         };
         let workspace = storage.workspace(scratch);
         let mut job = MaybeUninit::uninit();
-        // Native copies the source descriptor and borrows the caller's storage.
+        // SAFETY: Native copies the source descriptor and borrows the caller's storage.
         status(unsafe {
             sys::TC_X509_crl_prepare_begin(
                 &source,
@@ -96,6 +101,7 @@ impl<'record, 'scan, S: Source> Preparation<'record, 'scan, S> {
         })?;
         // The native begin operation initializes the job pointer on success.
         let held = HeldState {
+            // SAFETY: Successful initialization published the job handle into the held storage.
             job: unsafe { job.assume_init() },
             _storage: PhantomData,
         };
@@ -130,7 +136,7 @@ impl<'record, 'scan, S: Source> Preparation<'record, 'scan, S> {
         }
         let before = *work;
         let mut complete = 0;
-        // All native job borrows remain held and only this step writes to it.
+        // SAFETY: All native job borrows remain held and only this step writes to it.
         let result = status(unsafe {
             sys::TC_X509_crl_prepare_step(
                 self.held.job,
@@ -164,8 +170,9 @@ impl<'record, 'scan, S: Source> Preparation<'record, 'scan, S> {
             return Err(Error::Argument);
         }
         let mut record = MaybeUninit::uninit();
-        // Native writes one record borrowing the retained buffers on success.
+        // SAFETY: Native writes one record borrowing the retained buffers on success.
         status(unsafe { sys::TC_X509_crl_prepare_finish(self.held.job, record.as_mut_ptr()) })?;
+        // SAFETY: Finish returned success and initialized the record backed by held state.
         prepared(self.held, self.storage, self.targets, unsafe {
             record.assume_init()
         })

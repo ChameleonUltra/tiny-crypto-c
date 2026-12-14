@@ -4,6 +4,10 @@
 
 # Certificate store
 
+A reader can keep using one set of certificates while you prepare a replacement. Each reader
+holds its version until it finishes, so a path search sees the same records from start to
+finish.
+
 Enable `TINY_CRYPTO_ENABLE_X509_STORE_SNAPSHOT` and include `<tiny_crypto/x509_store.h>`. The store
 publishes caller-owned certificate sources and keeps retired sources alive while readers use them.
 Certificate bytes stay in caller storage. Enable path discovery separately when you need to find

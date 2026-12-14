@@ -48,6 +48,8 @@ TEST_CASE("PIV SM authenticated exchange")
             TC_OK);
     REQUIRE(session.finish(parsed, fixture.public_key, workspace) == TC_OK);
     CHECK(session.state() == TC_PIV_SM_READY);
+    CHECK(session.peer_matches(parsed.certificate));
+    CHECK_FALSE(session.peer_matches(fixture.public_key));
     uint8_t header[16] = {0x0c, 0x20, 0, 0x80, 0x80};
     const TC_bytes command_mac[] = {{header, sizeof header}, {nullptr, 0}};
     tiny_crypto::piv_sm_protect_request command = {{nullptr, 0}, {nullptr, 0}, command_mac, 2};
@@ -58,6 +60,7 @@ TEST_CASE("PIV SM authenticated exchange")
     REQUIRE(fixture.command.length == 10);
     CHECK(std::memcmp(tag, fixture.command.data + 2, sizeof tag) == 0);
     CHECK(session.state() == TC_PIV_SM_PENDING);
+    CHECK(session.peer_matches(parsed.certificate));
     const TC_bytes response_mac = {fixture.reply.data, 4};
     tiny_crypto::piv_sm_unprotect_request response = {
         {nullptr, 0}, {fixture.reply.data + 6, 8}, &response_mac, 1};
@@ -66,9 +69,22 @@ TEST_CASE("PIV SM authenticated exchange")
                               plaintext_length, workspace) == TC_OK);
     CHECK(plaintext_length == 0);
     CHECK(session.state() == TC_PIV_SM_READY);
+    session.clear();
+    CHECK_FALSE(session.peer_matches(parsed.certificate));
   }
 }
 #endif
+
+TEST_CASE("PIV SM ciphertext size")
+{
+  size_t length = 99;
+  REQUIRE(tiny_crypto::PIVSM::ciphertext_size(0, length) == TC_OK);
+  CHECK(length == 0);
+  REQUIRE(tiny_crypto::PIVSM::ciphertext_size(16, length) == TC_OK);
+  CHECK(length == 32);
+  CHECK(tiny_crypto::PIVSM::ciphertext_size(SIZE_MAX, length) == TC_ERROR);
+  CHECK(length == 32);
+}
 
 TEST_CASE("PIV SM session lifecycle")
 {

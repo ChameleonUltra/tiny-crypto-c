@@ -16,13 +16,13 @@ fn find<'input>(
     ) -> ffi::TC_TLV_result,
 ) -> Result<Option<&'input [u8]>, Error> {
     let mut found = MaybeUninit::uninit();
-    // Each entry point reads a fixed-width identifier and writes a borrowed span.
+    // SAFETY: Each entry point reads a fixed-width identifier and writes a borrowed span.
     let result = unsafe { lookup(span(input), identifier.as_ptr().cast(), found.as_mut_ptr()) };
     if result == ffi::TC_result_TC_RESULT_END {
         return Ok(None);
     }
     status(result)?;
-    // The native reader initializes the span only on success.
+    // SAFETY: The native reader initializes the span only on success.
     borrowed_span(input, unsafe { found.assume_init() }).map(Some)
 }
 

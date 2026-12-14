@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#[cfg(tc_capability = "piv-card-check")]
+pub mod card_check;
 #[cfg(any(
     tc_capability = "piv-federal-authenticate",
     tc_capability = "twic-nexgen-authenticate-live",
@@ -16,6 +18,7 @@ pub mod legacy_authentication;
 #[cfg(tc_capability = "twic-nexgen-authenticate")]
 pub mod nexgen_authentication;
 #[cfg(tc_piv_sm_link)]
+/// Establish and manage secure messaging on an existing card link.
 pub mod secure;
 #[cfg(any(
     tc_capability = "twic-nexgen-authenticate",
@@ -79,7 +82,9 @@ pub const EXTENDED_COMMAND_SCRATCH_BYTES: usize =
 /// Card interface, used to enforce contactless access rules.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Interface {
+    /// Commands use the physical contact interface.
     Contact,
+    /// Commands use the contactless interface.
     Contactless,
 }
 
@@ -95,10 +100,13 @@ impl Interface {
 /// Interface, APDU limits and exchange budget for one card link.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LinkOptions {
+    /// Physical interface used for this connection.
     pub interface: Interface,
+    /// Length encoding for command APDUs.
     pub format: LengthFormat,
     /// Total transmissions, including GET RESPONSE and retry queries.
     pub exchanges: NonZeroUsize,
+    /// Resource bounds for exchanges on this link.
     pub limits: CardLimits,
     /// Requested response data bytes. The default is 256.
     pub response_bytes: Option<NonZeroU32>,
@@ -160,6 +168,7 @@ impl core::error::Error for CardError {
 pub struct LinkWorkspace(MaybeUninit<sys::TC_PIV_link>);
 
 impl LinkWorkspace {
+    /// Initialize reusable APDU exchange storage.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -209,6 +218,7 @@ struct PaddedPin([u8; sys::TC_PIV_VERIFY_PIN_BYTES as usize]);
 #[cfg(tc_capability = "piv-pin-verify")]
 impl Drop for PaddedPin {
     fn drop(&mut self) {
+        // SAFETY: The owner grants exclusive access to exactly the padded array.
         unsafe { sys::TC_secure_zero(self.0.as_mut_ptr().cast(), self.0.len()) }
     }
 }
@@ -247,10 +257,10 @@ impl<'a, T: Transport> Link<'a, T> {
             interface: options.interface.native(),
             response_ne: options.response_bytes.map_or(0, NonZeroU32::get),
         };
-        // The callback context and scratch stay exclusively borrowed until Drop.
         let native = native_transport(transport);
         #[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link, tc_piv_inventory))]
         let transport = native.context.cast();
+        // SAFETY: The link retains the exclusively borrowed transport and scratch until drop.
         status(unsafe {
             sys::TC_PIV_link_init(workspace.0.as_mut_ptr(), native, &raw, buffer(scratch))
         })?;
@@ -265,6 +275,7 @@ impl<'a, T: Transport> Link<'a, T> {
     #[cfg(any(tc_piv_select, tc_piv_sm_link, tc_piv_key_proof, tc_piv_inventory))]
     fn check(&self, result: sys::TC_PIV_result) -> Result<(), CardError> {
         match result {
+            // SAFETY: The link stays initialized while its card status is read.
             sys::TC_result_TC_RESULT_CARD_STATUS => Err(CardError::Status(unsafe {
                 sys::tc_piv_link_status(self.workspace.0.as_ptr())
             })),
@@ -284,6 +295,7 @@ impl<'a, T: Transport> Link<'a, T> {
     ))]
     fn state(&self) -> sys::TC_PIV_link_info {
         let mut info = MaybeUninit::uninit();
+        // SAFETY: The live link getter fills the entire local info record.
         unsafe {
             sys::tc_piv_link_info_get(self.workspace.0.as_ptr(), info.as_mut_ptr());
             info.assume_init()
@@ -293,6 +305,7 @@ impl<'a, T: Transport> Link<'a, T> {
     #[cfg(tc_capability = "piv-link-state")]
     /// Status of the last completed command when available.
     pub fn last_status(&self) -> Option<NonZeroU16> {
+        // SAFETY: The shared workspace holds the initialized link until drop.
         NonZeroU16::new(unsafe { sys::TC_PIV_link_status(self.workspace.0.as_ptr()) })
     }
 
@@ -356,7 +369,7 @@ impl<'a, T: Transport> Link<'a, T> {
             return Ok(false);
         }
         pending.0 = Some(|result| finish(link, result));
-        // The native driver is paused and the link still exclusively borrows transport.
+        // SAFETY: The native driver is paused and the link still exclusively borrows transport.
         let result = unsafe { exchange.run(&mut *self.transport, send.assume_init()) };
         drop(exchange);
         self.check(pending.0.take().unwrap()(result))?;
@@ -374,6 +387,7 @@ impl<'a, T: Transport> Link<'a, T> {
         let properties_ptr = properties.as_mut_ptr();
         let (data, capacity) = (response.as_mut_ptr(), response.len());
         self.drive(
+            // SAFETY: The response and properties remain exclusively borrowed through drive.
             |link, exchange, send| unsafe {
                 sys::tc_piv_select_begin(
                     link,
@@ -385,6 +399,7 @@ impl<'a, T: Transport> Link<'a, T> {
                     send,
                 )
             },
+            // SAFETY: The exchange has released its write access to the SELECT response.
             |link, outcome| unsafe {
                 let (result, answer) = raw_answer(&outcome);
                 sys::tc_piv_select_finish(
@@ -398,6 +413,7 @@ impl<'a, T: Transport> Link<'a, T> {
                 )
             },
         )?;
+        // SAFETY: Successful SELECT completion initializes the properties record.
         Ok(unsafe { properties.assume_init() })
     }
 
@@ -455,6 +471,7 @@ impl<'a, T: Transport> Link<'a, T> {
         let (object_ptr, wire_ptr) = (object.as_mut_ptr(), wire.as_mut_ptr());
         let (data, capacity) = (response.as_mut_ptr(), response.len());
         self.drive(
+            // SAFETY: The wire descriptor and command bytes stay live throughout the exchange.
             |link, exchange, send| unsafe {
                 sys::tc_piv_get_data_begin(
                     link,
@@ -467,6 +484,7 @@ impl<'a, T: Transport> Link<'a, T> {
                     send,
                 )
             },
+            // SAFETY: Completion reuses the same output pointers after the exchange stops.
             |link, outcome| unsafe {
                 let (result, answer) = raw_answer(&outcome);
                 sys::tc_piv_get_data_finish(
@@ -480,6 +498,7 @@ impl<'a, T: Transport> Link<'a, T> {
                 )
             },
         )?;
+        // SAFETY: Successful GET DATA completion writes the object descriptor.
         let raw = unsafe { object.assume_init() };
         let form = match sys::TC_PIV_object_form::from(raw.form) {
             sys::TC_PIV_object_form_TC_PIV_FORM_CONTAINER => ObjectForm::Container,
@@ -536,6 +555,7 @@ impl<'a, T: Transport> Link<'a, T> {
         let mut output = [0u8; sys::TC_PIV_VERIFY_ANSWER_BYTES as usize];
         let (response, capacity) = (output.as_mut_ptr(), output.len());
         self.drive(
+            // SAFETY: The answer, wire descriptor and response have distinct live storage.
             |link, exchange, send| unsafe {
                 sys::tc_piv_verify_begin(
                     link,
@@ -551,6 +571,7 @@ impl<'a, T: Transport> Link<'a, T> {
                     send,
                 )
             },
+            // SAFETY: The completed exchange lends its response back to the original command.
             |link, outcome| unsafe {
                 let (result, received) = raw_answer(&outcome);
                 sys::tc_piv_verify_finish(
@@ -575,6 +596,7 @@ impl<'a, T: Transport> Link<'a, T> {
     pub fn verify_status(&mut self, reference: Reference) -> Result<Verification, CardError> {
         let mut answer = MaybeUninit::uninit();
         self.verify_command(reference.native(), &[], &mut answer)?;
+        // SAFETY: A successful query fills the reference status.
         Ok(Verification::from_native(unsafe { answer.assume_init() }))
     }
 
@@ -593,6 +615,7 @@ impl<'a, T: Transport> Link<'a, T> {
         let reference = reference.native();
         let minimum = minimum_retries.into();
         let mut answer = MaybeUninit::uninit();
+        // SAFETY: The digit slice and writable answer are disjoint from the active link.
         let checked = unsafe {
             sys::tc_piv_pin_check(
                 self.workspace.0.as_mut_ptr(),
@@ -604,12 +627,15 @@ impl<'a, T: Transport> Link<'a, T> {
         };
         self.check(checked)?;
         self.verify_command(reference, &[], &mut answer)?;
+        // SAFETY: The completed status query has initialized the reference status.
         let query = unsafe { answer.assume_init_ref() };
         if query.verified != 0 {
             return Ok(PinVerification::AlreadyVerified);
         }
+        // SAFETY: The status remains initialized and shared until this check returns.
         self.check(unsafe { sys::tc_piv_pin_retry_check(query, minimum) })?;
         let mut padded = PaddedPin([0; sys::TC_PIV_VERIFY_PIN_BYTES as usize]);
+        // SAFETY: The checked input length fits the native fixed-width PIN buffer.
         unsafe { sys::tc_piv_pin_pad(span(digits), padded.0.as_mut_ptr()) };
         self.verify_command(reference, &padded.0, &mut answer)?;
         Ok(PinVerification::Submitted)
@@ -618,6 +644,7 @@ impl<'a, T: Transport> Link<'a, T> {
 
 impl<T: Transport> Drop for Link<'_, T> {
     fn drop(&mut self) {
+        // SAFETY: The link still exclusively borrows its scratch storage and transport.
         unsafe { sys::TC_PIV_link_clear(self.workspace.0.as_mut_ptr()) };
     }
 }
@@ -626,12 +653,19 @@ impl<T: Transport> Drop for Link<'_, T> {
 #[cfg(tc_capability = "piv-link-state")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LinkInfo {
+    /// Physical interface used for this connection.
     pub interface: Interface,
+    /// Application currently selected on the card.
     pub selected: Option<CardProfile>,
+    /// Whether this link has established PIN verification.
     pub pin_verified: bool,
+    /// Whether the link currently uses secure messaging.
     pub secure_messaging: bool,
+    /// Whether the secure channel was lost during an exchange.
     pub secure_messaging_lost: bool,
+    /// Whether a virtual contact interface is active.
     pub virtual_contact: bool,
+    /// Secure messaging suite advertised by the card.
     pub advertised_suite: Option<u8>,
 }
 
@@ -651,9 +685,13 @@ pub enum ObjectForm {
 #[cfg(tc_piv_data)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DataObject<'a> {
+    /// Framing used for the returned object.
     pub form: ObjectForm,
+    /// Full encoding borrowed from the input.
     pub encoded: &'a [u8],
+    /// Value borrowed from the original encoding.
     pub value: &'a [u8],
+    /// Two-byte response status SW1 and SW2, with SW1 in the high byte.
     pub status_word: u16,
 }
 
@@ -661,7 +699,9 @@ pub struct DataObject<'a> {
 #[cfg(tc_capability = "piv-verify-status")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Reference {
+    /// Cardholder PIN verification.
     Pin(PinReference),
+    /// Reference data for virtual contact pairing.
     PairingCode,
 }
 
@@ -679,8 +719,13 @@ impl Reference {
 #[cfg(tc_capability = "piv-verify-status")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Verification {
+    /// Reference verification succeeded.
     Verified,
-    Unverified { retries: Option<u8> },
+    /// Reference verification has yet to succeed.
+    Unverified {
+        /// Attempts left, or `None` when the card omitted the count.
+        retries: Option<u8>,
+    },
 }
 
 #[cfg(tc_capability = "piv-verify-status")]
@@ -700,6 +745,8 @@ impl Verification {
 #[cfg(tc_capability = "piv-pin-verify")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PinVerification {
+    /// The existing verification state satisfied this request.
     AlreadyVerified,
+    /// Reference data was submitted to the card.
     Submitted,
 }

@@ -1,0 +1,9 @@
+schema=1
+label=PR-10
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796755636
+identification=signed and unsigned TWIC CHUID agree; TSA Legacy entry differs only in system code

@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-/* The cipher of the master key, which is also the cipher of the derived key.
+/** The cipher of the master key, which is also the cipher of the derived key.
  * An algorithm whose cipher is compiled out returns TC_ERROR. */
 typedef enum {
   TC_AN10922_AES128 = 1,    /* 16-byte master and derived keys. */
@@ -31,7 +31,7 @@ typedef enum {
 #define TC_AN10922_AES128_INPUT_MAX 31
 #define TC_AN10922_TDEA_INPUT_MAX 15
 
-/* Derive a card key from master_key and the diversification input, which
+/** Derive a card key from master_key and the diversification input, which
  * the application builds from the card UID, application identifier and
  * system identifier (AN10922 section 2.1). Each part of the derived key is
  * CMAC over a constant byte, input and 0x80 padding to two blocks, with K2

@@ -36,7 +36,7 @@ impl Fascn {
     #[cfg(tc_capability = "fascn-read")]
     pub fn decode(bytes: &[u8]) -> Result<Self, Error> {
         let mut fields = MaybeUninit::uninit();
-        // The decoder initializes the fields only on success.
+        // SAFETY: The decoder initializes the fields only on success.
         let fields = unsafe {
             status(ffi::TC_FASCN_read(crate::span(bytes), fields.as_mut_ptr()))?;
             fields.assume_init()
@@ -58,7 +58,7 @@ impl Fascn {
     #[cfg(tc_capability = "fascn-write")]
     pub fn encode(&self) -> Result<[u8; 25], Error> {
         let mut output = [0; 25];
-        // The native writer gets exactly 25 disjoint output bytes.
+        // SAFETY: The native writer gets exactly 25 disjoint output bytes.
         unsafe {
             status(ffi::TC_FASCN_write(
                 &self.native(),

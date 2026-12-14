@@ -147,6 +147,67 @@ fn optional_evidence_accepts_a_gap_and_rejects_bad_evidence() {
     index
         .push_der(&issuer_crl, LIMITS, &mut parser, &mut 10_000_000)
         .unwrap();
+    #[cfg(tc_capability = "cms-validation")]
+    {
+        use tiny_crypto_rust::validation::{Capacity, Context, Profile, Storage, Workspace};
+        let capacity = Capacity::preset(Profile::Desktop).unwrap();
+        let mut arena: Vec<_> = (0..capacity.storage_len().unwrap())
+            .map(|_| Storage::new())
+            .collect();
+        let mut workspace = Workspace::new(&capacity, &mut arena).unwrap();
+        let context = Context::new(
+            source,
+            &index,
+            policy(EvidencePolicy::WhenAvailable),
+            Default::default(),
+        )
+        .unwrap();
+        let mut verifier = |signed: SignatureInput<'_>,
+                            key: &tiny_crypto_rust::x509::PublicKey<'_>,
+                            budget: &mut SignatureBudget| match signed {
+            SignatureInput::Message(message) => verify.verify_message(message, key, budget),
+            SignatureInput::Digest(_) => panic!("both CRLs are DER"),
+        };
+        #[cfg(tc_capability = "piv-card-certificate-validation")]
+        {
+            use tiny_crypto_rust::piv::{
+                card_certificate_validation::Request,
+                certificate_profile::{Profile as CardProfile, Usage},
+            };
+            context
+                .validate_certificate(
+                    &good,
+                    &mut workspace,
+                    &mut SignatureBudget::new(10_000_000),
+                    &mut verifier,
+                )
+                .unwrap();
+            let piv = Usage::PivAuthentication {
+                card_guid: &[0; 16],
+            };
+            // The PKITS path is trusted. The leaf lacks the card EKU and identifiers.
+            for (der, usage, expected) in [
+                (&good, Usage::CardAuthentication, Error::Invalid),
+                (&good, piv, Error::Invalid),
+                (&revoked, piv, Error::Revoked),
+            ] {
+                let result = context.validate_card_certificate(
+                    Request::new(der, CardProfile::Piv, usage),
+                    &mut workspace,
+                    &mut SignatureBudget::new(10_000_000),
+                    &mut verifier,
+                );
+                assert_eq!(result.unwrap_err(), expected);
+            }
+        }
+        let result = context.validate_certificate(
+            &revoked,
+            &mut workspace,
+            &mut SignatureBudget::new(10_000_000),
+            &mut verifier,
+        );
+        assert!(matches!(result, Err(Error::Revoked)), "{result:?}");
+    }
     let (listed, _) = authenticate!(&index, &revoked, EvidencePolicy::WhenAvailable, 10_000_000);
     assert!(
         matches!(

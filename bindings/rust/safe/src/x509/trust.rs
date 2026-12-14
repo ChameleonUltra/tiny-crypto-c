@@ -59,9 +59,13 @@ pub struct Scratch<
     const DEPTH: usize,
     const POLICIES: usize,
 > {
+    /// Certificate path validation workspace.
     pub validation: &'work mut PathWorkspace<'arena>,
+    /// Scratch storage for exploring candidate paths.
     pub search: &'work mut SearchWorkspace<DEPTH>,
+    /// Caller storage retaining the selected certificate path.
     pub held_path: &'work mut [CertificateDer<'input>],
+    /// Workspace for checking revocation of the selected path.
     pub revocation: &'work mut revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>,
 }
 
@@ -71,7 +75,10 @@ pub enum Evidence {
     /// Applicable current evidence covered every checked path member.
     Covered,
     /// No applicable current evidence covered this path member.
-    Missing { certificate_index: usize },
+    Missing {
+        /// Zero-based position in the certificate path.
+        certificate_index: usize,
+    },
 }
 
 /// A certificate accepted by the configured path and revocation policies.
@@ -207,6 +214,22 @@ impl<'input> Context<'input> {
         Self::new_with_source(SourceRef::callback(source), crls, policy)
     }
 
+    #[cfg(tc_capability = "cms-validation")]
+    pub(crate) fn set_crl_order(&mut self, order: revocation::OrderPolicy) {
+        self.policy.revocation.order_policy = order;
+    }
+
+    #[cfg(tc_capability = "cms-validation")]
+    pub(crate) fn validation_inputs(
+        &self,
+    ) -> (
+        SourceRef<'input>,
+        &'input Index<'input, 'input>,
+        Policy<'input>,
+    ) {
+        (self.source, self.crls, self.policy)
+    }
+
     fn new_with_source(
         source: SourceRef<'input>,
         crls: &'input Index<'input, 'input>,
@@ -286,7 +309,7 @@ impl<'input> Context<'input> {
     where
         'input: 'der,
     {
-        // An empty overlay leaves the target constraints intact.
+        // SAFETY: An empty overlay leaves the target constraints intact.
         unsafe {
             self.authenticate_with_policy(
                 der,
@@ -330,7 +353,7 @@ impl<'input> Context<'input> {
     where
         'input: 'der,
     {
-        // An empty overlay leaves the target constraints intact.
+        // SAFETY: An empty overlay leaves the target constraints intact.
         unsafe {
             self.authenticate_with_policy(
                 der,
@@ -384,7 +407,7 @@ impl<'input> Context<'input> {
         {
             return Err(Error::Limit);
         }
-        // The caller holds the target DER and supplies a target-only policy overlay.
+        // SAFETY: The caller holds the target DER and supplies a target-only policy overlay.
         let (found, anchor) = unsafe {
             super::path::discover::discover_with_budget(
                 der,

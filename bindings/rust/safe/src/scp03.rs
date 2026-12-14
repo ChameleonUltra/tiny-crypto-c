@@ -6,13 +6,15 @@
 //! Each stage borrows the caller's session storage exclusively and clears its
 //! native key material on drop.
 
+pub mod primitives;
+
 #[cfg(tc_capability = "scp03-host-core")]
 use crate::apdu::{Channel, SecureExchangeScratch, Transport};
 use crate::{
     apdu::{command_from_scp, scp_command_parts, Command, Response},
     buffer, span, status, Error,
 };
-use core::mem::{size_of, MaybeUninit};
+use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 pub use crate::scp::KeyWidth;
@@ -57,11 +59,17 @@ pub struct PendingCardResponse<'a>(Storage<'a>);
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum SecurityLevel {
+    /// No command or response protection requested.
     None = 0x00,
+    /// Authenticate commands.
     CommandMac = 0x01,
+    /// Authenticate and encrypt commands.
     CommandEncryption = 0x03,
+    /// Authenticate both commands and responses.
     CommandAndResponseMac = 0x11,
+    /// Encrypt commands and authenticate both directions.
     CommandEncryptionAndResponseMac = 0x13,
+    /// Authenticate and encrypt both directions.
     CommandAndResponseEncryption = 0x33,
 }
 
@@ -69,7 +77,9 @@ pub enum SecurityLevel {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum ResponseProtection {
+    /// Authenticate the response with a MAC.
     Mac = 0x10,
+    /// Authenticate and encrypt the response.
     MacAndEncryption = 0x30,
 }
 
@@ -89,11 +99,13 @@ impl<'a> Challenges<'a> {
     }
 
     #[cfg(tc_capability = "scp03-s8")]
+    /// Pair the eight-byte challenges from one SCP03 exchange.
     pub fn s8(host: &'a [u8; 8], card: &'a [u8; 8]) -> Self {
         Self { host, card }
     }
 
     #[cfg(tc_capability = "scp03-s16")]
+    /// Pair the sixteen-byte challenges from one SCP03 exchange.
     pub fn s16(host: &'a [u8; 16], card: &'a [u8; 16]) -> Self {
         Self { host, card }
     }
@@ -120,11 +132,20 @@ impl Configuration<'_> {
     }
 }
 
-/// Storage in u64 words for a compiled AES key width.
+/// Native session size and alignment in bytes, or None for an unavailable width.
+pub fn storage_layout(width: KeyWidth) -> Option<core::alloc::Layout> {
+    // SAFETY: Both queries take only scalar arguments.
+    unsafe {
+        crate::scp::session_layout(
+            sys::TC_SCP03_session_size(width.bytes()),
+            sys::TC_SCP03_session_alignment(),
+        )
+    }
+}
+
+/// Required u64 words, or None if the width or slice alignment is unsupported.
 pub fn storage_words(width: KeyWidth) -> Option<usize> {
-    // SAFETY: This query has no pointer arguments.
-    let bytes = unsafe { sys::TC_SCP03_session_size(width.bytes()) };
-    (bytes != 0).then(|| bytes.div_ceil(size_of::<u64>()))
+    crate::scp::session_words(storage_layout(width)?)
 }
 
 struct Storage<'a>(&'a mut [u64]);
@@ -230,6 +251,7 @@ impl Card {
                 cryptogram.as_mut_ptr(),
             )
         })?;
+        // SAFETY: The successful command writes the descriptor. Its length is checked below.
         let length = unsafe { cryptogram.assume_init() }.length;
         let data = output.get(..length).ok_or(Error::NativeFailure)?;
         Ok((CardHandshake(storage), data))

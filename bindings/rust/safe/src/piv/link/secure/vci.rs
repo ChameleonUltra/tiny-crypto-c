@@ -11,15 +11,20 @@ pub const DISCOVERY_RESPONSE_BYTES: usize =
 /// The card's authenticated virtual contact interface policy.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum VciPolicy {
+    /// Virtual contact cannot be established.
     Unavailable,
+    /// The card requires a pairing code before virtual contact.
     PairingRequired,
+    /// Establish virtual contact when the card permits it without pairing.
     WithoutPairing,
 }
 
 /// How the virtual contact interface was opened.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum VciMode {
+    /// Establish virtual contact using the pairing code.
     Paired,
+    /// Establish virtual contact when the card permits it without pairing.
     WithoutPairing,
 }
 
@@ -64,6 +69,7 @@ impl<'secure, 'link, T: Transport> ProtectedLink<'secure, 'link, T> {
         let profile = sys::TC_PIV_discovery_profile_TC_PIV_DISCOVERY_PIV;
         let (data, capacity) = (response.as_mut_ptr(), response.len());
         self.link.drive(
+            // SAFETY: The discovery buffer and output remain exclusively lent through completion.
             |link, exchange, send| unsafe {
                 sys::tc_piv_discovery_begin(
                     link,
@@ -75,6 +81,7 @@ impl<'secure, 'link, T: Transport> ProtectedLink<'secure, 'link, T> {
                     send,
                 )
             },
+            // SAFETY: The driver has finished writing and the original discovery storage remains live.
             |link, outcome| unsafe {
                 let (result, answer) = super::super::raw_answer(&outcome);
                 sys::tc_piv_discovery_finish(
@@ -91,6 +98,7 @@ impl<'secure, 'link, T: Transport> ProtectedLink<'secure, 'link, T> {
         // The descriptor borrows the response scratch for 'read.
         Ok(VciDiscovery {
             protected: self,
+            // SAFETY: Successful discovery initialized this descriptor with spans into the held response.
             discovery: unsafe { discovery.assume_init() },
             response: PhantomData,
         })
@@ -98,6 +106,7 @@ impl<'secure, 'link, T: Transport> ProtectedLink<'secure, 'link, T> {
 }
 
 impl<T: Transport> VciDiscovery<'_, '_, '_, T> {
+    /// Return the pairing requirement from the discovery object.
     pub fn policy(&self) -> VciPolicy {
         let policy = u32::from(self.discovery.policy);
         if policy & sys::TC_PIV_POLICY_VCI == 0 {
@@ -121,6 +130,7 @@ impl<T: Transport> VciDiscovery<'_, '_, '_, T> {
         let code: &[u8] = pairing_code.map_or(&[], |digits| digits.as_slice());
         let mut needs_pairing = 0;
         let link = &mut self.protected.link;
+        // SAFETY: The discovery response stays borrowed and mode has a dedicated output slot.
         let result = unsafe {
             sys::tc_piv_vci_prepare(
                 link.workspace.0.as_mut_ptr(),
@@ -135,15 +145,18 @@ impl<T: Transport> VciDiscovery<'_, '_, '_, T> {
             let mut state = MaybeUninit::uninit();
             let state = state.as_mut_ptr();
             link.drive(
+                // SAFETY: The pairing state and immutable code live through the exchange.
                 |link, exchange, send| unsafe {
                     sys::tc_piv_pairing_begin(link, span(code), state, exchange, send)
                 },
+                // SAFETY: The completed exchange and the original pairing state are still live.
                 |link, outcome| unsafe {
                     let (result, answer) = super::super::raw_answer(&outcome);
                     sys::tc_piv_pairing_finish(link, out, state, result, answer)
                 },
             )?;
         }
+        // SAFETY: Either preparation or successful pairing wrote the selected mode.
         match unsafe { mode.assume_init() } {
             sys::TC_PIV_vci_mode_TC_PIV_VCI_PAIRED => Ok(VciMode::Paired),
             sys::TC_PIV_vci_mode_TC_PIV_VCI_WITHOUT_PAIRING => Ok(VciMode::WithoutPairing),

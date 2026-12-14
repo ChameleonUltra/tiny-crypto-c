@@ -35,7 +35,11 @@ python3 -m pip install pre-commit==4.6.2
 pre-commit install
 ```
 
-The hook formats staged first-party C and C++ files with clang-format 22.1.8 and Markdown with
+The commit message hook checks Git author and committer identities and co-author
+credits. Record AI assistance in the message body. CI checks every commit reachable
+from the proposed merge, including side branches.
+
+The formatting hook formats staged first-party C and C++ files with clang-format 22.1.8 and Markdown with
 mdformat 1.0.0 and its GitHub Flavored Markdown plugin. It also fixes trailing whitespace and final
 newlines in project text files. Stage its edits and commit again. To format C or C++ files by hand,
 use the same version.
@@ -51,10 +55,15 @@ Run the read-only CI formatting check.
 pre-commit run --all-files --hook-stage manual
 ```
 
+Use `make check` for quick feedback and `make verify` to include affected tests.
+For a staged change, `make verify-staged` prints the author and committer and checks that
+the working tree matches the index. For AI-assisted commits, add `MESSAGE=/path/to/message`
+to check the disclosure in the proposed commit body.
+
 Run `make test` while developing. Before submitting or marking a pull request ready, run
 both full host suites. Use `make test-full` for C and C++ and run the
 [extended Rust suite](docs/rust-testing.md#run-the-extended-tests). For FFI changes, run the
-[installed ABI smoke tests](docs/ffi.md#interop-examples) in both configurations. Record the
+[installed ABI smoke tests](docs/ffi.md#interop-examples) in enabled, disabled and full configurations. Record the
 commands and results in the pull request. Routine CI runs the fast checks. The pre-release
 workflow runs the extended and sanitizer suites. [Testing guide](docs/testing.md)
 

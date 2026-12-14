@@ -4,20 +4,40 @@
 
 # OSDP Secure Channel cryptography
 
-A Control Panel (ACU) and Peripheral Device (PD) use a shared 16-byte Secure Channel
-Base Key (SCBK). This library derives session keys, verifies the handshake proofs,
+In an Open Supervised Device Protocol (OSDP) installation, an access control unit (ACU) talks
+to a peripheral device (PD), such as a card reader. They share a 16-byte Secure Channel Base
+Key (SCBK). This library derives session keys, verifies the handshake proofs,
 and protects payloads. The application handles the wire format, address and sequence
 fields, link checks, peer limits, retransmission, and provisioning.
 
-Enable `TINY_CRYPTO_ENABLE_OSDP_SC=ON` with AES, and include `<tiny_crypto/osdp_sc.h>`.
-C++ uses `<tiny_crypto/osdp_sc.hpp>`. Safe Rust exposes the module through the
-`osdp-sc` feature. The installed C ABI and full-profile .NET binding provide the
-same detached operations. [Installed ABI and .NET](ffi.md#osdp-secure-channel)
+In [Tiny-Crypto-C](README-C.md), enable AES and `TINY_CRYPTO_ENABLE_OSDP_SC=ON`.
+Include `<tiny_crypto/osdp_sc.h>` in C or `<tiny_crypto/osdp_sc.hpp>` in C++.
+[Tiny-Crypto-Rust](rust.md) uses the `osdp-sc` feature.
+[Tiny-Crypto-Python](python.md#osdp-secure-channel) and
+[OpenPhysical.TinyCryptoNet](ffi.md#osdp-secure-channel) use the installed host ABI.
+The full profile includes the detached operations.
 
 The native implementation uses caller-owned storage and needs no heap or transport
-callbacks. With runtime AES S-box tables, initialize them before the first session
-with `TC_AES_init_sbox()` in C or C++ or `tiny_crypto_rust::initialize_aes_sbox()`
-in Rust. Initialize them once during exclusive startup.
+callbacks. If you select runtime AES S-box tables, initialize them once during
+exclusive startup, before the first session. Call `TC_AES_init_sbox()` in C or C++
+or `tiny_crypto_rust::initialize_aes_sbox()` in Rust.
+
+## Results
+
+C and C++ return `TC_OSDP_SC_result`. Compare by name. The host ABI translates each outcome
+for Python and .NET. Safe Rust exposes `osdp_sc::Error` on failure.
+
+| Native result         | Host ABI          | Safe Rust        |
+| --------------------- | ----------------- | ---------------- |
+| `TC_OSDP_SC_OK`       | `TC_FFI_OK`       | `Ok`             |
+| `TC_OSDP_SC_ARGUMENT` | `TC_FFI_ARGUMENT` | `Argument`       |
+| `TC_OSDP_SC_LIMIT`    | `TC_FFI_LIMIT`    | `BufferTooSmall` |
+| `TC_OSDP_SC_STATE`    | `TC_FFI_STATE`    | `State`          |
+| `TC_OSDP_SC_AUTH`     | `TC_FFI_AUTH`     | `Authentication` |
+
+A short output allows a retry with more space. A state error means the requested operation
+cannot run in the current phase. Authentication failure clears the session. Start a fresh
+handshake before sending or receiving more protected data.
 
 ## Establish a session
 

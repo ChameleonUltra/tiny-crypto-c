@@ -66,7 +66,7 @@ impl<'entropy> Drbg<'entropy> {
             fill: Some(fill::<R>),
             context: (entropy as *mut R).cast(),
         };
-        // C stores the external entropy pointer. Moving the generator leaves that
+        // SAFETY: C stores the external entropy pointer. Moving the generator leaves that
         // pointer valid because the source stays exclusively borrowed.
         status(unsafe {
             sys::TC_DRBG_instantiate(
@@ -87,6 +87,7 @@ impl<'entropy> Drbg<'entropy> {
     ///
     /// An entropy failure leaves the generator available for retry.
     pub fn reseed(&mut self, additional: &[u8]) -> Result<(), Error> {
+        // SAFETY: The source remains exclusively borrowed and C consumes additional input inline.
         status(unsafe { sys::TC_DRBG_reseed(self.state.as_mut_ptr(), span(additional)) })
     }
 
@@ -100,6 +101,7 @@ impl<'entropy> Drbg<'entropy> {
         additional: &[u8],
         prediction_resistance: PredictionResistance,
     ) -> Result<(), Error> {
+        // SAFETY: The state and output have exclusive, disjoint borrows during generation.
         status(unsafe {
             sys::TC_DRBG_generate(
                 self.state.as_mut_ptr(),
@@ -113,12 +115,14 @@ impl<'entropy> Drbg<'entropy> {
 
 impl Drop for Drbg<'_> {
     fn drop(&mut self) {
+        // SAFETY: Drop owns the state and the entropy borrow lasts through cleanup.
         unsafe { sys::TC_DRBG_uninstantiate(self.state.as_mut_ptr()) };
     }
 }
 
 impl Entropy for Drbg<'_> {
     fn fill(&mut self, output: &mut [u8]) -> Result<(), EntropyError> {
+        // SAFETY: The callback receives the owned state and the exact writable output range.
         if unsafe {
             sys::TC_DRBG_random(
                 self.state.as_mut_ptr().cast(),
@@ -139,7 +143,7 @@ unsafe extern "C" fn fill<R: Entropy>(
     output: *mut u8,
     length: usize,
 ) -> sys::TC_status {
-    // Instantiation retains the exclusive borrow; each callback gets its own buffer.
+    // SAFETY: Instantiation retains the exclusive borrow; each callback gets its own buffer.
     unsafe { crate::execution::fill_entropy(&mut *context.cast::<R>(), output, length) }
 }
 

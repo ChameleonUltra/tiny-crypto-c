@@ -8,7 +8,7 @@
 
 TC_TLV_result tc_tlv_check_profile(TC_TLV_profile profile)
 {
-  if (profile < TC_TLV_DER || profile > TC_TLV_ISO7816_PAD_ZERO_FF)
+  if (!tc_tlv_valid_profile(profile))
     return TC_TLV_ARGUMENT;
 #if !TC_TLV_ENABLE_BER
   if (profile == TC_TLV_BER)
@@ -239,24 +239,22 @@ TC_TLV_result tc_tlv_reader_init(TC_TLV_reader* reader, TC_bytes input, TC_TLV_p
   return TC_TLV_OK;
 }
 
+static int tlv_span_contains(TC_bytes input, TC_bytes span)
+{
+  /* Compare by offset so the containment test never forms an out-of-range pointer. */
+  if (!input.data || !span.data || (uintptr_t)span.data < (uintptr_t)input.data)
+    return 0;
+  const uintptr_t offset = (uintptr_t)span.data - (uintptr_t)input.data;
+  return offset <= input.length && span.length <= input.length - offset;
+}
+
 TC_TLV_result tc_tlv_reader_child(TC_TLV_reader* child, const TC_TLV_reader* parent,
                                   const TC_TLV_element* element)
 {
   TC_TLV_reader r;
-  const uint8_t* start;
-  size_t offset;
   if (!child || !parent || !element || (!parent->input.data && parent->input.length) ||
-      (!element->value.data && element->value.length))
+      (element->value.length && !tlv_span_contains(parent->input, element->value)))
     return TC_TLV_ARGUMENT;
-  /* Compare by offset so the containment test never forms an out-of-range pointer. */
-  start = parent->input.data;
-  if (element->value.length) {
-    if ((uintptr_t)element->value.data < (uintptr_t)start)
-      return TC_TLV_ARGUMENT;
-    offset = (size_t)((uintptr_t)element->value.data - (uintptr_t)start);
-    if (offset > parent->input.length || element->value.length > parent->input.length - offset)
-      return TC_TLV_ARGUMENT;
-  }
   /* root stays zero. ISO/IEC 7816-4:2020 section 6.4: a template is nested DOs
    * without padding. */
   memset(&r, 0, sizeof r);
@@ -337,6 +335,10 @@ TC_TLV_result TC_TLV_reader_child(TC_TLV_reader* child, const TC_TLV_reader* par
       return result;
   }
 #endif
+  if (!parent || !element || !element->header.constructed || element->header.indefinite ||
+      !element->encoded.length || !tlv_span_contains(parent->input, element->encoded) ||
+      !tlv_span_contains(element->encoded, element->value))
+    return TC_TLV_ARGUMENT;
   return tc_tlv_reader_child(child, parent, element);
 }
 

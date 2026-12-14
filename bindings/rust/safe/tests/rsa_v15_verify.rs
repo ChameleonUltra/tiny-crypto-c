@@ -65,6 +65,7 @@ macro_rules! verify_cases {
                 let prepared = PreparedPublicKey::prepare(&key, &mut cache, &mut prepare_scratch, &mut budget).unwrap();
                 assert_eq!(budget.remaining(), 0);
                 let required = $digest::verify_prepared_work(&prepared);
+                assert_eq!(required, prepared.public_work() + $n);
                 #[cfg(tc_capability = $ordinary)]
                 assert!(required < $digest::verify_work(&key));
                 let mut budget = WorkBudget::new(required);

@@ -127,6 +127,12 @@ TC_TEST(repertoire)
   munit_assert_true(tc_unicode_mark(0x903));
   munit_assert_true(tc_unicode_mark(0x301));
   munit_assert_true(tc_unicode_mark(0x20dd));
+  munit_assert_true(tc_unicode_mark(0x94e));
+  munit_assert_true(tc_unicode_mark(0x94f));
+  munit_assert_false(tc_unicode_mark(0x5bd));
+  munit_assert_true(tc_unicode_allowed(0x5bd));
+  munit_assert_false(tc_unicode_allowed(0x94e));
+  munit_assert_false(tc_unicode_allowed(0x94f));
   munit_assert_false(tc_unicode_mark(0x904));
   munit_assert_false(tc_unicode_mark(0x20));
   munit_assert_false(tc_unicode_mark(0x110000));
@@ -464,14 +470,14 @@ TC_TEST(preparation_oracle)
   char input_hex[513], expected_hex[8193];
   uint8_t input[256], expected[4096];
   uint32_t output[1024];
-  size_t total, count = 0;
+  size_t total, count = 0, accepted = 0, rejected = 0;
   int status, fields;
   unsigned tag;
   munit_assert_not_null(path);
   file = fopen(path, "r");
   munit_assert_not_null(file);
   munit_assert_int(fscanf(file, "%zu", &total), ==, 1);
-  munit_assert_size(total, >, 0);
+  munit_assert_size(total, ==, 27023);
   while ((fields = fscanf(file, "%u %d %512s %8192s", &tag, &status, input_hex, expected_hex)) ==
          4) {
     TC_bytes value;
@@ -487,6 +493,7 @@ TC_TEST(preparation_oracle)
       munit_errorf("preparation case %zu, tag %u: expected %d, got %d", count, tag, status,
                    (int)result);
     if (result == TC_TLV_OK) {
+      ++accepted;
       munit_assert_size(written, ==, expected_bytes / 4);
       for (i = 0; i < written; ++i) {
         uint32_t point = ((uint32_t)expected[4 * i] << 24) | ((uint32_t)expected[4 * i + 1] << 16) |
@@ -495,14 +502,20 @@ TC_TEST(preparation_oracle)
           munit_errorf("preparation case %zu, scalar %zu: expected %x, got %x", count, i,
                        (unsigned)point, (unsigned)output[i]);
       }
-    } else
+    } else {
+      munit_assert_int(result, ==, TC_TLV_INVALID);
+      munit_assert_size(expected_bytes, ==, 0);
       munit_assert_size(written, ==, SIZE_MAX);
+      ++rejected;
+    }
     ++count;
   }
   munit_assert_int(fields, ==, EOF);
   munit_assert_int(ferror(file), ==, 0);
   munit_assert_int(fclose(file), ==, 0);
   munit_assert_size(count, ==, total);
+  munit_assert_size(accepted, ==, 25150);
+  munit_assert_size(rejected, ==, 1873);
   return MUNIT_OK;
 }
 

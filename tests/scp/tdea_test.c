@@ -7,6 +7,8 @@
  * option values and state transitions exercised below. */
 #include <tiny_crypto/scp.h>
 #include "../../src/internal.h"
+#include "../../src/iso9797_internal.h"
+#include "../../src/scp_tdea_internal.h"
 #include "munit.h"
 #include "test_util.h"
 #include <string.h>
@@ -112,6 +114,23 @@ static void authenticate_scp01(TC_SCP01_session* host_session, TC_SCP01_session*
   const TC_buffer output = {data, sizeof data};
   munit_assert_int(TC_SCP01_host_external_command(host_session, 0x84, level, output, &auth), ==,
                    TC_SCP_INVALID);
+  munit_assert_int(TC_SCP01_host_external_finish(host_session, 0x6985), ==, TC_SCP_INVALID);
+  munit_assert_int(host_session->state, ==, TC_SCP_SESSION_INITIALIZED);
+  munit_assert_int(
+      TC_SCP01_session_authenticate_peer(host_session, (TC_bytes){scp01_card_cryptogram, 7}), ==,
+      TC_SCP_ARGUMENT);
+  munit_assert_int(host_session->state, ==, TC_SCP_SESSION_INITIALIZED);
+  TC_SCP01_session mismatch = *host_session;
+  TC_SCP_TDEA_workspace scratch = {0};
+  mismatch.workspace = &scratch;
+  uint8_t altered[8];
+  memcpy(altered, scp01_card_cryptogram, sizeof altered);
+  altered[0] ^= 1;
+  munit_assert_int(TC_SCP01_session_authenticate_peer(&mismatch, (TC_bytes){altered, 8}), ==,
+                   TC_SCP_INVALID);
+  munit_assert_int(mismatch.state, ==, TC_SCP_SESSION_ABORTED);
+  munit_assert_memory_equal(sizeof mismatch.keys, (uint8_t[sizeof mismatch.keys]){0},
+                            &mismatch.keys);
   munit_assert_int(
       TC_SCP01_session_authenticate_peer(host_session, (TC_bytes){scp01_card_cryptogram, 8}), ==,
       TC_SCP_OK);
@@ -158,6 +177,23 @@ static void authenticate_scp02(TC_SCP02_session* host_session, TC_SCP02_session*
   const uint8_t level = TC_SCP_SECURITY_C_MAC | TC_SCP_SECURITY_C_ENCRYPTION;
   munit_assert_int(TC_SCP02_host_external_command(host_session, cla, level, output, &auth), ==,
                    TC_SCP_INVALID);
+  munit_assert_int(TC_SCP02_host_external_finish(host_session, 0x6985), ==, TC_SCP_INVALID);
+  munit_assert_int(host_session->state, ==, TC_SCP_SESSION_INITIALIZED);
+  munit_assert_int(
+      TC_SCP02_session_authenticate_peer(host_session, (TC_bytes){card_cryptogram02, 7}), ==,
+      TC_SCP_ARGUMENT);
+  munit_assert_int(host_session->state, ==, TC_SCP_SESSION_INITIALIZED);
+  TC_SCP02_session mismatch = *host_session;
+  TC_SCP_TDEA_workspace scratch = {0};
+  mismatch.workspace = &scratch;
+  uint8_t altered[8];
+  memcpy(altered, card_cryptogram02, sizeof altered);
+  altered[0] ^= 1;
+  munit_assert_int(TC_SCP02_session_authenticate_peer(&mismatch, (TC_bytes){altered, 8}), ==,
+                   TC_SCP_INVALID);
+  munit_assert_int(mismatch.state, ==, TC_SCP_SESSION_ABORTED);
+  munit_assert_memory_equal(sizeof mismatch.keys, (uint8_t[sizeof mismatch.keys]){0},
+                            &mismatch.keys);
   munit_assert_int(
       TC_SCP02_session_authenticate_peer(host_session, (TC_bytes){card_cryptogram02, 8}), ==,
       TC_SCP_OK);
@@ -853,6 +889,25 @@ TC_TEST(scp02_overlap_tamper_and_zeroization)
   return MUNIT_OK;
 }
 
+TC_TEST(method2_padding_arguments)
+{
+  const TC_bytes input = {sequence, sizeof sequence}, invalid = {NULL, 1};
+  uint8_t block[8] = {0x42};
+  const uint8_t unchanged[8] = {0x42}, expected[8] = {0x42, 0, 1, 0x80};
+  const TC_buffer out = {block, sizeof block};
+  size_t written = 19;
+  munit_assert_int(tc_scp_pad80(input, out, 1, NULL), ==, TC_ERROR);
+  munit_assert_int(tc_scp_pad80(invalid, out, 1, &written), ==, TC_ERROR);
+  munit_assert_int(tc_scp_pad80(input, out, 6, &written), ==, TC_ERROR);
+  munit_assert_int(tc_scp_pad80(input, out, SIZE_MAX, &written), ==, TC_ERROR);
+  munit_assert_size(written, ==, 19);
+  munit_assert_memory_equal(sizeof block, block, unchanged);
+  munit_assert_int(tc_scp_pad80(input, out, 1, &written), ==, TC_OK);
+  munit_assert_size(written, ==, sizeof block);
+  munit_assert_memory_equal(sizeof block, block, expected);
+  return MUNIT_OK;
+}
+
 TC_TEST(method2_padding_candidate)
 {
   uint8_t block[16] = {0};
@@ -877,6 +932,8 @@ TC_TEST(method2_padding_candidate)
 int main(int argc, char* argv[])
 {
   static MunitTest tests[] = {
+      {"/method2_padding_arguments", method2_padding_arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/method2_padding_candidate", method2_padding_candidate, NULL, NULL, MUNIT_TEST_OPTION_NONE,
        NULL},
       {"/scp01_independent_known_answer", scp01_independent_known_answer, NULL, NULL,

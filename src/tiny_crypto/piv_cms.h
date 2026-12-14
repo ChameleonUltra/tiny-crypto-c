@@ -15,6 +15,7 @@
 extern "C" {
 #endif
 
+/** Identifies which card object supplies the signed CMS content. */
 typedef enum {
   TC_PIV_CMS_CHUID,
   TC_PIV_CMS_BIOMETRIC,
@@ -22,6 +23,7 @@ typedef enum {
   TC_PIV_CMS_BIOMETRIC_FIPS201_1,
   TC_PIV_CMS_SECURITY
 } TC_PIV_CMS_kind;
+/** Parsed CMS fields and object-specific values used to verify a card object's signature. */
 typedef struct {
   TC_CMS_signed_data envelope;
   TC_CMS_signer_info signer;
@@ -30,7 +32,7 @@ typedef struct {
 } TC_PIV_CMS_object;
 
 #if TC_PIV_NEEDS_CMS
-/* Read a single-signer PIV or TWIC CMS profile.
+/** Read a single-signer PIV or TWIC CMS profile.
  * - CHUID: SP 800-73-5 Part 1 section 3.1.2.1. Detached content, one
  *   embedded certificate and a version 1 signer.
  * - BIOMETRIC: SP 800-76-2 section 9.3. Detached content, an optional
@@ -44,9 +46,10 @@ typedef struct {
  * type attributes, the signer's digest listed in digestAlgorithms and, except
  * SECURITY, a pivSigner-DN attribute. policy selects the envelope and
  * attribute encodings and the attribute handling. attribute_oids must be
- * TC_CMS_ATTRIBUTE_OIDS_PIV or TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC and also
- * selects the content-type identifiers. PIV_TWIC accepts either identifier of
- * each TWIC Part 2 v5 section 6 pair when TC_ENABLE_TWIC or TC_PIV_CMS_TWIC_OIDS is set.
+ * TC_CMS_ATTRIBUTE_OIDS_PIV or TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC. PIV_TWIC also
+ * accepts the TWIC FASC-N attribute from TWIC Part 2 v5 and v11 section 6 when
+ * TC_ENABLE_TWIC or TC_PIV_CMS_TWIC_OIDS is set. Both policies use the PIV
+ * content-type identifiers for CHUID and biometric objects.
  * - out holds borrowed views, including the optional encoded certificate.
  *   Validate that certificate with TC_X509_read. A biometric signature
  *   without a certificate requires the CHUID signing key.
@@ -69,7 +72,7 @@ TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
 #endif
 
 #if TC_ENABLE_PIV_OBJECTS || TC_PIV_ENABLE_CMS_CHUID || TC_PIV_ENABLE_CMS_BIOMETRIC
-/* Match the signed attributes of an object from TC_PIV_CMS_read against a
+/** Match the signed attributes of an object from TC_PIV_CMS_read against a
  * credential's 25-byte FASC-N and 16-byte CHUID GUID. Select the kind used
  * for reading. BIOMETRIC requires both attributes. BIOMETRIC_FIPS201_1 requires
  * FASC-N and checks entryUUID when present. CHUID and SECURITY check each

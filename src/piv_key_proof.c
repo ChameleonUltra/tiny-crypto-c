@@ -280,7 +280,8 @@ static TC_PIV_result nexgen_proof_request(const TC_PIV_link* link,
                                           TC_PIV_key_proof_request* proof, proof_profile* profile)
 {
   const unsigned padding = TC_TWIC_NEXGEN_KEY_PROOF_PADDING;
-  const unsigned algorithms =
+  const unsigned compiled_algorithms =
+      (TC_TWIC_NEXGEN_KEY_PROOF_ECDSA_P384 ? TC_PIV_KEY_PROOF_ECDSA_P384 : 0u) |
       ((padding & TC_TWIC_NEXGEN_KEY_PROOF_V15) ? TC_PIV_KEY_PROOF_RSA_V15_2048 : 0u) |
       ((padding & TC_TWIC_NEXGEN_KEY_PROOF_PSS) ? TC_PIV_KEY_PROOF_RSA_PSS_2048 : 0u);
   if (!request || !workspace || !tc_piv_link_ready(link) ||
@@ -294,11 +295,23 @@ static TC_PIV_result nexgen_proof_request(const TC_PIV_link* link,
     application = TC_PIV_APPLICATION_PIV;
   else
     return TC_PIV_ARGUMENT;
+  unsigned algorithms;
+  TC_PIV_rsa_padding rsa_padding = TC_PIV_RSA_PKCS1_V15;
+  if (request->algorithm == TC_TWIC_NEXGEN_PROOF_ECDSA_P384)
+    algorithms = TC_PIV_KEY_PROOF_ECDSA_P384;
+  else if (request->algorithm == TC_TWIC_NEXGEN_PROOF_RSA_2048_PKCS1_V15)
+    algorithms = TC_PIV_KEY_PROOF_RSA_V15_2048;
+  else if (request->algorithm == TC_TWIC_NEXGEN_PROOF_RSA_2048_PSS) {
+    algorithms = TC_PIV_KEY_PROOF_RSA_PSS_2048;
+    rsa_padding = TC_PIV_RSA_PSS;
+  } else
+    return TC_PIV_ARGUMENT;
+  if (!(compiled_algorithms & algorithms))
+    return TC_PIV_UNSUPPORTED;
   /* NEXGEN has no policy-time limit on RSA-2048. Supply a valid date. */
-  *proof =
-      (TC_PIV_key_proof_request){request->certificate,
-                                 {TC_TWIC_NEXGEN_CARD, {1, 1, 1, 0, 0, 0}, request->rsa_padding, 0},
-                                 TC_PIV_KEY_CARD_AUTHENTICATION};
+  *proof = (TC_PIV_key_proof_request){request->certificate,
+                                      {TC_TWIC_NEXGEN_CARD, {1, 1, 1, 0, 0, 0}, rsa_padding, 0},
+                                      TC_PIV_KEY_CARD_AUTHENTICATION};
   *profile = (proof_profile){algorithms, application};
   return TC_PIV_OK;
 }

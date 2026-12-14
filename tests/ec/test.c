@@ -1,10 +1,11 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/ec.h>
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509_PUBLIC_KEY
 #include <tiny_crypto/x509.h>
 #endif
 #include "munit.h"
+#include "vector_curve.h"
 #include "cavp.h"
 #include "test_util.h"
 #include <string.h>
@@ -115,9 +116,10 @@ static const char* vector_path;
 TC_TEST(wycheproof)
 {
   static char line[32768];
-  /* Holds the largest Wycheproof ECDH public value, a 4272-byte SPKI. */
+  /* Leave room for deliberately oversized SubjectPublicKeyInfo encodings. */
   static uint8_t public_key[8192];
-  uint8_t scalar[80], expected[48], output[48], unchanged[48];
+  uint8_t scalar[80], expected[TC_EC_MAX_BYTES], output[TC_EC_MAX_BYTES],
+      unchanged[TC_EC_MAX_BYTES];
   TC_EC_workspace workspace;
   FILE* file;
   size_t count = 0;
@@ -138,15 +140,18 @@ TC_TEST(wycheproof)
       token = strtok(NULL, " \t\r\n");
     }
     munit_assert_size(columns, ==, 7);
-    munit_assert_true(strcmp(fields[0], "256") == 0 || strcmp(fields[0], "384") == 0);
-    curve = strcmp(fields[0], "256") == 0 ? TC_EC_P256 : TC_EC_P384;
-    width = curve == TC_EC_P256 ? 32 : 48;
+    curve = vector_curve(fields[0]);
+    width = TC_EC_coordinate_bytes(curve);
     scalar_length = tc_test_hex(fields[2], scalar, sizeof scalar);
     public_length =
         strcmp(fields[3], "-") ? tc_test_hex(fields[3], public_key, sizeof public_key) : 0;
     expected_length =
         strcmp(fields[4], "-") ? tc_test_hex(fields[4], expected, sizeof expected) : 0;
-    munit_assert_size(scalar_length, ==, strlen(fields[2]) / 2);
+    munit_assert_size(scalar_length * 2, ==, strlen(fields[2]));
+    if (strcmp(fields[3], "-"))
+      munit_assert_size(public_length * 2, ==, strlen(fields[3]));
+    if (strcmp(fields[4], "-"))
+      munit_assert_size(expected_length * 2, ==, strlen(fields[4]));
     munit_assert_true(strcmp(fields[5], "accept") == 0 || strcmp(fields[5], "reject") == 0);
     memset(&workspace, 0, sizeof workspace);
     memcpy(output, unchanged, sizeof output);
@@ -154,7 +159,7 @@ TC_TEST(wycheproof)
       status =
           ec_dh(curve, scalar, scalar_length, public_key, public_length, output, width, &workspace);
     }
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509_PUBLIC_KEY
     else if (strcmp(fields[1], "asn") == 0) {
       TC_X509_public_key key;
       if (TC_X509_subject_public_key((TC_bytes){public_key, public_length}, &key) == TC_TLV_OK &&
@@ -172,8 +177,8 @@ TC_TEST(wycheproof)
       munit_assert_memory_equal(width, output, expected);
       munit_assert_memory_equal(sizeof output - width, output + width, unchanged + width);
     } else {
-      if (status == TC_EC_OK)
-        munit_errorf("Wycheproof %s: accepted rejected input", fields[6]);
+      if (status != TC_EC_INVALID && status != TC_EC_ARGUMENT)
+        munit_errorf("Wycheproof %s %s: unexpected status %d", fields[0], fields[6], status);
       munit_assert_memory_equal(sizeof output, output, unchanged);
     }
     munit_assert_true(tc_test_all_zero(&workspace, sizeof workspace));
@@ -181,7 +186,7 @@ TC_TEST(wycheproof)
   }
   munit_assert_int(ferror(file), ==, 0);
   fclose(file);
-  munit_assert_size(count, >, 0);
+  tc_test_report_records(count);
   return MUNIT_OK;
 }
 
@@ -320,23 +325,12 @@ TC_TEST(rejected_inputs)
 TC_TEST(captured_answer)
 {
   TC_EC_workspace w;
-  uint8_t scalar[48], peer[97], expected[97], point[97], z[48], shared[48];
-  size_t n;
-  TC_EC_curve curve;
+  uint8_t scalar[TC_EC_MAX_BYTES], peer[1 + 2 * TC_EC_MAX_BYTES], expected[sizeof peer],
+      point[sizeof peer], z[TC_EC_MAX_BYTES], shared[TC_EC_MAX_BYTES];
   if (!capture)
     return MUNIT_SKIP;
-  if (strcmp(capture[0], "192") == 0) {
-#if TC_EC_ENABLE_P192
-    curve = TC_EC_P192;
-    n = 24;
-#else
-    munit_error("P-192 answers need TC_EC_ENABLE_P192");
-#endif
-  } else {
-    munit_assert_true(strcmp(capture[0], "256") == 0 || strcmp(capture[0], "384") == 0);
-    curve = strcmp(capture[0], "256") == 0 ? TC_EC_P256 : TC_EC_P384;
-    n = curve == TC_EC_P256 ? 32 : 48;
-  }
+  const TC_EC_curve curve = vector_curve(capture[0]);
+  const size_t n = TC_EC_coordinate_bytes(curve);
   munit_assert_size(tc_test_hex(capture[1], scalar, sizeof scalar), ==, n);
   munit_assert_size(tc_test_hex(capture[2], expected, sizeof expected), ==, 1 + 2 * n);
   munit_assert_size(tc_test_hex(capture[3], peer, sizeof peer), ==, 1 + 2 * n);
@@ -1057,8 +1051,6 @@ TC_TEST(sign_budget_preflight)
   return MUNIT_OK;
 }
 
-/* The work counter is written during the call, so a peer or signer public
- * key that contains it is an argument error with the key bytes unchanged. */
 /* A span whose address range wraps is a caller error, found before any read. */
 TC_TEST(wrapping_spans)
 {
@@ -1075,11 +1067,20 @@ TC_TEST(wrapping_spans)
                                     (TC_buffer){(uint8_t*)wrapping, sizeof output}, &workspace,
                                     &work),
                    ==, TC_EC_ARGUMENT);
+  TC_ECDSA_workspace verification;
+  TC_work_budget empty = {0};
+  /* Span checks precede the work charge, even on a depleted budget. */
+  munit_assert_int(TC_ECDSA_verify_digest(TC_EC_P256, (TC_bytes){output, sizeof output},
+                                          (TC_bytes){wrapping, 32}, (TC_bytes){output, 64},
+                                          &verification, &empty),
+                   ==, TC_EC_ARGUMENT);
   munit_assert_uint(work.remaining, ==, UINT32_MAX);
 #endif
   return MUNIT_OK;
 }
 
+/* The work counter is written during the call, so a peer or signer public
+ * key that contains it is an argument error with the key bytes unchanged. */
 TC_TEST(work_overlaps_public_key)
 {
   TC_EC_workspace workspace;
@@ -1119,6 +1120,11 @@ TC_TEST(work_overlaps_public_key)
                        ==, TC_EC_ARGUMENT);
       munit_assert_memory_equal(sizeof shared, &shared, before);
     }
+    munit_assert_int(TC_ECDSA_verify_digest(curve, (TC_bytes){shared.bytes, 1 + 2 * n},
+                                            (TC_bytes){digest, n}, (TC_bytes){output, 2 * n},
+                                            &signature_workspace, &shared.work),
+                     ==, TC_EC_ARGUMENT);
+    munit_assert_memory_equal(sizeof shared, &shared, before);
     shared.execution.random = (TC_random_source){sign_nonce, &random};
     shared.execution.random_attempts = 1;
     shared.execution.work.remaining = UINT32_MAX;

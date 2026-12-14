@@ -47,7 +47,8 @@ static TC_TLV_result lds_hashes(TC_TLV_reader* groups, const tc_pki_tree_workspa
     uint32_t number;
     if (++count > TC_LDS_MAX_GROUPS)
       return TC_TLV_INVALID;
-    result = tc_pki_tree_open(field.encoded, 0x30, TC_TLV_DER, &groups->limits, tree, &entry);
+    result = tc_pki_tree_open(field.encoded, TC_ASN1_SEQUENCE, TC_TLV_DER, &groups->limits, tree,
+                              &entry);
     if (result != TC_TLV_OK)
       return result;
     result = lds_number(&entry, tree, &number);
@@ -90,7 +91,7 @@ TC_TLV_result tc_lds_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_
   if (result != TC_TLV_OK)
     return result;
   const tc_pki_tree_workspace tree = {frames.data, frames.capacity, work};
-  result = tc_pki_tree_open(encoded, 0x30, TC_TLV_DER, limits, &tree, &fields);
+  result = tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, TC_TLV_DER, limits, &tree, &fields);
   if (result != TC_TLV_OK)
     return result;
   result = lds_number(&fields, &tree, &version);
@@ -100,7 +101,7 @@ TC_TLV_result tc_lds_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_
     return TC_TLV_UNSUPPORTED;
   parsed.version = version;
   parsed.encoded = encoded;
-  result = tc_pki_tree_field(&fields, 0x30, &tree, &field);
+  result = tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, &tree, &field);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_tree_algorithm(field.encoded, TC_TLV_DER, limits, &tree, &algorithm);
@@ -111,7 +112,7 @@ TC_TLV_result tc_lds_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_
     return result;
   if (!tc_hash_info_get(parsed.hash, &info))
     return TC_TLV_UNSUPPORTED;
-  result = tc_pki_tree_field(&fields, 0x30, &tree, &field);
+  result = tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, &tree, &field);
   if (result != TC_TLV_OK)
     return result;
   parsed.hashes = field.encoded;
@@ -123,7 +124,7 @@ TC_TLV_result tc_lds_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_
     return result;
   if (version == 1) {
     TC_TLV_reader versions;
-    result = tc_pki_tree_field(&fields, 0x30, &tree, &field);
+    result = tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, &tree, &field);
     if (result != TC_TLV_OK)
       return result;
     result = tc_tlv_reader_init(&versions, field.value, TC_TLV_DER, limits);
@@ -217,7 +218,7 @@ TC_TLV_result tc_lds_hash_find(const TC_LDS_security_object* object, unsigned nu
   if (result != TC_TLV_OK)
     return result;
   const tc_pki_tree_workspace tree = {frames.data, frames.capacity, work};
-  result = tc_pki_tree_open(object->hashes, 0x30, TC_TLV_DER, limits, &tree, &groups);
+  result = tc_pki_tree_open(object->hashes, TC_ASN1_SEQUENCE, TC_TLV_DER, limits, &tree, &groups);
   if (result != TC_TLV_OK)
     return result;
   result = lds_hashes(&groups, &tree, info.digest_length, number, &present, &selected);

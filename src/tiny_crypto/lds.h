@@ -15,6 +15,7 @@ extern "C" {
 #endif
 
 enum { TC_LDS_MAX_GROUPS = 16 };
+/** Digest algorithm and data group hashes from a travel document's security object. */
 typedef struct {
   TC_bytes encoded, hashes, lds_version, unicode_version;
   TC_hash_algorithm hash;
@@ -23,7 +24,8 @@ typedef struct {
 } TC_LDS_security_object;
 
 #if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS
-/* Read the DER LDSSecurityObject from CMS eContent (ICAO Doc 9303 Part 10,
+#if TC_LDS_OPERATIONS & TC_LDS_OP_READ
+/** Read the DER LDSSecurityObject from CMS eContent (ICAO Doc 9303 Part 10,
  * SP 800-73-5 Part 1 section 3.1.7). Supports versions 0 and 1 with 2..16
  * distinct data groups numbered 1..16. Digest lengths follow the declared
  * SHA-1 or SHA-2 algorithm in every build configuration. Version 1
@@ -40,12 +42,12 @@ typedef struct {
  * on OK. Frames and work are provisional on failure. Authenticate the
  * containing CMS and bind group numbers to application data before relying
  * on these hashes. */
-#if TC_LDS_OPERATIONS & TC_LDS_OP_READ
 TC_TLV_result TC_LDS_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
                           size_t* work, TC_LDS_security_object* out);
 #endif
 
-/* Read an LDSSecurityObject from CMS eContent given as its complete BER OCTET
+#if TC_LDS_OPERATIONS & TC_LDS_OP_CONTENT
+/** Read an LDSSecurityObject from CMS eContent given as its complete BER OCTET
  * STRING encoding, as in TC_CMS_signed_data.content. A single content chunk is
  * borrowed directly. Multiple chunks are joined in buffer. A buffer of
  * octets.length bytes is always sufficient, and NULL/0 serves single-chunk
@@ -60,13 +62,13 @@ TC_TLV_result TC_LDS_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_
  * joined content, or exhausted limits, frames or work. Other statuses follow
  * TC_LDS_read. out changes only on OK. buffer, frames and work are
  * provisional on failure. Authenticate the CMS separately. */
-#if TC_LDS_OPERATIONS & TC_LDS_OP_CONTENT
 TC_TLV_result TC_LDS_read_content(TC_bytes octets, const TC_TLV_limits* limits,
                                   TC_TLV_frames frames, size_t* work, TC_buffer buffer,
                                   TC_LDS_security_object* out);
 #endif
 
-/* Find the digest of group number 1..16 in an object from TC_LDS_read. Scans
+#if TC_LDS_OPERATIONS & TC_LDS_OP_HASH_FIND
+/** Find the digest of group number 1..16 in an object from TC_LDS_read. Scans
  * the borrowed hash sequence in place and checks that the group set still
  * equals object->groups. object, its buffers and limits must be disjoint from
  * frames, work and out.
@@ -78,13 +80,13 @@ TC_TLV_result TC_LDS_read_content(TC_bytes octets, const TC_TLV_limits* limits,
  * SHA-2. LIMIT for exhausted limits, frames or work. INVALID for a hash
  * sequence that fails the read checks or no longer matches object->groups.
  * out changes only on OK. */
-#if TC_LDS_OPERATIONS & TC_LDS_OP_HASH_FIND
 TC_TLV_result TC_LDS_hash_find(const TC_LDS_security_object* object, unsigned number,
                                const TC_TLV_limits* limits, TC_TLV_frames frames, size_t* work,
                                TC_bytes* out);
 #endif
 
-/* Hash parts in order with the object's algorithm and compare the complete
+#if TC_LDS_HASH_CHECK_ALGORITHMS
+/** Hash parts in order with the object's algorithm and compare the complete
  * digest with the value of group number in constant time. Zero parts
  * represent empty content. The caller selects the exact bytes for its
  * protocol and authenticates the containing CMS before accepting a match.
@@ -102,7 +104,6 @@ TC_TLV_result TC_LDS_hash_find(const TC_LDS_security_object* object, unsigned nu
  * storage checks exceed work, before any charge, and for exhausted limits,
  * frames or work later. UNSUPPORTED for a hash excluded from the public check.
  * Other statuses follow TC_LDS_hash_find. matched changes only on OK. */
-#if TC_LDS_HASH_CHECK_ALGORITHMS
 TC_TLV_result TC_LDS_hash_check(const TC_LDS_security_object* object, unsigned number,
                                 const TC_bytes* parts, size_t count, const TC_TLV_limits* limits,
                                 TC_TLV_frames frames, size_t* work, int* matched);

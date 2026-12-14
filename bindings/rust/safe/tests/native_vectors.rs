@@ -12,6 +12,35 @@ use tiny_crypto_rust::{
     modes, Error,
 };
 
+#[test]
+#[ignore = "requires the checked-out BLAKE2 known answers"]
+fn blake2_keyed_known_answers() {
+    macro_rules! check {
+        ($file:literal, $hash:ty) => {{
+            let data = corpus($file);
+            let cases = records(&data);
+            assert_eq!(cases.len(), 256, "{}", $file);
+            for (length, case) in cases.iter().enumerate() {
+                let input = case.bytes("in");
+                let key = case.bytes("key");
+                let expected = case.bytes("hash");
+                assert_eq!(input.len(), length);
+                assert_eq!(key.len(), <$hash>::MAX_KEY_BYTES);
+                assert_eq!(expected.len(), <$hash>::MAX_DIGEST_BYTES);
+                let mut state = <$hash>::new_keyed(expected.len(), &key).unwrap();
+                for chunk in input.chunks(17) {
+                    state.update(chunk).unwrap();
+                }
+                let mut actual = [0; <$hash>::MAX_DIGEST_BYTES];
+                state.finalize_into(&mut actual).unwrap();
+                assert_eq!(actual.as_slice(), expected, "{}:{}", $file, case.line);
+            }
+        }};
+    }
+    check!("blake2/blake2b-kat.txt", tiny_crypto_rust::blake2::Blake2b);
+    check!("blake2/blake2s-kat.txt", tiny_crypto_rust::blake2::Blake2s);
+}
+
 fn run_sha<const N: usize>(
     name: &str,
     block: usize,

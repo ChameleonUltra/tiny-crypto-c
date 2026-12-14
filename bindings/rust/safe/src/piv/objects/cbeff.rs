@@ -57,11 +57,17 @@ impl<'a> Envelope<'a> {
 #[cfg(tc_capability = "piv-object-cbeff-metadata")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Timestamp {
+    /// Calendar year.
     pub year: u16,
+    /// Month number, starting with January as 1.
     pub month: u8,
+    /// Day of the month, starting at 1.
     pub day: u8,
+    /// Hour on the 24-hour clock.
     pub hour: u8,
+    /// Minutes past the hour.
     pub minute: u8,
+    /// Seconds past the minute.
     pub second: u8,
 }
 
@@ -86,9 +92,13 @@ impl Timestamp {
 ))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FormatIdentifiers {
+    /// Registered owner of the biometric format.
     pub format_owner: u16,
+    /// Owner-assigned record format identifier.
     pub format_type: u16,
+    /// Biometric modality identified in the header.
     pub biometric_type: u32,
+    /// CBEFF flags describing biometric processing and quality.
     pub data_type: u8,
 }
 
@@ -96,10 +106,15 @@ pub struct FormatIdentifiers {
 #[cfg(tc_capability = "piv-object-cbeff-format")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Format {
+    /// Value outside the set recognized by this reader.
     Unknown,
+    /// Fingerprint image data.
     FingerprintImage,
+    /// Fingerprint minutiae template.
     FingerprintTemplate,
+    /// Iris image data.
     IrisImage,
+    /// Facial image data.
     FaceImage,
 }
 
@@ -147,13 +162,19 @@ impl FormatIdentifiers {
 #[cfg(tc_capability = "piv-object-cbeff-metadata")]
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct Metadata<'a> {
+    /// Time the biometric record was created.
     pub created: Timestamp,
+    /// Start of the biometric validity interval.
     pub valid_from: Timestamp,
     /// The biometric validity endpoint declared by the header.
     pub valid_until: Timestamp,
+    /// Identifier of the system that created the record.
     pub creator: &'a str,
+    /// Biometric format identifiers declared by the capture system.
     pub format: FormatIdentifiers,
+    /// Quality value carried in the record.
     pub quality: i8,
+    /// Whether the record marks its biometric data as encrypted.
     pub encrypted: bool,
 }
 
@@ -165,7 +186,13 @@ impl<'a> Metadata<'a> {
         // SAFETY: input borrows live bytes and raw is a separate writable value.
         read_status(unsafe { ffi::TC_PIV_CBEFF_metadata_read(span(input), raw.as_mut_ptr()) })?;
         // SAFETY: the reader initializes raw on success.
-        let raw = unsafe { raw.assume_init() };
+        Self::from_native(input, unsafe { raw.assume_init() })
+    }
+
+    pub(in crate::piv) fn from_native(
+        input: &'a [u8],
+        raw: ffi::TC_PIV_CBEFF_metadata,
+    ) -> Result<Self, Error> {
         let creator = borrowed_span(input, raw.creator)?;
         Ok(Self {
             created: Timestamp::from_native(raw.created)?,

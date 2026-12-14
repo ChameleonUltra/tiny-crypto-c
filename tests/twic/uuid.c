@@ -64,6 +64,7 @@ TC_TEST(mapping)
       munit_assert_uint(encoded[i], ==, 0xa5);
   }
   munit_assert_int(TC_TWIC_uuid_read((TC_bytes){NULL, 16}, &number), ==, TC_TLV_ARGUMENT);
+  munit_assert_int(TC_TWIC_uuid_write(expected, (TC_buffer){NULL, 0}), ==, TC_TLV_LIMIT);
   munit_assert_int(TC_TWIC_uuid_write(expected, (TC_buffer){NULL, 16}), ==, TC_TLV_ARGUMENT);
   munit_assert_int(TC_TWIC_uuid_match((TC_bytes){known, sizeof known}, NULL, &matched), ==,
                    TC_TLV_ARGUMENT);

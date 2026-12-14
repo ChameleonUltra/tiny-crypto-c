@@ -10,6 +10,7 @@
 #if TC_DRBG_HAVE_CTR
 #include <string.h>
 #include "drbg_internal.h"
+#include "counter_internal.h"
 #include "aes_mac_core_internal.h"
 #include "internal.h"
 

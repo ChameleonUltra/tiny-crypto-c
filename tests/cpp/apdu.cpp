@@ -75,3 +75,54 @@ TEST_CASE("APDU channel owns and clears its state")
   for (uint8_t byte : scratch)
     CHECK(byte == 0);
 }
+
+TEST_CASE("Proprietary APDUs preserve the supplied class")
+{
+  const tiny_crypto::apdu_command command = {{nullptr, 0}, 1, 0x84, 0xca, 0, 0};
+  uint8_t scratch[32], response[8], encoded[5];
+  size_t written = 0, calls = 0;
+  REQUIRE(tiny_crypto::apdu_proprietary_command_encode(command, TC_APDU_SHORT, encoded, written) ==
+          TC_APDU_OK);
+  CHECK(written == sizeof encoded);
+  CHECK(encoded[0] == 0x84);
+  const tiny_crypto::apdu_channel_options options = {TC_APDU_SHORT, 0, 1, 0, 0};
+  tiny_crypto::APDUChannel channel;
+  REQUIRE(channel.init({answer, &calls}, options, {scratch, sizeof scratch}) == TC_APDU_OK);
+  tiny_crypto::apdu_response out = {};
+  CHECK(channel.transceive(command, response, out) == TC_APDU_UNSUPPORTED);
+  REQUIRE(channel.transceive_proprietary(command, response, out) == TC_APDU_OK);
+  CHECK(out.sw == 0x9000);
+  CHECK(calls == 1);
+}
+
+TEST_CASE("Manual APDU exchange publishes a response or wipes pending bytes on destruction")
+{
+  uint8_t scratch[32], response[8];
+  const tiny_crypto::apdu_channel_options options = {TC_APDU_SHORT, 0, 3, 0, 0};
+  tiny_crypto::APDUChannel channel;
+  REQUIRE(channel.init_manual(options, {scratch, sizeof scratch}) == TC_APDU_OK);
+  tiny_crypto::apdu_command command = {{nullptr, 0}, 1, 0, 0xca, 0, 0};
+  tiny_crypto::apdu_response out = {};
+  tiny_crypto::apdu_transmission wire = {};
+  {
+    tiny_crypto::APDUExchange exchange;
+    CHECK(exchange.resume(0, wire, out) == TC_APDU_ARGUMENT);
+    REQUIRE(exchange.begin(channel, command, {response, sizeof response}, wire) == TC_APDU_OK);
+    REQUIRE(wire.response.capacity >= 3);
+    wire.response.data[0] = 0x42;
+    wire.response.data[1] = 0x90;
+    wire.response.data[2] = 0;
+    REQUIRE(exchange.resume(3, wire, out) == TC_APDU_OK);
+    CHECK(wire.command.length == 0);
+    REQUIRE(out.data.length == 1);
+    CHECK(out.data.data[0] == 0x42);
+    command.cla = 0x80;
+    REQUIRE(exchange.begin_proprietary(channel, command, {response, sizeof response}, wire) ==
+            TC_APDU_OK);
+    CHECK(wire.command.data[0] == 0x80);
+    std::memset(response, 0x55, sizeof response);
+  }
+  for (uint8_t byte : response)
+    CHECK(byte == 0);
+  CHECK(channel.restrict(0, 0, 0) == TC_APDU_ERROR);
+}

@@ -1,0 +1,12 @@
+schema=1
+label=TC-11
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796756517
+physical_label=Card Auth Expired
+identification=operator-confirmed
+twic_9e_not_after=2025-01-01 23:59:59Z expired
+piv_9e_not_after=2025-01-01 23:59:59Z expired

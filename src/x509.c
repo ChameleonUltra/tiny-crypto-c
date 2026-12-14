@@ -127,7 +127,7 @@ TC_TLV_result tc_x509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
   result = tc_tlv_read_definite(encoded, TC_TLV_DER, bounds, &element);
   if (result != TC_TLV_OK)
     return result;
-  if (!tc_tlv_tag_is(&element, 0x30) || element.encoded.length != encoded.length)
+  if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE) || element.encoded.length != encoded.length)
     return TC_TLV_INVALID;
   result = tc_tlv_reader_init(&parsed, element.value, TC_TLV_DER, bounds);
   if (result != TC_TLV_OK)
@@ -164,7 +164,7 @@ TC_TLV_result tc_x509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribu
   result = tc_tlv_next(&next, &element);
   if (result != TC_TLV_OK)
     return result;
-  if (!tc_tlv_tag_is(&element, 0x30))
+  if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE))
     return TC_TLV_INVALID;
   attribute.encoded = element.encoded;
   bounds = next.limits;
@@ -238,7 +238,7 @@ TC_TLV_result tc_x509_rdn_next(TC_TLV_reader* reader, TC_bytes* out)
   result = tc_tlv_next(&next, &element);
   if (result != TC_TLV_OK)
     return result;
-  if (!tc_tlv_tag_is(&element, 0x31) || !element.value.length)
+  if (!tc_tlv_tag_is(&element, TC_ASN1_SET) || !element.value.length)
     return TC_TLV_INVALID;
   contents = element.value;
   bounds = next.limits;
@@ -413,7 +413,8 @@ static TC_TLV_result names_contents_open(TC_X509_general_names_reader* parsed, T
 }
 #endif
 
-#if TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NEEDS_PATH
+#if TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NEEDS_PATH ||                                   \
+    TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK
 TC_TLV_result tc_x509_general_names_init(TC_X509_general_names_reader* reader, TC_bytes encoded,
                                          const TC_TLV_limits* limits, TC_TLV_frames frames)
 {
@@ -422,7 +423,7 @@ TC_TLV_result tc_x509_general_names_init(TC_X509_general_names_reader* reader, T
   if (!names_reader_storage_valid(reader, sizeof *reader, encoded, frames))
     return TC_TLV_ARGUMENT;
   /* RFC 5280 section 4.2.1.6: GeneralNames ::= SEQUENCE SIZE (1..MAX). */
-  result = tc_pki_value_open(&parsed.reader, encoded, 0x30, limits, 0);
+  result = tc_pki_value_open(&parsed.reader, encoded, TC_ASN1_SEQUENCE, limits, 0);
   if (result != TC_TLV_OK)
     return result;
   parsed.frames = frames;
@@ -533,7 +534,7 @@ TC_TLV_result tc_x509_general_subtree_next(TC_X509_general_subtrees_reader* read
   if (result != TC_TLV_OK)
     return result;
   /* next_tree bounded the subtree, so its fields need no further budget. */
-  if (!tc_tlv_tag_is(&element, 0x30) || open(element.value, &fields) != TC_TLV_OK ||
+  if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE) || open(element.value, &fields) != TC_TLV_OK ||
       tc_tlv_next(&fields, &element) != TC_TLV_OK || general_name(&element, 1) != TC_TLV_OK)
     return TC_TLV_INVALID;
   parsed.base.type = element.header.tag[0] & 31;
@@ -700,19 +701,21 @@ static TC_TLV_result tbs_fields(TC_bytes contents, const TC_X509_workspace* work
   if (tc_der_integer(element.encoded, &certificate->serial, &certificate->serial_negative) !=
       TC_TLV_OK)
     return TC_TLV_INVALID;
-  if (tc_pki_field(&tbs, 0x30, &element) != TC_TLV_OK ||
+  if (tc_pki_field(&tbs, TC_ASN1_SEQUENCE, &element) != TC_TLV_OK ||
       tc_der_algorithm_identifier(element.encoded, &certificate->signature_algorithm) != TC_TLV_OK)
     return TC_TLV_INVALID;
-  if (tc_pki_field(&tbs, 0x30, &element) != TC_TLV_OK || name(element.value, 0) != TC_TLV_OK)
+  if (tc_pki_field(&tbs, TC_ASN1_SEQUENCE, &element) != TC_TLV_OK ||
+      name(element.value, 0) != TC_TLV_OK)
     return TC_TLV_INVALID;
   certificate->issuer = element.encoded;
-  if (tc_pki_field(&tbs, 0x30, &element) != TC_TLV_OK ||
+  if (tc_pki_field(&tbs, TC_ASN1_SEQUENCE, &element) != TC_TLV_OK ||
       validity(element.value, certificate) != TC_TLV_OK)
     return TC_TLV_INVALID;
-  if (tc_pki_field(&tbs, 0x30, &element) != TC_TLV_OK || name(element.value, 1) != TC_TLV_OK)
+  if (tc_pki_field(&tbs, TC_ASN1_SEQUENCE, &element) != TC_TLV_OK ||
+      name(element.value, 1) != TC_TLV_OK)
     return TC_TLV_INVALID;
   certificate->subject = element.encoded;
-  if (tc_pki_field(&tbs, 0x30, &element) != TC_TLV_OK)
+  if (tc_pki_field(&tbs, TC_ASN1_SEQUENCE, &element) != TC_TLV_OK)
     return TC_TLV_INVALID;
   certificate->spki = element.encoded;
   result = tc_x509_subject_public_key(element.encoded, &certificate->public_key);
@@ -781,7 +784,7 @@ TC_TLV_result tc_x509_tbs_read(TC_bytes encoded, const TC_TLV_limits* limits,
   TC_TLV_result result = read_storage(encoded, limits, workspace, out);
   if (result != TC_TLV_OK)
     return result;
-  result = read_bounded(encoded, 0x30, limits, workspace, &budget, &element);
+  result = read_bounded(encoded, TC_ASN1_SEQUENCE, limits, workspace, &budget, &element);
   if (result != TC_TLV_OK)
     return result;
   certificate.tbs = element.encoded;
@@ -810,7 +813,8 @@ TC_TLV_result tc_x509_certificate_read(TC_bytes encoded, unsigned tag, const TC_
   if (result != TC_TLV_OK)
     return result;
   certificate.encoded = element.encoded;
-  if (open(element.value, &outer) != TC_TLV_OK || tc_pki_field(&outer, 0x30, &element) != TC_TLV_OK)
+  if (open(element.value, &outer) != TC_TLV_OK ||
+      tc_pki_field(&outer, TC_ASN1_SEQUENCE, &element) != TC_TLV_OK)
     return TC_TLV_INVALID;
   certificate.tbs = element.encoded;
   result = tbs_fields(element.value, workspace, &budget, &certificate);
@@ -818,7 +822,7 @@ TC_TLV_result tc_x509_certificate_read(TC_bytes encoded, unsigned tag, const TC_
     return result;
   /* RFC 5280 section 4.1.1.2: signatureAlgorithm matches the TBS signature
    * field. Equal DER fields have equal encodings. */
-  if (tc_pki_field(&outer, 0x30, &element) != TC_TLV_OK ||
+  if (tc_pki_field(&outer, TC_ASN1_SEQUENCE, &element) != TC_TLV_OK ||
       tc_der_algorithm_identifier(element.encoded, &outer_algorithm) != TC_TLV_OK ||
       !tc_pki_equal(outer_algorithm.oid, certificate.signature_algorithm.oid) ||
       !tc_pki_equal(outer_algorithm.parameters, certificate.signature_algorithm.parameters))
@@ -837,7 +841,7 @@ TC_TLV_result tc_x509_certificate_read(TC_bytes encoded, unsigned tag, const TC_
 TC_TLV_result tc_x509_read(TC_bytes encoded, const TC_TLV_limits* limits,
                            const TC_X509_workspace* workspace, TC_X509_certificate* out)
 {
-  return tc_x509_certificate_read(encoded, 0x30, limits, workspace, out);
+  return tc_x509_certificate_read(encoded, TC_ASN1_SEQUENCE, limits, workspace, out);
 }
 
 #if TC_X509_EXPOSE_CERTIFICATE_READ

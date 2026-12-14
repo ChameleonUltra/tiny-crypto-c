@@ -140,7 +140,7 @@ static int response_read(TC_bytes data, uint8_t ins, response_fields* out)
   }
   if (!tc_tlv_tag_is(&element, STATUS_OBJECT) || element.value.length != 2)
     return 0;
-  out->sw = (uint16_t)((uint16_t)element.value.data[0] << 8 | element.value.data[1]);
+  out->sw = tc_internal_load_be16(element.value.data);
   out->authenticated = (TC_bytes){data.data, reader.offset};
   if (tc_tlv_next(&reader, &element) != TC_TLV_OK || !tc_tlv_tag_is(&element, MAC_OBJECT) ||
       element.value.length != MAC_BYTES || reader.offset != data.length)

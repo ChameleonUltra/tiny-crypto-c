@@ -25,6 +25,14 @@ typedef struct {
   char byte;
   TC_X509_crl_job job;
 } crl_job_alignment;
+typedef struct {
+  char byte;
+  TC_X509_crl_storage storage;
+} crl_storage_alignment;
+
+/* Fail the build if a new job member requires stronger alignment. */
+typedef char crl_storage_covers_job
+    [offsetof(crl_storage_alignment, storage) % offsetof(crl_job_alignment, job) ? -1 : 1];
 
 size_t TC_X509_crl_prepare_size(void)
 {

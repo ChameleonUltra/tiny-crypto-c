@@ -77,6 +77,28 @@ fn follows_get_response_and_corrects_the_length_once() {
     }
 }
 
+#[test]
+fn proprietary_exchange_returns_procedure_status_without_follow_up() {
+    let frame = &[0x84, 0xca, 0x9f, 0x7f, 2, 1, 2, 16][..];
+    let steps: &[(&[u8], &[u8])] = &[(frame, &[0xa1, 0x61, 2]), (frame, &[0x6c, 3])];
+    let mut transport = Script { steps, sent: 0 };
+    let mut scratch = [0; 32];
+    let mut output = [0; 18];
+    let options = ChannelOptions::new(LengthFormat::Short, NonZeroUsize::new(2).unwrap());
+    let mut channel = Channel::new(&mut transport, &mut scratch, options).unwrap();
+    let command = Command::new(0x84, 0xca, [0x9f, 0x7f])
+        .with_data(&[1, 2])
+        .expecting(NonZeroU32::new(16).unwrap());
+    let first = channel.exchange_proprietary(&command, &mut output).unwrap();
+    assert_eq!(first.data(), &[0xa1]);
+    assert_eq!(first.status().to_bytes(), [0x61, 2]);
+    assert_eq!(channel.exchanges_left(), 1);
+    let second = channel.exchange_proprietary(&command, &mut output).unwrap();
+    assert!(second.data().is_empty());
+    assert_eq!(second.status().to_bytes(), [0x6c, 3]);
+    assert_eq!(channel.exchanges_left(), 0);
+}
+
 struct InvalidTransport {
     sent: usize,
 }

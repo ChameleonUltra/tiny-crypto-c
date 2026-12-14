@@ -8,6 +8,7 @@ pub struct OidWorkspace<const N: usize> {
 }
 
 impl<const N: usize> OidWorkspace<N> {
+    /// Initialize the buffer for checking distinct object identifiers.
     pub const fn new() -> Self {
         Self {
             slots: [const { MaybeUninit::uninit() }; N],

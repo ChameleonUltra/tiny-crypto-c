@@ -24,6 +24,7 @@ pub fn read_text(relative: &str) -> Option<String> {
 #[cfg(any(
     tc_cms_signed_data,
     tc_cms_signers,
+    tc_capability = "gzip-decode",
     tc_capability = "piv-object-fingerprint",
     tc_capability = "x509-name-distinguished-read",
     tc_capability = "x509-name-equal",

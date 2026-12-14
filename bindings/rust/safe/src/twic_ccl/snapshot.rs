@@ -38,6 +38,7 @@ const EMPTY_SLOT: sys::TC_TWIC_CCL_snapshot = sys::TC_TWIC_CCL_snapshot {
 };
 
 impl SnapshotSlot<'_> {
+    /// Initialize a vacant cancellation list snapshot slot.
     pub const fn new() -> Self {
         Self {
             native: UnsafeCell::new(EMPTY_SLOT),
@@ -104,6 +105,7 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
 
     /// Revision to pass when publishing a candidate.
     pub fn revision(&self) -> usize {
+        // SAFETY: Only publication changes the revision, synchronously on this thread.
         unsafe { (*self.native.get()).revision }
     }
 
@@ -121,13 +123,15 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
         #[cfg(tc_capability = "twic-ccl-index-source")]
         let _operation = self.begin_operation()?;
         let slot = self.free_slot()?;
-        // Only a free slot can change its descriptor. The C index borrows it
+        // SAFETY: Only a free slot can change its descriptor. The C index borrows it
         // until the slot is recycled, and its bytes are bound by 'image.
         unsafe { *slot.image.get() = span(packed_keys) };
         let mut index = MaybeUninit::uninit();
+        // SAFETY: The slot holds the descriptor at a stable address and the index is fresh.
         ccl_status(unsafe {
             sys::tc_twic_ccl_index_from_memory(slot.image.get(), max_records, index.as_mut_ptr())
         })?;
+        // SAFETY: A successful import initializes the entire index descriptor.
         let index = unsafe { index.assume_init() };
         self.stage(slot, &index, publication)
     }
@@ -185,6 +189,7 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
     fn free_slot(&self) -> Result<&SnapshotSlot<'image>, CclError> {
         self.slots
             .iter()
+            // SAFETY: Staging inspects initialized slot states synchronously before mutation.
             .find(|slot| unsafe {
                 (*slot.native.get()).state == sys::TC_snapshot_state_TC_SNAPSHOT_FREE
             })
@@ -197,6 +202,7 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
         index: &sys::TC_TWIC_CCL_index,
         publication: Publication,
     ) -> Result<PreparedSnapshot<'store, 'slots, 'image>, CclError> {
+        // SAFETY: Only the free slot is writable. Staging copies both descriptors.
         ccl_status(unsafe {
             sys::TC_TWIC_CCL_store_prepare(slot.native.get(), index, &publication.native())
         })?;
@@ -221,6 +227,7 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
         #[cfg(tc_capability = "twic-ccl-index-source")]
         let _operation = self.begin_operation()?;
         let mut slot = ptr::null_mut();
+        // SAFETY: The store owns all slots and the retained reader borrows the store.
         ccl_status(unsafe { sys::TC_TWIC_CCL_store_acquire(self.native.get(), &mut slot) })?;
         let slot = NonNull::new(slot).ok_or(Error::NativeFailure)?;
         Ok(Snapshot {
@@ -235,9 +242,8 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
 
 impl Drop for SnapshotStore<'_, '_> {
     fn drop(&mut self) {
-        // All usable reader and prepared handles borrow the store. Resetting
-        // the slots also clears references left by a deliberately forgotten handle.
         for slot in self.slots {
+            // SAFETY: All live handles borrow the store, so only forgotten handles can remain.
             unsafe {
                 *slot.native.get() = EMPTY_SLOT;
                 *slot.image.get() = sys::TC_bytes {
@@ -262,6 +268,7 @@ impl PreparedSnapshot<'_, '_, '_> {
     pub fn publish(mut self, revision: usize) -> Result<(), CclError> {
         #[cfg(tc_capability = "twic-ccl-index-source")]
         let _operation = self.store.begin_operation()?;
+        // SAFETY: Consuming the candidate gives publication sole access to its staged slot.
         ccl_status(unsafe {
             sys::TC_TWIC_CCL_store_publish(
                 self.store.native.get(),
@@ -277,6 +284,7 @@ impl PreparedSnapshot<'_, '_, '_> {
 impl Drop for PreparedSnapshot<'_, '_, '_> {
     fn drop(&mut self) {
         if self.prepared {
+            // SAFETY: An unpublished handle exclusively owns its staged slot.
             unsafe { sys::TC_TWIC_CCL_store_discard(self.slot.native.get()) };
         }
     }
@@ -297,6 +305,7 @@ impl Snapshot<'_, '_, '_> {
         #[cfg(tc_capability = "twic-ccl-index-source")]
         let _operation = self.store.begin_operation()?;
         let mut listed = 0;
+        // SAFETY: This reader pins the index and its source throughout the lookup.
         ccl_status(unsafe {
             sys::TC_TWIC_CCL_snapshot_contains(
                 self.slot.as_ptr(),
@@ -310,6 +319,7 @@ impl Snapshot<'_, '_, '_> {
 
     /// Publication metadata associated with this reader's list.
     pub fn publication(&self) -> Publication {
+        // SAFETY: The reader prevents reuse of its slot, keeping metadata immutable.
         let metadata = unsafe { &(*self.slot.as_ptr()).metadata };
         Publication {
             published_at: metadata.published_at,
@@ -320,7 +330,7 @@ impl Snapshot<'_, '_, '_> {
 
 impl Drop for Snapshot<'_, '_, '_> {
     fn drop(&mut self) {
-        // If a callback drops another reader of this slot, the reader
+        // SAFETY: If a callback drops another reader of this slot, the reader
         // performing the lookup still holds it.
         unsafe { sys::TC_TWIC_CCL_store_release(self.slot.as_ptr()) };
     }

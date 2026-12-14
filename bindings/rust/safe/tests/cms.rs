@@ -118,6 +118,8 @@ fn signer_issuer_uses_the_native_structural_name_checks() {
     let mut work = WORK_BUDGET;
     let data = read(&encoded, limits, &mut frames, &mut work).unwrap();
     assert_eq!(data.signers, &encoded[48..]);
+    #[cfg(tc_cms_signers)]
+    check_signer_digest(&data, limits, &mut frames, &mut work);
     encoded[70] = 0xc0;
     work = WORK_BUDGET;
     assert_eq!(
@@ -153,4 +155,35 @@ fn certificate_bundle_borrows_certificate_collection() {
     let certificates = data.certificates.unwrap();
     assert_eq!(certificates[0], 0xa0);
     assert!(certificates.len() > 2000);
+}
+
+#[cfg(tc_cms_signers)]
+fn check_signer_digest(
+    data: &cms::SignedData<'_>,
+    limits: Limits,
+    frames: &mut Frames<12>,
+    work: &mut usize,
+) {
+    use tiny_crypto_rust::DigestAlgorithm;
+    #[cfg(tc_capability = "cms-signers-der")]
+    let encoding = cms::EnvelopeEncoding::Der;
+    #[cfg(not(tc_capability = "cms-signers-der"))]
+    let encoding = cms::EnvelopeEncoding::Ber;
+
+    let mut signers = cms::Signers::new(data.signers, encoding, limits, frames, work).unwrap();
+    let signer = signers.next(frames, work).unwrap().unwrap();
+    let mut check =
+        |algorithm, work: &mut usize| data.check_digest_algorithm(algorithm, limits, frames, work);
+    let mut digest = signer.digest_algorithm;
+    assert_eq!(check(digest, &mut 0), Err(Error::Limit));
+    assert_eq!(check(digest, work), Ok(DigestAlgorithm::Sha256));
+    digest.parameters = Some(b"\x05\x00");
+    assert_eq!(check(digest, work), Ok(DigestAlgorithm::Sha256));
+    digest.parameters = Some(b"\x04\x00");
+    assert_eq!(check(digest, work), Err(Error::Invalid));
+    digest.parameters = None;
+    digest.oid = b"\x2b\x0e\x03\x02\x1a"; // SHA-1 is absent from this SET.
+    assert_eq!(check(digest, work), Err(Error::Invalid));
+    digest.oid = b"\x2a\x03";
+    assert_eq!(check(digest, work), Err(Error::Unsupported));
 }

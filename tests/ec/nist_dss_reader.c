@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/ec.h>
 #include "munit.h"
+#include "vector_curve.h"
 #include "test_util.h"
 #include "cavp.h"
 #include <stdio.h>
@@ -27,7 +28,8 @@ static TC_status fixed_random_fill(void* context, uint8_t* out, size_t length)
 TC_TEST(vectors)
 {
   char line[1024];
-  uint8_t scalar[48], nonce[48], digest[64], point[128], actual[97], expected_sig[96];
+  uint8_t scalar[TC_EC_MAX_BYTES], nonce[TC_EC_MAX_BYTES], digest[64];
+  uint8_t point[1 + 2 * TC_EC_MAX_BYTES], actual[sizeof point], expected_sig[2 * TC_EC_MAX_BYTES];
   TC_EC_workspace workspace;
   size_t count = 0;
   FILE* file;
@@ -44,10 +46,8 @@ TC_TEST(vectors)
       token = strtok(NULL, " \t\r\n");
     }
     munit_assert_true(columns == 4 || columns == 5 || columns == 6);
-    unsigned bits = (unsigned)strtoul(fields[1], NULL, 10);
-    munit_assert_true(bits == 192 || bits == 256 || bits == 384);
-    TC_EC_curve curve = bits == 192 ? TC_EC_P192 : bits == 256 ? TC_EC_P256 : TC_EC_P384;
-    size_t width = bits / 8;
+    const TC_EC_curve curve = vector_curve(fields[1]);
+    const size_t width = TC_EC_coordinate_bytes(curve);
     if (!strcmp(fields[0], "siggen")) {
       munit_assert_size(columns, ==, 6);
       size_t d_len = tc_test_hex(fields[2], scalar, sizeof scalar);
@@ -101,7 +101,7 @@ TC_TEST(vectors)
   }
   munit_assert_int(ferror(file), ==, 0);
   munit_assert_int(fclose(file), ==, 0);
-  munit_assert_size(count, >, 0);
+  tc_test_report_records(count);
   return MUNIT_OK;
 }
 

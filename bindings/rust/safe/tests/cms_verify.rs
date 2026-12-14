@@ -145,6 +145,48 @@ fn content_uses_only_the_selected_signer_digests() {
         signature: &mut [],
     };
     for &(selected, hash, algorithm, expected_digest) in cases {
+        let mut output = [0xa5; 65];
+        let mut digest = |input: &[u8], output: &mut [u8], budget: &mut usize| {
+            tiny_crypto_rust::cms::content_digest(
+                input,
+                hash,
+                LIMITS,
+                workspace.frames,
+                budget,
+                output,
+            )
+            .map(|bytes| assert_eq!(bytes, expected_digest))
+        };
+        let input = b"\x04\x03abc";
+        let mut work = 4096;
+        if selected {
+            assert_eq!(
+                digest(input, &mut output[..expected_digest.len() - 1], &mut work),
+                Err(Error::Limit)
+            );
+            assert_eq!(digest(input, &mut output, &mut 0), Err(Error::Limit));
+            assert_eq!(
+                digest(b"\x05\x00", &mut output, &mut work),
+                Err(Error::Invalid)
+            );
+            assert_eq!(output, [0xa5; 65]);
+            assert_eq!(digest(input, &mut output, &mut work), Ok(()));
+            assert_eq!(&output[..expected_digest.len()], expected_digest);
+            assert!(output[expected_digest.len()..]
+                .iter()
+                .all(|&byte| byte == 0xa5));
+            #[cfg(tc_capability = "cms-verify-ber")]
+            assert_eq!(
+                digest(b"\x24\x80\x04\x01a\x04\x02bc\0\0", &mut output, &mut work),
+                Ok(())
+            );
+        } else {
+            assert_eq!(
+                digest(input, &mut output, &mut work),
+                Err(Error::Unsupported)
+            );
+            assert_eq!(output, [0xa5; 65]);
+        }
         let body = [
             b"\x02\x01\x03\x80\x01\xaa".as_slice(),
             algorithm,

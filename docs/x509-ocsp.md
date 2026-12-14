@@ -4,6 +4,10 @@
 
 # X.509 OCSP
 
+The Online Certificate Status Protocol (OCSP) lets a reader request the status of a
+certificate from a responder. Check that the reply covers the requested certificate, comes
+from an authorized signer and is fresh enough for your decision.
+
 Include `<tiny_crypto/x509_ocsp.h>` to read a response or use the request and verification APIs.
 
 ## Write a request from issuer hashes
@@ -149,7 +153,11 @@ Set `TC_X509_ocsp_verify_request`:
 
 The response must hold exactly one SingleResponse for the certificate, with a SHA-1 or SHA-256
 CertID that matches the issuer name hash, issuer key hash and serial number. The verifier checks
-the structure of other CertIDs and ignores their hash algorithm when their serial number differs.
+all entries against `max_responses`. A second match returns `TC_TLV_INVALID`, even
+when the two statuses agree. Other certificates may appear in the same response
+([RFC 6960 section 4.2.1](https://www.rfc-editor.org/rfc/rfc6960#section-4.2.1)).
+The verifier checks the structure of other CertIDs and ignores their hash algorithm when
+their serial number differs.
 An unsupported hash for the requested serial number returns `TC_TLV_UNSUPPORTED`. An unknown
 critical extension in responseExtensions or singleExtensions returns the same status (RFC 5280
 section 4.2). A nonce must be a noncritical responseExtension of 1 to 128 bytes.

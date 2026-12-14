@@ -87,3 +87,16 @@ TEST_CASE("PIV application template reader")
   CHECK(tiny_crypto::piv_application_read({apt, sizeof apt}, TC_PIV_APPLICATION_TWIC, 0, out) ==
         TC_TLV_INVALID);
 }
+
+#if TC_ENABLE_TWIC
+TEST_CASE("TWIC NEXGEN V10 application template reader")
+{
+  static const uint8_t apt[] = {0x61, 0x14, 0x4f, 0x0b, 0xa0, 0x00, 0x00, 0x03, 0x67, 0x20, 0x00,
+                                0x00, 0x01, 0x01, 0x04, 0x79, 0x05, 0x4f, 0x03, 0xa0, 0x00, 0x00};
+  tiny_crypto::piv_application out = {};
+  REQUIRE(tiny_crypto::piv_application_read({apt, sizeof apt}, TC_PIV_APPLICATION_TWIC, 0, out) ==
+          TC_TLV_OK);
+  CHECK(out.profile == TC_TWIC_NEXGEN_CARD);
+  CHECK(out.version[1] == 4);
+}
+#endif

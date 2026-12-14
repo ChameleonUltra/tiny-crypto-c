@@ -26,11 +26,14 @@ extern "C" {
  * with one charge the size_t units of docs/api.md, and a LIMIT from an
  * exhausted budget sets *work to 0. */
 
+/** Calendar fields from an X.509 time value, interpreted in UTC. */
 typedef struct {
   unsigned year;
   uint8_t month, day, hour, minute, second;
 } TC_X509_time;
 
+/** Parsed subject public key and algorithm information. Validate the certificate before
+ * trusting the key. */
 typedef struct {
   TC_DER_algorithm algorithm;
   TC_bytes key, modulus, exponent, curve_oid;
@@ -40,7 +43,7 @@ typedef struct {
 } TC_X509_public_key;
 
 #if TC_ENABLE_X509_PUBLIC_KEY && TC_X509_PUBLIC_KEY_TYPES
-/* Decode SubjectPublicKeyInfo (RFC 5280 section 4.1.2.7) and classify the
+/** Decode SubjectPublicKeyInfo (RFC 5280 section 4.1.2.7) and classify the
  * key. RSA keys (RFC 3279 section 2.3.1, RFC 4055 section 1.2) need an odd
  * modulus and an odd exponent with 3 <= e < n. EC keys (RFC 5480 section 2)
  * need namedCurve parameters and a compressed or uncompressed SEC 1 point.
@@ -65,6 +68,7 @@ typedef struct {
 TC_TLV_result TC_X509_subject_public_key(TC_bytes encoded, TC_X509_public_key* out);
 #endif
 
+/** Caller storage reused during certificate parsing. Reserve it for one operation at a time. */
 typedef struct {
   /* One frame per constructed nesting level of the deepest object parsed. */
   TC_TLV_frames frames;
@@ -73,6 +77,7 @@ typedef struct {
   size_t extension_capacity;
 } TC_X509_workspace;
 
+/** Views into one encoded certificate, including the original bytes covered by its signature. */
 typedef struct {
   TC_bytes encoded, tbs, serial, issuer, subject, spki, extensions, signature;
   TC_DER_algorithm signature_algorithm;
@@ -83,7 +88,7 @@ typedef struct {
 } TC_X509_certificate;
 
 #if TC_X509_EXPOSE_CERTIFICATE_READ
-/* Parse one DER certificate (RFC 5280 section 4.1). Returned spans borrow
+/** Parse one DER certificate (RFC 5280 section 4.1). Returned spans borrow
  * encoded. The reader checks the TBSCertificate schema, versions 1 to 3,
  * unique identifiers only in v2 and v3, extensions only in v3, matching
  * outer and inner signature algorithms (section 4.1.1.2), a signature
@@ -93,6 +98,11 @@ typedef struct {
  * issuerAltName values. Interpret other extension values according to
  * their OIDs. Validate signatures, paths, revocation and time before
  * accepting the certificate.
+ *
+ * The serial span keeps the DER INTEGER content, including any sign octet.
+ * serial_negative reports its sign. RFC 5280 section 4.1.2.2 requires issuers
+ * to use positive serials of at most 20 octets. The reader also represents
+ * legacy zero, negative and longer serials.
  *
  * limits->max_elements counts every element parsed, including the DER
  * inside each extension value. workspace->frames needs one frame per
@@ -121,20 +131,20 @@ TC_TLV_result TC_X509_read(TC_bytes encoded, const TC_TLV_limits* limits,
  * OK otherwise. Outputs change only on OK. */
 
 #if TC_X509_TIME_SELECTED(COMPARE)
-/* *order receives -1, 0 or 1 as left is before, equal to or after right. */
+/** *order receives -1, 0 or 1 as left is before, equal to or after right. */
 TC_TLV_result TC_X509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order);
 #endif
 #if TC_X509_TIME_SELECTED(CHECK)
-/* Check value alone. ARGUMENT only for NULL. */
+/** Check value alone. ARGUMENT only for NULL. */
 TC_TLV_result TC_X509_time_check(const TC_X509_time* value);
 #endif
 #if TC_X509_TIME_SELECTED(UNIX)
-/* Convert to seconds since 1970-01-01T00:00:00Z. Earlier dates give negative
+/** Convert to seconds since 1970-01-01T00:00:00Z. Earlier dates give negative
  * values. The result is independent of platform time_t and timezone state. */
 TC_TLV_result TC_X509_time_to_unix(const TC_X509_time* value, int64_t* seconds);
 #endif
 #if TC_X509_TIME_SELECTED(VALID_AT)
-/* *valid receives 1 when notBefore <= at <= notAfter (RFC 5280 section
+/** *valid receives 1 when notBefore <= at <= notAfter (RFC 5280 section
  * 4.1.2.5), otherwise 0. valid must be disjoint from certificate, its
  * encoding and at. A reversed validity interval returns INVALID. This checks
  * the validity interval alone. */
@@ -142,25 +152,29 @@ TC_TLV_result TC_X509_valid_at(const TC_X509_certificate* certificate, const TC_
                                int* valid);
 #endif
 
+/** Signature verification result, distinct from the certificate path decision. */
 typedef TC_result TC_X509_signature_result;
 #define TC_X509_SIGNATURE_VALID TC_RESULT_OK
 #define TC_X509_SIGNATURE_INVALID TC_RESULT_INVALID
 #define TC_X509_SIGNATURE_UNSUPPORTED TC_RESULT_UNSUPPORTED
 #define TC_X509_SIGNATURE_ERROR TC_RESULT_ERROR
 #define TC_X509_SIGNATURE_LIMIT TC_RESULT_LIMIT
+/** Provider callback for checking a signature over ordered message segments. */
 typedef TC_X509_signature_result (*TC_X509_signature_verify_fn)(
     void* context, const TC_bytes* message, size_t count, const TC_DER_algorithm* algorithm,
     TC_bytes signature, const TC_X509_public_key* issuer_key, size_t* work);
+/** Provider callback for checking a precomputed digest without hashing it again. */
 typedef TC_X509_signature_result (*TC_X509_signature_verify_digest_fn)(
     void* context, TC_bytes digest, const TC_signature_algorithm* algorithm, TC_bytes signature,
     const TC_X509_public_key* issuer_key, size_t* work);
+/** Supplies signature checks and the context shared with the caller's verification backend. */
 typedef struct {
   TC_X509_signature_verify_fn verify;
   void* context;
   /* Optional prehashed operation for CMS and other externally hashed content. */
   TC_X509_signature_verify_digest_fn verify_digest;
 } TC_X509_signature_provider;
-/* Supplied through the application's trusted configuration. A self-signed
+/** Supplied through the application's trusted configuration. A self-signed
  * certificate can supply these fields. Trust comes from the configuration,
  * independent of the self-signature. Anchor constraints and policy settings
  * belong to path inputs. */
@@ -169,7 +183,10 @@ typedef struct {
   TC_X509_public_key public_key;
 } TC_X509_trust_anchor;
 #if TC_ENABLE_X509_SIGNATURE && TC_X509_SIGNATURE_OPERATIONS
-/* Signature verification through a provider. Results:
+#endif
+
+#if TC_X509_SIG_SELECTED(CERTIFICATE)
+/** Signature verification through a provider. Results:
  *
  *   VALID        the provider verified the signature under the key.
  *   INVALID      the provider rejected the signature, or for
@@ -200,9 +217,6 @@ typedef struct {
  * check algorithm and key compatibility and return VALID only after
  * cryptographic verification. Issuer identity, validity and trust are
  * separate checks. */
-#endif
-
-#if TC_X509_SIG_SELECTED(CERTIFICATE)
 TC_X509_signature_result TC_X509_signature_verify(const TC_X509_certificate* certificate,
                                                   const TC_X509_public_key* issuer_key,
                                                   const TC_X509_signature_provider* provider,
@@ -210,7 +224,7 @@ TC_X509_signature_result TC_X509_signature_verify(const TC_X509_certificate* cer
 #endif
 
 #if TC_X509_SIG_SELECTED(MESSAGE)
-/* Verify the ordered concatenation of count borrowed message segments. Empty
+/** Verify the ordered concatenation of count borrowed message segments. Empty
  * segments are allowed, and count zero is an empty message. The provider
  * hashes each segment in order and checks algorithm and key compatibility.
  * Results and work follow the rules above. For a supplied digest, use
@@ -221,7 +235,7 @@ TC_X509_signature_result TC_X509_signature_verify_message(
 #endif
 
 #if TC_X509_SIG_SELECTED(DIGEST)
-/* Verify a digest as supplied through provider->verify_digest. algorithm
+/** Verify a digest as supplied through provider->verify_digest. algorithm
  * describes the signature, including its digest hash and PSS MGF hash and
  * salt length. digest.length must equal the hash's digest length, otherwise
  * the result is ERROR. An unknown hash returns UNSUPPORTED. Providers check
@@ -234,11 +248,12 @@ TC_X509_signature_verify_digest(TC_bytes digest, const TC_signature_algorithm* a
                                 const TC_X509_signature_provider* provider, size_t* work);
 #endif
 
+/** One attribute of a relative distinguished name with its encoded value preserved. */
 typedef struct {
   TC_bytes encoded, oid, value;
 } TC_X509_name_attribute;
 #if TC_X509_NAME_SELECTED(DISTINGUISHED_READ)
-/* Iterate a DER Name (RFC 5280 section 4.1.2.4). init takes the complete
+/** Iterate a DER Name (RFC 5280 section 4.1.2.4). init takes the complete
  * Name SEQUENCE and starts reader, which must lie outside encoded.
  * rdn_next returns the next RDN, a nonempty SET of DER-sorted attributes, as
  * its SET contents. rdn_attributes_init starts a separate reader over those
@@ -256,12 +271,17 @@ typedef struct {
  * init reader inside encoded. The reader and outputs change only on OK. */
 TC_TLV_result TC_X509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
                                 const TC_TLV_limits* limits);
+/** Read the next relative distinguished name as borrowed SET contents. TC_TLV_END marks the
+ * end of the Name. */
 TC_TLV_result TC_X509_rdn_next(TC_TLV_reader* reader, TC_bytes* out);
+/** Start a bounded reader over the validated SET contents returned by TC_X509_rdn_next. */
 TC_TLV_result TC_X509_rdn_attributes_init(TC_TLV_reader* reader, TC_bytes contents,
                                           const TC_TLV_limits* limits);
+/** Read the next attribute, retaining its encoded value. Keep the original Name bytes alive. */
 TC_TLV_result TC_X509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribute* out);
 #endif
 
+/** Scratch for preparing and comparing directory name values. */
 typedef struct {
   uint32_t *left, *right;
   size_t scalar_capacity;
@@ -269,10 +289,13 @@ typedef struct {
   size_t attribute_capacity;
 } TC_X509_name_workspace;
 #if TC_X509_NAME_SELECTED(EQUAL) || TC_X509_NAME_SELECTED(WITHIN)
-/* Compare DER Names using RFC 5280 section 7.1. name_equal requires the same
+#if TC_X509_NAME_SELECTED(EQUAL)
+/** Compare DER Names using RFC 5280 section 7.1. name_equal requires the same
  * RDN sequence. name_within reports whether subtree is a leading prefix of
  * name, the directoryName constraint rule of RFC 5280 section 4.2.1.10.
  * Standard X.520 case-ignore attributes and userId use RFC 4518 preparation.
+ * With TC_X509_NAME_UNICODE=0, preparing a non-ASCII directory string
+ * returns UNSUPPORTED even when both encoded values are identical.
  * domainComponent and emailAddress (RFC 2985 section 5.2.1) use ASCII
  * case-insensitive comparison. Values without a supported preparation, such
  * as TeletexString or an attribute type with no known matching rule, match
@@ -289,24 +312,33 @@ typedef struct {
  *                     arrays NULL with a capacity, or overlap.
  * TC_TLV_INVALID      a malformed Name.
  * TC_TLV_LIMIT        a limits bound, the workspace or work ran out.
- * TC_TLV_UNSUPPORTED  the names differ only in values without a supported
- *                     preparation.
+ * TC_TLV_UNSUPPORTED  comparison requires disabled Unicode preparation or
+ *                     the names differ only in values with unknown matching rules.
  *
  * Work: traversed bytes, prepared scalars and compared values. Workspace and
  * work may change on failure. matched changes only on OK. */
-#if TC_X509_NAME_SELECTED(EQUAL)
 TC_TLV_result TC_X509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_limits* limits,
                                  const TC_X509_name_workspace* workspace, size_t* work,
                                  int* matched);
 #endif
 #if TC_X509_NAME_SELECTED(WITHIN)
+/** Test a distinguished name against a directory subtree under the configured comparison
+ * limits. */
 TC_TLV_result TC_X509_name_within(TC_bytes name, TC_bytes subtree, const TC_TLV_limits* limits,
                                   const TC_X509_name_workspace* workspace, size_t* work,
                                   int* matched);
 #endif
 #endif
-#if TC_ENABLE_X509
-/* Check one issuer link: certificate->issuer equals issuer_name under
+/* Standalone checks require the matching certificate and name operations.
+ * Full X.509 builds also use them when the public readers are disabled. */
+#define TC_X509_EXPOSE_ISSUER_CHECK                                                                \
+  (TC_ENABLE_X509 || (TC_X509_EXPOSE_CERTIFICATE_READ && TC_X509_NAME_SELECTED(EQUAL) &&           \
+                      TC_X509_SIG_SELECTED(CERTIFICATE)))
+#define TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK                                                     \
+  (TC_ENABLE_X509 || (TC_X509_EXPOSE_CERTIFICATE_READ && TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)))
+
+#if TC_X509_EXPOSE_ISSUER_CHECK
+/** Check one issuer link: certificate->issuer equals issuer_name under
  * TC_X509_name_equal, then TC_X509_signature_verify with issuer_key (RFC
  * 5280 section 6.1.3 steps (a)(1) and (a)(4)). issuer_name and issuer_key
  * may come from a candidate issuer or a configured trust anchor. workspace
@@ -324,10 +356,12 @@ TC_X509_issuer_check(const TC_X509_certificate* certificate, TC_bytes issuer_nam
                      const TC_X509_name_workspace* workspace, size_t* work);
 #endif
 
+/** Extension identifier, critical flag and encoded value borrowed from the certificate. */
 typedef struct {
   TC_bytes oid, value;
   int critical;
 } TC_X509_extension;
+/** Issuer key identification hints used when selecting certificate candidates. */
 typedef struct {
   TC_bytes key_identifier, issuer, serial;
   int has_key_identifier, serial_negative;
@@ -346,7 +380,8 @@ typedef struct {
  * ARGUMENT, as does a reader inside its input at init. next returns END after
  * the last item. Outputs, and reader state for next, change only on OK. */
 
-/* AuthorityKeyIdentifier (RFC 5280 section 4.2.1.1) and
+#if TC_X509_EXT_SELECTED(AUTHORITY_KEY_ID)
+/** AuthorityKeyIdentifier (RFC 5280 section 4.2.1.1) and
  * SubjectKeyIdentifier (section 4.2.1.2). Identifiers have no assumed hash
  * or fixed length. Authority issuer and serial must occur together, and an
  * empty issuer is INVALID. issuer contains GeneralNames contents for
@@ -354,19 +389,21 @@ typedef struct {
  * contents. An empty AuthorityKeyIdentifier is syntactically valid. The
  * SubjectKeyIdentifier output is the OCTET STRING contents.
  * Certificate-profile requirements and issuer selection are separate checks. */
-#if TC_X509_EXT_SELECTED(AUTHORITY_KEY_ID)
 TC_TLV_result TC_X509_authority_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
                                                     TC_X509_authority_key_identifier* out);
 #endif
 #if TC_X509_EXT_SELECTED(SUBJECT_KEY_ID)
+/** Decode the SubjectKeyIdentifier extension value. The identifier refers to the supplied DER
+ * storage. */
 TC_TLV_result TC_X509_subject_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
                                                   TC_bytes* out);
 #endif
+/** Tagged name alternative. Interpret its value according to the selected name form. */
 typedef struct {
   unsigned type;
   TC_bytes encoded, value;
 } TC_X509_general_name;
-/* GeneralNames reader (RFC 5280 section 4.2.1.6) for subject and issuer
+/** GeneralNames reader (RFC 5280 section 4.2.1.6) for subject and issuer
  * alternative names, AKI issuers and CRL names. Name-constraint subtrees use
  * the subtree reader below. type is the ASN.1 choice number (0..8). IP
  * addresses are 4 or 16 bytes. Spans borrow input. x400Address and
@@ -388,13 +425,13 @@ typedef struct {
   TC_TLV_frames frames;
 } TC_X509_general_names_reader;
 #if TC_X509_NAME_SELECTED(GENERAL_READ)
-/* encoded is a complete, nonempty GeneralNames SEQUENCE, such as a
+/** encoded is a complete, nonempty GeneralNames SEQUENCE, such as a
  * subjectAltName or issuerAltName extension value. */
 TC_TLV_result TC_X509_general_names_init(TC_X509_general_names_reader* reader, TC_bytes encoded,
                                          const TC_TLV_limits* limits, TC_TLV_frames frames);
 #endif
 #if TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
-/* contents holds GeneralNames fields without their SEQUENCE header, such as
+/** contents holds GeneralNames fields without their SEQUENCE header, such as
  * authority_key_identifier.issuer or a CRL fullName. limits cover contents
  * alone. Empty contents return END from the first next. */
 TC_TLV_result TC_X509_general_names_contents_init(TC_X509_general_names_reader* reader,
@@ -402,26 +439,29 @@ TC_TLV_result TC_X509_general_names_contents_init(TC_X509_general_names_reader* 
                                                   TC_TLV_frames frames);
 #endif
 #if TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
+/** Read the next general name. Keep the input bytes alive while using the returned view. */
 TC_TLV_result TC_X509_general_name_next(TC_X509_general_names_reader* reader,
                                         TC_X509_general_name* out);
 #endif
+/** Permitted and excluded subtrees from a CA certificate. */
 typedef struct {
   TC_bytes permitted, excluded;
 } TC_X509_name_constraints;
-/* NameConstraints (RFC 5280 section 4.2.1.10): the two optional, nonempty
+#if TC_X509_EXT_SELECTED(NAME_CONSTRAINTS)
+/** NameConstraints (RFC 5280 section 4.2.1.10): the two optional, nonempty
  * subtree lists, at least one present. Spans contain the IMPLICIT sequence
  * contents, without a SEQUENCE wrapper. Decode them with
  * TC_X509_general_subtrees_init. out is unchanged on failure. */
-#if TC_X509_EXT_SELECTED(NAME_CONSTRAINTS)
 TC_TLV_result TC_X509_name_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                             TC_X509_name_constraints* out);
 #endif
+/** A name constraint rooted at a single general name. */
 typedef struct {
   TC_X509_general_name base;
   uint32_t minimum, maximum;
   int has_maximum;
 } TC_X509_general_subtree;
-/* GeneralSubtrees reader over a permitted or excluded contents span from
+/** GeneralSubtrees reader over a permitted or excluded contents span from
  * TC_X509_name_constraints_read. Consume through END. IP bases contain address
  * and mask (8 or 32 bytes). Distances above UINT32_MAX return LIMIT, and an
  * explicit minimum of zero returns INVALID because DER omits the DEFAULT. RFC
@@ -434,14 +474,16 @@ typedef struct {
   TC_TLV_frames frames;
 } TC_X509_general_subtrees_reader;
 #if TC_X509_NAME_SELECTED(SUBTREE_READ)
+/** Open a bounded reader on the encoded subtree sequence from a name constraint. */
 TC_TLV_result TC_X509_general_subtrees_init(TC_X509_general_subtrees_reader* reader,
                                             TC_bytes contents, const TC_TLV_limits* limits,
                                             TC_TLV_frames frames);
+/** Read the next general subtree. Keep the input bytes alive while using the returned view. */
 TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* reader,
                                            TC_X509_general_subtree* out);
 #endif
 #if TC_X509_NAME_SELECTED(GENERAL_WITHIN)
-/* Test a decoded name against one subtree. Different name forms do not match,
+/** Test a decoded name against one subtree. Different name forms do not match,
  * except SmtpUTF8Mailbox otherName follows rfc822Name constraints (RFC 9598).
  * Supports directoryName, dNSName, rfc822Name, URI and CIDR iPAddress ranges.
  * DNS constraints include the base domain. A leading dot restricts them to
@@ -472,12 +514,13 @@ TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
                                           const TC_X509_name_workspace* workspace, size_t* work,
                                           int* matched);
 #endif
+/** Scratch for matching certificate names against permitted and excluded subtrees. */
 typedef struct {
   TC_TLV_frames frames;
   const TC_X509_name_workspace* names;
 } TC_X509_constraint_workspace;
 #if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
-/* Check one decoded name against one certificate's constraint lists. A name
+/** Check one decoded name against one certificate's constraint lists. A name
  * must match at least one permitted subtree of its form, if any, and no
  * excluded subtree. Both lists are fully parsed. Empty spans mean no
  * constraints. Apply each issuer's lists separately to intersect their
@@ -494,8 +537,8 @@ TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,
                                              const TC_X509_constraint_workspace* workspace,
                                              size_t* work, int* permitted);
 #endif
-#if TC_ENABLE_X509
-/* Apply one issuer's constraints to a certificate returned by TC_X509_read
+#if TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK
+/** Apply one issuer's constraints to a certificate returned by TC_X509_read
  * (RFC 5280 section 4.2.1.10). Checks the nonempty subject DN and every
  * subjectAltName. Without that extension, subject emailAddress attributes
  * also receive email constraints. An empty subject without subjectAltName
@@ -510,45 +553,51 @@ TC_TLV_result TC_X509_certificate_names_check(const TC_X509_certificate* certifi
                                               size_t* work, int* permitted);
 #endif
 
-/* Pass certificate.extensions, or {NULL, 0} for an absent extension sequence,
+#if TC_X509_EXT_SELECTED(ITERATE)
+/** Pass certificate.extensions, or {NULL, 0} for an absent extension sequence,
  * which returns END from the first next. A present sequence must be
  * nonempty. limits cover the Extensions SEQUENCE under the extension-value
  * rules above. next checks one Extension's fields (RFC 5280 section 4.1):
  * an explicit critical value must be TRUE because DER omits the DEFAULT, and
  * out->value is the extnValue contents. Consume through END to check every
  * extension. */
-#if TC_X509_EXT_SELECTED(ITERATE)
 TC_TLV_result TC_X509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
                                       const TC_TLV_limits* limits);
 #endif
 #if TC_X509_EXT_SELECTED(ITERATE)
+/** Read the next extension. Keep the input bytes alive while using the returned view. */
 TC_TLV_result TC_X509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out);
 #endif
 
+/** Associates an issuer policy identifier with its subject-domain counterpart. */
 typedef struct {
   TC_bytes issuer_policy, subject_policy;
 } TC_X509_policy_mapping;
-/* Pass the PolicyMappings extension value (RFC 5280 section 4.2.1.5). init
+#if TC_X509_EXT_SELECTED(POLICY_MAPPINGS)
+/** Pass the PolicyMappings extension value (RFC 5280 section 4.2.1.5). init
  * checks the outer, nonempty sequence. next validates each OID pair and
  * returns INVALID for a mapping to or from anyPolicy. Consume through END to
  * check every pair. */
-#if TC_X509_EXT_SELECTED(POLICY_MAPPINGS)
 TC_TLV_result TC_X509_policy_mappings_init(TC_TLV_reader* reader, TC_bytes value,
                                            const TC_TLV_limits* limits);
 #endif
 #if TC_X509_EXT_SELECTED(POLICY_MAPPINGS)
+/** Read the next policy mapping. Keep the input bytes alive while using the returned view. */
 TC_TLV_result TC_X509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_mapping* out);
 #endif
 
+/** Policy identifier and encoded qualifiers from a certificate. */
 typedef struct {
   TC_bytes oid, qualifiers;
 } TC_X509_policy;
+/** Bounded cursor over a certificate's policy entries. */
 typedef struct {
   TC_TLV_reader reader;
   TC_bytes* seen;
   size_t capacity, count;
 } TC_X509_policy_reader;
-/* Pass the CertificatePolicies extension value (RFC 5280 section 4.2.1.4).
+#if TC_X509_EXT_SELECTED(POLICIES)
+/** Pass the CertificatePolicies extension value (RFC 5280 section 4.2.1.4).
  * seen has one slot per policy, used to reject duplicate identifiers with
  * INVALID. More policies than capacity return LIMIT. Input, seen, reader and
  * output must be disjoint, and init and next return ARGUMENT for overlap.
@@ -556,45 +605,48 @@ typedef struct {
  * SEQUENCE encoding for separate interpretation. The qualifier SEQUENCE
  * counts as one element here. An absent qualifier sequence is {NULL, 0}.
  * Consume through END. A failed next leaves reader, seen and out unchanged. */
-#if TC_X509_EXT_SELECTED(POLICIES)
 TC_TLV_result TC_X509_policies_init(TC_X509_policy_reader* reader, TC_bytes value,
                                     const TC_TLV_limits* limits, TC_bytes* seen, size_t capacity);
 #endif
 #if TC_X509_EXT_SELECTED(POLICIES)
+/** Read the next policy. Keep the input bytes alive while using the returned view. */
 TC_TLV_result TC_X509_policy_next(TC_X509_policy_reader* reader, TC_X509_policy* out);
 #endif
 
+/** Qualifier identifier and encoded information attached to a certificate policy. */
 typedef struct {
   TC_bytes oid, value;
 } TC_X509_policy_qualifier;
-/* Pass policy.qualifiers, including {NULL, 0} when absent, which returns END
+#if TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
+/** Pass policy.qualifiers, including {NULL, 0} when absent, which returns END
  * from the first next. Each PolicyQualifierInfo (RFC 5280 section 4.2.1.4)
  * holds an OID and one value. value retains its DER tag and length and
  * counts as one element. OID-specific syntax and acceptance are caller
  * checks. */
-#if TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
 TC_TLV_result TC_X509_policy_qualifiers_init(TC_TLV_reader* reader, TC_bytes qualifiers,
                                              const TC_TLV_limits* limits);
 #endif
 #if TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
+/** Read the next policy qualifier. Keep the input bytes alive while using the returned view. */
 TC_TLV_result TC_X509_policy_qualifier_next(TC_TLV_reader* reader, TC_X509_policy_qualifier* out);
 #endif
 
+/** CA authorization and optional path length restriction. */
 typedef struct {
   int ca, has_path_length;
   uint32_t path_length;
 } TC_X509_basic_constraints;
-/* DistributionPointName wrapper and its GeneralNames or relative-RDN
+/** DistributionPointName wrapper and its GeneralNames or relative-RDN
  * contents. */
 typedef struct {
   TC_bytes encoded, contents;
   int relative;
 } TC_X509_distribution_name;
-/* BasicConstraints (RFC 5280 section 4.2.1.9). An explicit cA must be TRUE
+#if TC_X509_EXT_SELECTED(BASIC_CONSTRAINTS)
+/** BasicConstraints (RFC 5280 section 4.2.1.9). An explicit cA must be TRUE
  * because DER omits the DEFAULT, and pathLenConstraint requires cA, otherwise
  * the result is INVALID. A path length above UINT32_MAX returns LIMIT. The
  * empty sequence gives ca 0. */
-#if TC_X509_EXT_SELECTED(BASIC_CONSTRAINTS)
 TC_TLV_result TC_X509_basic_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                              TC_X509_basic_constraints* out);
 #endif
@@ -611,32 +663,33 @@ enum {
   TC_KEY_USAGE_DECIPHER_ONLY = 1u << 8,
   TC_KEY_USAGE_ALL = (1u << 9) - 1
 };
-/* KeyUsage (RFC 5280 section 4.2.1.3) as a combination of the masks above.
+#if TC_X509_EXT_SELECTED(KEY_USAGE)
+/** KeyUsage (RFC 5280 section 4.2.1.3) as a combination of the masks above.
  * At least one bit must be set, and the DER named-bit rules apply: no
  * trailing zero bits and at most nine bits. Violations return INVALID. */
-#if TC_X509_EXT_SELECTED(KEY_USAGE)
 TC_TLV_result TC_X509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out);
 #endif
 
-/* Decode the nonempty sequence of key-purpose OIDs inside an EKU extension
+#if TC_X509_EXT_SELECTED(EXTENDED_KEY_USAGE)
+/** Decode the nonempty sequence of key-purpose OIDs inside an EKU extension
  * (RFC 5280 section 4.2.1.12). oids receives each OID's contents, and
  * capacity counts span slots. Input, oids and count must be disjoint, and
  * overlap returns ARGUMENT. More OIDs than capacity return LIMIT. On failure
  * neither output changes. Unknown purpose OIDs are retained. */
-#if TC_X509_EXT_SELECTED(EXTENDED_KEY_USAGE)
 TC_TLV_result TC_X509_extended_key_usage_read(TC_bytes value, const TC_TLV_limits* limits,
                                               TC_bytes* oids, size_t capacity, size_t* count);
 #endif
 
+/** Limits on explicit policy and policy mapping during path validation. */
 typedef struct {
   int has_require_explicit_policy, has_inhibit_policy_mapping;
   uint32_t require_explicit_policy, inhibit_policy_mapping;
 } TC_X509_policy_constraints;
-/* PolicyConstraints (RFC 5280 section 4.2.1.11). At least one field must be
+#if TC_X509_EXT_SELECTED(POLICY_CONSTRAINTS)
+/** PolicyConstraints (RFC 5280 section 4.2.1.11). At least one field must be
  * present, otherwise the result is INVALID. Counts above UINT32_MAX return
  * LIMIT. A present zero count applies immediately. An absent field adds no
  * constraint. */
-#if TC_X509_EXT_SELECTED(POLICY_CONSTRAINTS)
 TC_TLV_result TC_X509_policy_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                               TC_X509_policy_constraints* out);
 #endif

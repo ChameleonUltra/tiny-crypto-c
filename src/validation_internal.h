@@ -5,6 +5,13 @@
 #include <tiny_crypto/validation.h>
 #include "cms_internal.h"
 
+static inline int tc_validation_compatibility_valid(uint32_t flags)
+{
+  const uint32_t allowed = TC_COMPAT_CRL_THIS_UPDATE | TC_COMPAT_CMS_BER_ENVELOPE |
+                           TC_COMPAT_CMS_BER_ATTRIBUTES | TC_COMPAT_CMS_ABSENT_RSA_PARAMETERS;
+  return (flags & ~allowed) == 0;
+}
+
 static inline int tc_validation_revocation_valid(TC_validation_revocation revocation)
 {
   return revocation == TC_VALIDATION_REVOCATION_REQUIRED ||

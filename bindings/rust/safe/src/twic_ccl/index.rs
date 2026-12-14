@@ -35,6 +35,7 @@ pub struct SourceError;
 /// implementation may reuse a buffer for successive reads.
 #[cfg(tc_capability = "twic-ccl-index-source")]
 pub trait KeySource {
+    /// Read the key at the requested position into the caller's buffer.
     fn read_key(&mut self, position: usize) -> Result<&Fascn, SourceError>;
 }
 
@@ -49,10 +50,12 @@ impl<'a> Index<'a> {
     #[cfg(tc_capability = "twic-ccl-index-memory")]
     pub fn from_memory(keys: &'a PackedKeys<'_>, max_records: usize) -> Result<Self, CclError> {
         let mut native = MaybeUninit::uninit();
+        // SAFETY: The index borrows the stable keys descriptor for its entire lifetime.
         ccl_status(unsafe {
             sys::TC_TWIC_CCL_index_from_memory(&keys.image, max_records, native.as_mut_ptr())
         })?;
         Ok(Self {
+            // SAFETY: Successful memory indexing initialized the descriptor.
             native: unsafe { native.assume_init() },
             borrowed: PhantomData,
         })
@@ -72,11 +75,12 @@ impl<'a> Index<'a> {
             position: usize,
             out: *mut sys::TC_bytes,
         ) -> sys::TC_status {
-            // The index holds the source borrow. Native lookup consumes the
+            // SAFETY: The index holds the source borrow. Native lookup consumes the
             // returned bytes before calling the source again.
             let source = unsafe { &mut *context.cast::<S>() };
             match source.read_key(position) {
                 Ok(key) => {
+                    // SAFETY: The native reader supplies a writable span and consumes it synchronously.
                     unsafe { *out = span(key) };
                     sys::TC_result_TC_RESULT_OK
                 }
@@ -90,10 +94,12 @@ impl<'a> Index<'a> {
             read: Some(read::<S>),
         };
         let mut native = MaybeUninit::uninit();
+        // SAFETY: C copies the descriptor and the index keeps the exclusive source borrow.
         ccl_status(unsafe {
             sys::TC_TWIC_CCL_index_prepare(&descriptor, max_records, native.as_mut_ptr())
         })?;
         Ok(Self {
+            // SAFETY: Successful preparation filled the source-backed index.
             native: unsafe { native.assume_init() },
             borrowed: PhantomData,
         })
@@ -110,6 +116,7 @@ impl<'a> Index<'a> {
     /// Search for a key, making at most `max_reads` backing-store reads.
     pub fn contains(&mut self, fascn: &Fascn, max_reads: usize) -> Result<bool, CclError> {
         let mut listed = 0;
+        // SAFETY: The query retains its source borrow and writes only to the local flag.
         ccl_status(unsafe {
             sys::TC_TWIC_CCL_index_contains(&self.native, span(fascn), max_reads, &mut listed)
         })?;

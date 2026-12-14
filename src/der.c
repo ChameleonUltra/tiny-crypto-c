@@ -48,11 +48,10 @@
   (TC_DER_SELECTED(BIT_STRING) || NEED_PUBLIC_INFO || TC_X509_NEEDS_CERTIFICATE ||                 \
    TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_OCSP_PARSE)
 #define NEED_OID                                                                                   \
-  (TC_DER_SELECTED(OID) || NEED_ALGORITHM || TC_X509_KEY_NEEDED(EC) ||                             \
-   TC_X509_NEEDS_CRL_EXTENSIONS || TC_X509_EXT_SELECTED(ITERATE) ||                                \
-   TC_X509_EXT_SELECTED(POLICY_MAPPINGS) || TC_X509_EXT_SELECTED(POLICIES) ||                      \
-   TC_X509_EXT_SELECTED(POLICY_QUALIFIERS) || TC_X509_EXT_SELECTED(EXTENDED_KEY_USAGE) ||          \
-   (TC_ENABLE_X509_NAMES && TC_X509_NAME_OPERATIONS))
+  (TC_DER_SELECTED(OID) || NEED_ALGORITHM || TC_X509_KEY_NEEDED(EC) || TC_X509_NEEDS_TREE_NAME ||  \
+   TC_X509_EXT_SELECTED(ITERATE) || TC_X509_EXT_SELECTED(POLICY_MAPPINGS) ||                       \
+   TC_X509_EXT_SELECTED(POLICIES) || TC_X509_EXT_SELECTED(POLICY_QUALIFIERS) ||                    \
+   TC_X509_EXT_SELECTED(EXTENDED_KEY_USAGE) || (TC_ENABLE_X509_NAMES && TC_X509_NAME_OPERATIONS))
 #define NEED_OID_CONTENTS                                                                          \
   (TC_DER_SELECTED(OID_CONTENTS) || NEED_OID || TC_DER_NEEDS_PKI_TREE ||                           \
    TC_EAC_CVC_NEEDS_PARSING || TC_PIV_CVC_NEEDS_READ)
@@ -246,13 +245,13 @@ TC_TLV_result tc_der_null(TC_bytes encoded)
 #if NEED_SEQUENCE
 TC_TLV_result tc_der_sequence(TC_bytes encoded, TC_bytes* out)
 {
-  return OUTPUT_SEPARATE(encoded, out) ? value(encoded, 0x30, out) : TC_TLV_ARGUMENT;
+  return OUTPUT_SEPARATE(encoded, out) ? value(encoded, TC_ASN1_SEQUENCE, out) : TC_TLV_ARGUMENT;
 }
 #endif
 #if TC_DER_OPERATIONS & TC_DER_OP_SET
 TC_TLV_result TC_DER_set(TC_bytes encoded, TC_bytes* out)
 {
-  return OUTPUT_SEPARATE(encoded, out) ? value(encoded, 0x31, out) : TC_TLV_ARGUMENT;
+  return OUTPUT_SEPARATE(encoded, out) ? value(encoded, TC_ASN1_SET, out) : TC_TLV_ARGUMENT;
 }
 #endif
 

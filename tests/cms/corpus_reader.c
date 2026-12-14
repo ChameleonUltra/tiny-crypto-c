@@ -21,7 +21,6 @@ static const TC_CMS_verification_policy cms_attribute_policies[] = {
      .attribute_oids = TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC}};
 
 static const char* vector_path;
-static const char* biometric_path;
 
 TC_TEST(biometric_signatures)
 {
@@ -44,15 +43,13 @@ TC_TEST(biometric_signatures)
   const TC_TLV_limits limits = {INPUT_BYTES, INPUT_BYTES, 2048, FRAME_COUNT};
   TC_X509_workspace parser = {{frames, FRAME_COUNT}, oids, OID_COUNT};
   TC_ECDSA_workspace ec;
-  TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
+  TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(4096)];
   const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
   const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   const TC_CMS_signature_workspace verification = {{frames, FRAME_COUNT}, NULL, 0};
   size_t count = 0;
-  if (!biometric_path)
-    return MUNIT_SKIP;
-  FILE* file = fopen(biometric_path, "r");
+  FILE* file = fopen(vector_path, "r");
   munit_assert_not_null(file);
   while (fgets(line, sizeof line, file)) {
     char* verdict = strtok(line, " \t\r\n");
@@ -146,8 +143,10 @@ TC_TEST(biometric_signatures)
     munit_assert_int(TC_CMS_signed_data_read(inputs[2], &cms_policy, &limits,
                                              (TC_TLV_frames){frames, FRAME_COUNT}, &work, &chuid),
                      ==, TC_TLV_OK);
-    munit_assert_int(TC_TLV_read(chuid.certificates, TC_TLV_BER, &limits, &collection), ==,
-                     TC_TLV_OK);
+    munit_assert_int(
+        TC_TLV_read(envelope.certificates.data ? envelope.certificates : chuid.certificates,
+                    TC_TLV_BER, &limits, &collection),
+        ==, TC_TLV_OK);
     munit_assert_int(TC_TLV_reader_init(&certificates, collection.value, TC_TLV_BER, &limits), ==,
                      TC_TLV_OK);
     int found = 0;
@@ -164,11 +163,17 @@ TC_TEST(biometric_signatures)
       if (!matched)
         continue;
       ++found;
-      uint8_t digest[TC_SHA256_DIGESTLEN];
-      const TC_bytes content_digest = {digest, sizeof digest};
-      munit_assert_size(signer.digest_algorithm.oid.length, ==, sizeof sha256_oid);
-      munit_assert_memory_equal(sizeof sha256_oid, signer.digest_algorithm.oid.data, sha256_oid);
-      munit_assert_int(TC_SHA256_digest(inputs[1], digest), ==, TC_OK);
+      uint8_t digest[TC_SHA384_DIGESTLEN];
+      const TC_bytes oid = signer.digest_algorithm.oid;
+      munit_assert_size(oid.length, ==, sizeof sha256_oid);
+      munit_assert_memory_equal(oid.length - 1, oid.data, sha256_oid);
+      const uint8_t hash = oid.data[oid.length - 1];
+      munit_assert_true(hash == 1 || hash == 2);
+      const TC_bytes content_digest = {digest,
+                                       hash == 2 ? TC_SHA384_DIGESTLEN : TC_SHA256_DIGESTLEN};
+      munit_assert_int(hash == 2 ? TC_SHA384_digest(inputs[1], digest)
+                                 : TC_SHA256_digest(inputs[1], digest),
+                       ==, TC_OK);
       const TC_CMS_verification_policy invalid_policy = {
           .attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = (TC_CMS_rsa_parameters)2};
       work = WORK;
@@ -185,7 +190,8 @@ TC_TEST(biometric_signatures)
             .rsa_parameters =
                 mode < 2 ? TC_CMS_RSA_PARAMETERS_NULL : TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT,
             .attribute_oids = TC_CMS_ATTRIBUTE_OIDS_PIV};
-        const int accepted = valid && (mode >= 2 || signer.signature_algorithm.parameters.length);
+        const int accepted = valid && (mode >= 2 || certificate.public_key.type != TC_KEY_RSA ||
+                                       signer.signature_algorithm.parameters.length);
         work = WORK;
         if (mode < 2) {
           munit_assert_int(
@@ -243,7 +249,8 @@ TC_TEST(biometric_signatures)
   }
   munit_assert_false(ferror(file));
   munit_assert_int(fclose(file), ==, 0);
-  munit_assert_size(count, >=, 111);
+  munit_assert_size(count, ==, 121);
+  tc_test_report_records(count);
   return MUNIT_OK;
 }
 
@@ -258,8 +265,6 @@ TC_TEST(captured)
   static const uint8_t biometric_type[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 6, 2};
   static const uint8_t security_type[] = {0x2b, 0x1b, 1, 1, 1};
   size_t count = 0;
-  if (!vector_path)
-    return MUNIT_SKIP;
   FILE* file = fopen(vector_path, "r");
   munit_assert_not_null(file);
   while (fgets(line, sizeof line, file)) {
@@ -270,7 +275,8 @@ TC_TEST(captured)
     munit_assert_not_null(verdict);
     munit_assert_not_null(hex);
     const int invalid_attributes = !strcmp(verdict, "invalid-attributes");
-    munit_assert_true(invalid_attributes || !strcmp(verdict, "valid"));
+    const int missing_fascn = !strcmp(verdict, "missing-fascn");
+    munit_assert_true(invalid_attributes || missing_fascn || !strcmp(verdict, "valid"));
     munit_assert_null(strtok(NULL, " \t\r\n"));
     const int chuid = !strcmp(kind, "chuid");
     const int biometric = !strcmp(kind, "biometric");
@@ -320,10 +326,11 @@ TC_TEST(captured)
         memset(&preserved, 0xa5, sizeof preserved);
         const TC_PIV_CMS_kind object_kind = chuid ? TC_PIV_CMS_CHUID : TC_PIV_CMS_BIOMETRIC;
         const TC_bytes input = {bytes, length};
-        const TC_TLV_result expected = invalid_attributes || (biometric && status == TC_TLV_OK &&
-                                                              !attributes.entry_uuid_octets.data)
-                                           ? TC_TLV_INVALID
-                                           : TC_TLV_OK;
+        const TC_TLV_result expected =
+            invalid_attributes || missing_fascn ||
+                    (biometric && status == TC_TLV_OK && !attributes.entry_uuid_octets.data)
+                ? TC_TLV_INVALID
+                : TC_TLV_OK;
         for (unsigned oids = TC_CMS_ATTRIBUTE_OIDS_PIV; oids <= TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC;
              ++oids) {
           work = WORK;
@@ -425,7 +432,7 @@ TC_TEST(captured)
       munit_assert_size(attributes.content_type.length, ==, type.length);
       munit_assert_memory_equal(type.length, attributes.content_type.data, type.data);
       munit_assert_int(attributes.signer_name.data != NULL, ==, chuid || biometric);
-      munit_assert_int(attributes.fascn_octets.data != NULL, ==, biometric);
+      munit_assert_int(attributes.fascn_octets.data != NULL, ==, biometric && !missing_fascn);
       munit_assert_ptr_equal(attributes.signature_input[1].data, signer.signed_attributes.data + 1);
     }
     memset(&saved, 0xa5, sizeof saved);
@@ -442,7 +449,7 @@ TC_TEST(captured)
   }
   munit_assert_false(ferror(file));
   munit_assert_int(fclose(file), ==, 0);
-  munit_assert_size(count, >, 0);
+  tc_test_report_records(count);
   return MUNIT_OK;
 }
 
@@ -453,15 +460,11 @@ int main(int argc, char** argv)
       {"/biometric-signatures", biometric_signatures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
-  if (argc == 3 && !strcmp(argv[1], "--cms-vectors")) {
-    vector_path = argv[2];
-    argv[1] = "/cms/captured";
-    argc = 2;
+  if (argc != 3 || (strcmp(argv[1], "--cms-vectors") && strcmp(argv[1], "--biometric-vectors"))) {
+    fprintf(stderr, "Usage: %s (--cms-vectors | --biometric-vectors) FILE\n", argv[0]);
+    return 2;
   }
-  if (argc == 3 && !strcmp(argv[1], "--biometric-vectors")) {
-    biometric_path = argv[2];
-    argv[1] = "/cms/biometric-signatures";
-    argc = 2;
-  }
-  return munit_suite_main(&suite, NULL, argc, argv);
+  vector_path = argv[2];
+  argv[1] = !strcmp(argv[1], "--cms-vectors") ? "/cms/captured" : "/cms/biometric-signatures";
+  return munit_suite_main(&suite, NULL, 2, argv);
 }

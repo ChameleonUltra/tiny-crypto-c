@@ -27,14 +27,19 @@ pub enum Catalog {
 /// Access rule recorded for one card interface.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Access {
+    /// Read access requires no additional verification.
     Always,
+    /// Cardholder PIN verification.
     Pin,
     /// Either the PIN or on-card comparison.
     PinOrOcc,
+    /// Requires an established virtual contact interface.
     Vci,
+    /// Requires virtual contact and PIN verification.
     VciAndPin,
     /// A virtual contact interface and either the PIN or on-card comparison.
     VciAndPinOrOcc,
+    /// This interface disallows access.
     Never,
 }
 
@@ -56,8 +61,11 @@ impl Access {
 /// Presence requirement for an object.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Requirement {
+    /// This object is required by the profile.
     Mandatory,
+    /// This object is required under the profile's stated conditions.
     Conditional,
+    /// A card may omit this object.
     Optional,
 }
 
@@ -75,22 +83,39 @@ impl Requirement {
 /// Contents of the object, for choosing a reader.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ObjectKind {
+    /// Data model and application capability information.
     CardCapabilityContainer,
+    /// Cardholder Unique Identifier object.
     Chuid,
+    /// CHUID copy without an attached signature.
     UnsignedChuid,
+    /// Certificate object associated with a key slot.
     Certificate,
+    /// Fingerprint biometric data.
     Fingerprints,
+    /// Facial image object.
     Face,
+    /// Iris biometric data.
     Iris,
+    /// Security Object carrying the signed data group hashes.
     Security,
+    /// Information printed on the credential.
     Printed,
+    /// Application discovery and PIN usage policy.
     Discovery,
+    /// References to current and retired key management certificates.
     KeyHistory,
+    /// Biometric information template group.
     BitGroup,
+    /// Certificate for authenticating the secure messaging signer.
     SecureMessagingSigner,
+    /// Reference data for virtual contact pairing.
     PairingCode,
+    /// Key protecting TWIC personal and biometric data.
     TwicPrivacyKey,
+    /// TWIC personal information object.
     TwicPersonal,
+    /// TWIC holder's signature image.
     TwicSignatureImage,
 }
 
@@ -124,13 +149,19 @@ impl ObjectKind {
 pub struct Entry {
     /// The encoded GET DATA tag.
     pub tag: &'static [u8],
+    /// Catalog object type.
     pub kind: ObjectKind,
+    /// Access policy on the contact interface.
     pub contact: Access,
+    /// Access policy on the contactless interface.
     pub contactless: Access,
+    /// Whether the selected profile requires this object.
     pub requirement: Requirement,
+    /// Card key reference associated with this item.
     pub key_reference: Option<NonZeroU8>,
     /// Whether the card value carries a secret, such as a pairing code.
     pub secret: bool,
+    /// Identifier of the data object on the card.
     pub container_id: u16,
     /// Catalog capacity in bytes. A PIV card can store a larger object.
     pub minimum_capacity: u16,
@@ -206,9 +237,10 @@ impl Catalog {
         link: &ffi::TC_PIV_link_info,
     ) -> Option<(Entry, bool)> {
         let (application, profile) = self.native();
-        // The C resolver returns a descriptor in the static catalog.
+        // SAFETY: Catalog lookup returns a static entry or null for an unknown target.
         let raw =
             unsafe { ffi::tc_piv_catalog_digest_target(application, profile, container).as_ref() }?;
+        // SAFETY: The access check reads this static descriptor without retaining new state.
         let allowed = unsafe { ffi::tc_piv_catalog_access_met(raw, link) } != 0;
         Some((Entry::from_native(raw)?, allowed))
     }

@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace OpenPhysical.TinyCrypto;
+namespace OpenPhysical.TinyCryptoNet;
 
 /// <summary>The four header bytes of a command APDU.</summary>
 /// <param name="Cla">Instruction class, including logical channel and secure messaging bits.</param>
@@ -38,31 +38,56 @@ internal static unsafe partial class NativeAbi
 
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial uint TC_FFI_workspace_layout_matches(nuint size, nuint capacityOffset);
+    private static partial uint TC_FFI_layout_matches(
+        uint record, nuint size, nuint alignment, nuint* offsets, nuint count);
 
-    [LibraryImport(Library)]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static partial uint TC_FFI_scp_layout_matches(
-        uint record, nuint size, nuint* offsets, nuint count);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Aligned<T> where T : unmanaged
+    {
+        internal byte Prefix;
+        internal T Value;
+    }
 
     internal static bool CheckLayout<T>(uint record, params string[] fields) where T : unmanaged
     {
-        nuint* offsets = stackalloc nuint[fields.Length];
+        Aligned<T> probe = default;
+        nuint alignment = (nuint)((byte*)&probe.Value - (byte*)&probe);
+        var offsets = new nuint[fields.Length];
         for (int i = 0; i < fields.Length; ++i)
             offsets[i] = (nuint)Marshal.OffsetOf<T>(fields[i]);
-        return TC_FFI_scp_layout_matches(record, (nuint)sizeof(T), offsets,
-            (nuint)fields.Length) == 1;
+        fixed (nuint* data = offsets)
+            return TC_FFI_layout_matches(record, (nuint)sizeof(T), alignment, data,
+                (nuint)fields.Length) == 1;
     }
 
-    internal static bool CheckByteLayout() =>
-        CheckLayout<NativeBytes>(1, nameof(NativeBytes.Data), nameof(NativeBytes.Length));
+    internal const uint AbiVersion = 3;
+
+    private static readonly Lazy<bool> LayoutsMatch = new(() =>
+        TC_FFI_abi_version() == AbiVersion &&
+        CheckLayout<NativeBytes>(1, nameof(NativeBytes.Data), nameof(NativeBytes.Length)) &&
+        CheckLayout<NativeWorkspace>(12, nameof(NativeWorkspace.Data), nameof(NativeWorkspace.Capacity)) &&
+        CheckLayout<Limits>(13, nameof(Limits.MaxInput), nameof(Limits.MaxValue),
+            nameof(Limits.MaxElements), nameof(Limits.MaxDepth)) &&
+        CheckLayout<NativeTrust>(14, nameof(NativeTrust.Anchors), nameof(NativeTrust.AnchorCount),
+            nameof(NativeTrust.Candidates), nameof(NativeTrust.CandidateCount),
+            nameof(NativeTrust.Crls), nameof(NativeTrust.CrlCount), nameof(NativeTrust.Purpose),
+            nameof(NativeTrust.KeyUsage), nameof(NativeTrust.Year), nameof(NativeTrust.Month),
+            nameof(NativeTrust.Day), nameof(NativeTrust.Hour), nameof(NativeTrust.Minute),
+            nameof(NativeTrust.Second), nameof(NativeTrust.Revocation), nameof(NativeTrust.Compatibility)) &&
+        CheckLayout<NativeValidationReport>(15, nameof(NativeValidationReport.AnchorIndex),
+            nameof(NativeValidationReport.Remaining), nameof(NativeValidationReport.RevocationChecked)) &&
+        CheckLayout<CardCertificateRequest>(16, nameof(CardCertificateRequest.CardGuid),
+            nameof(CardCertificateRequest.Ocsp), nameof(CardCertificateRequest.MaxResponses),
+            nameof(CardCertificateRequest.MaxCertificates), nameof(CardCertificateRequest.Profile),
+            nameof(CardCertificateRequest.KeyReference), nameof(CardCertificateRequest.TwicReaderPolicy)) &&
+        CheckLayout<CmsRequest>(17, nameof(CmsRequest.ExpectedType), nameof(CmsRequest.Signer),
+            nameof(CmsRequest.Detached), nameof(CmsRequest.DetachedCount), nameof(CmsRequest.SignerIndex),
+            nameof(CmsRequest.AttributeOids), nameof(CmsRequest.OtherAttributes)) &&
+        CheckLayout<Entropy>(18, nameof(Entropy.Fill), nameof(Entropy.Context)));
 
     internal static void CheckAbi()
     {
-        if (TC_FFI_abi_version() != 1 ||
-            TC_FFI_workspace_layout_matches(
-                (nuint)sizeof(NativeWorkspace),
-                (nuint)Marshal.OffsetOf<NativeWorkspace>(nameof(NativeWorkspace.Capacity))) != 1)
+        if (!LayoutsMatch.Value)
             throw new PlatformNotSupportedException("Incompatible tiny-crypto-c host ABI.");
     }
 }
@@ -74,7 +99,26 @@ internal sealed unsafe class NativeWorkspaceStorage : SafeHandleZeroOrMinusOneIs
     internal NativeWorkspaceStorage(nuint size, nuint alignment) : base(ownsHandle: true)
     {
         capacity = size;
-        SetHandle((nint)NativeMemory.AlignedAlloc(size, alignment));
+        SetHandle((nint)NativeMemory.AlignedAlloc(size, Math.Max(alignment, (nuint)IntPtr.Size)));
+    }
+
+    internal delegate int ClearSession(NativeWorkspace* workspace);
+
+    internal static NativeWorkspaceStorage CreateSession(nuint size, nuint alignment,
+        ClearSession clear, Action<int> check)
+    {
+        var storage = new NativeWorkspaceStorage(size, alignment);
+        try
+        {
+            var workspace = storage.View();
+            check(clear(&workspace));
+            return storage;
+        }
+        catch
+        {
+            storage.Dispose();
+            throw;
+        }
     }
 
     internal NativeWorkspace View() =>
@@ -119,6 +163,21 @@ internal sealed unsafe class SecureChannelSession(
 
     internal delegate int SessionOperation(NativeWorkspace* workspace);
 
+    internal delegate int ResponseNeOperation(NativeWorkspace* workspace, uint clearNe, uint* protectedNe);
+
+    internal int ResponseNe(int clearNe, ResponseNeOperation measure)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(clearNe);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(clearNe, 256);
+        lock (this)
+        {
+            var workspace = GetWorkspace();
+            uint result;
+            Check(measure(&workspace, (uint)clearNe, &result), $"{protocol} protected response length");
+            return checked((int)result);
+        }
+    }
+
     internal delegate int CapacityOperation(NativeWorkspace* workspace, SecureMessageOperation operation,
         ushort statusWord, nuint inputLength, nuint* required);
 
@@ -157,7 +216,7 @@ internal sealed unsafe class SecureChannelSession(
         // Native code borrows pointers into both handles through the end of the call.
         GC.KeepAlive(storage);
         GC.KeepAlive(policy);
-        if (status != 0)
+        if (status != FfiStatus.Ok)
             throw createError(operation, status, policy?.TakeFailure());
     }
 

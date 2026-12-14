@@ -4,10 +4,18 @@
 
 # PIV card check
 
+A card inventory records what the reader collected. A card report records which checks passed,
+which failed and which lacked enough evidence. A required check needs a passing result.
+
 Enable `TINY_CRYPTO_ENABLE_PIV_CARD_CHECK=ON` and include `<tiny_crypto/piv_card_check.h>`. The
 module turns a card [inventory](piv-card.md#catalog-and-inventory) into a report whose entries are
 `TC_PIV_CHECK_PASSED`, `TC_PIV_CHECK_FAILED`, or `TC_PIV_CHECK_NOT_CHECKABLE` with a reason.
 `TC_PIV_card_report_accepts` compares the report with the application's requirements.
+
+The full check includes report lookup and acceptance. To use these two functions alone,
+enable `TINY_CRYPTO_ENABLE_PIV_CARD_REPORT`. A retained report must come from a trusted
+producer with the same native layout, including `TC_PIV_CARD_CHECKS_MAX`. Keep the backing
+storage alive and unchanged. A report contains pointers and cannot be serialized as raw bytes.
 
 The module needs the credential validators, the catalog, X.509 paths and revocation, and GZIP.
 OCSP evidence needs `TINY_CRYPTO_ENABLE_X509_OCSP`, key proofs `TINY_CRYPTO_ENABLE_PIV_KEY_PROOF`,
@@ -64,6 +72,13 @@ card), and `lds_content` the decoded LDS of the Security Object (4 KiB covers 16
 the workspace and report off small stacks.
 
 ## Large CRLs
+
+The composed check includes the inventory target reader. For extraction alone, enable
+`TINY_CRYPTO_ENABLE_PIV_CARD_CRL_TARGETS` with inventory, X.509 certificate and BER CMS
+SignedData readers, CBEFF, Security Object, CHUID and GZIP certificate decoding. Select the
+secure messaging signer and the certificate and CHUID profiles of each application you read.
+The resulting pairs identify candidates before authentication. A malformed object can contribute
+no targets, so an empty list cannot establish revocation status.
 
 An issuer CRL can be far larger than a card. TWIC CA 1 publishes about 17 MB with more than
 750,000 entries. Prepare such a CRL from a byte source ([CRLs](x509-crl.md)) for only the
@@ -192,6 +207,12 @@ format and correspondence of any UUID present.
 Rust exposes this through `piv::certificate_profile::read` with
 `piv-certificate-profile` or `twic-certificate-profile`.
 
+The full card check includes retained certificate validation. To build it separately,
+select `TINY_CRYPTO_ENABLE_PIV_CARD_CERTIFICATE_VALIDATION` with PIV certificate identity,
+CMS validation and X.509 paths. Add TWIC certificate identity for TWIC reader rules.
+Rust exposes [the same check](rust-reference.md#retained-card-certificates) through
+`validation::Context`.
+
 `TC_PIV_card_certificate_validate` checks one retained `9E` or `9A` certificate with the same
 purpose rules and reads its identifiers. `9A` reads against the CHUID GUID, with the TWIC reader
 rules of TWIC Part 3 v4 section 4.4.4 when `twic_reader_policy` is 1.
@@ -273,16 +294,13 @@ options. It never prints or dumps objects flagged `TC_PIV_OBJECT_SECRET`, and th
 the pairing code. Every return clears the inventory, the link and the session and wipes the run's
 storage.
 
-`examples/piv_inspect/CMakeLists.txt` builds the `piv_inspect` command against an installed
-package that has the card check, key proofs, secure messaging framing and the VCI, with the PC/SC
-transport of `examples/credential_pcsc.c`. Run it on SD 33 card 2 with the pinned issuing CAs
-([SD 33 test cards](testing.md#sd-33-test-cards)):
+Build the [installed client](examples.md#installed-clients) with `project=piv_inspect`.
+It needs the card check, key proofs, secure messaging framing, VCI and
+`TINY_CRYPTO_ENABLE_X509_CRL_PREPARE_SOURCE`. Run it on SD 33 card 2 with the pinned
+issuing CAs ([SD 33 test cards](testing.md#sd-33-test-cards)).
 
 ```sh
-cmake -S examples/piv_inspect -B build/piv-inspect \
-  -DCMAKE_PREFIX_PATH=/path/to/tiny-crypto-install
-cmake --build build/piv-inspect
-build/piv-inspect/piv_inspect --reader 'ACR1552 1S CL Reader PICC' \
+build/piv_inspect/piv_inspect --reader 'ACR1552 1S CL Reader PICC' \
   --anchor tests/vectors/x509/ocsp/sd33/card01_issuer.der \
   --anchor tests/vectors/x509/ocsp/sd33/card04_issuer.der \
   --crl tests/vectors/x509/crl/sd33/RSA3072IssuingCA.crl \

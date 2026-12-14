@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-/* Results follow the TC_RSA_result and TC_EC_result order. INVALID is a bad
+/** Results follow the TC_RSA_result and TC_EC_result order. INVALID is a bad
  * proof. LIMIT is exhausted work. ARGUMENT is a NULL pointer, overlapping
  * storage or verify without an active challenge. UNSUPPORTED is a key, scheme
  * or size outside the supported set. ERROR is a random-source or provider
@@ -29,6 +29,7 @@ typedef TC_result TC_key_challenge_result;
 #define TC_KEY_CHALLENGE_UNSUPPORTED TC_RESULT_UNSUPPORTED
 #define TC_KEY_CHALLENGE_ERROR TC_RESULT_ERROR
 
+/** Signature and digest choices for a proof of private key possession. */
 typedef struct {
   TC_signature_algorithm signature;
 } TC_key_challenge_options;
@@ -52,7 +53,7 @@ enum {
 #endif
 };
 
-/* Caller-owned state for one proof-of-possession challenge. Keep key and
+/** Caller-owned state for one proof-of-possession challenge. Keep key and
  * provider inputs alive and unchanged until verify or clear. The returned
  * challenge borrows this storage. Do not copy an active workspace. */
 typedef struct {
@@ -64,7 +65,7 @@ typedef struct {
 } TC_key_challenge_workspace;
 
 #if TC_ENABLE_KEY_CHALLENGE
-/* Start a challenge: draw a fresh random digest from random and prepare the
+/** Start a challenge: draw a fresh random digest from random and prepare the
  * input for the card's private-key operation. For RSA, *out is the encoded
  * message of the modulus length: EMSA-PKCS1-v1_5 (RFC 8017 section 9.2) or
  * EMSA-PSS with a random salt (RFC 8017 section 9.1.1). For ECDSA, *out is
@@ -98,7 +99,7 @@ TC_key_challenge_result TC_key_challenge_prepare(const TC_X509_public_key* key,
                                                  TC_key_challenge_workspace* workspace,
                                                  TC_work_budget* work, TC_bytes* out);
 
-/* Verify the card's response against the retained digest with
+/** Verify the card's response against the retained digest with
  * TC_X509_signature_verify_digest, then wipe workspace. key is the same
  * public key passed to prepare. signature is borrowed and uses the
  * provider's encoding: an RSA signature of the modulus length or a DER
@@ -125,7 +126,7 @@ TC_key_challenge_result TC_key_challenge_verify(const TC_X509_public_key* key, T
                                                 TC_key_challenge_workspace* workspace,
                                                 TC_work_budget* work);
 
-/* Abandon an active challenge and wipe the whole workspace. Accepts NULL.
+/** Abandon an active challenge and wipe the whole workspace. Accepts NULL.
  * Charges no work. */
 void TC_key_challenge_clear(TC_key_challenge_workspace* workspace);
 #endif

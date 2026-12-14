@@ -402,7 +402,7 @@ static TC_X509_signature_provider native_provider(void)
 }
 
 /* Prove 9A then 9E on card 2 with the recorded challenges. */
-static TC_PIV_result card2_prove(unsigned keys)
+static TC_PIV_result card2_prove_profile(unsigned keys, TC_PIV_card_profile profile)
 {
   memset(&entropy, 0, sizeof entropy);
   if (keys & TC_PIV_CARD_PROVE_PIV_AUTHENTICATION) {
@@ -415,9 +415,14 @@ static TC_PIV_result card2_prove(unsigned keys)
   }
   const TC_X509_signature_provider provider = native_provider();
   const TC_PIV_card_proof_request request = {
-      keys, {TC_PIV_CARD, at, TC_PIV_RSA_PKCS1_V15, 0}, {queued_digest, NULL}, &provider};
+      keys, {profile, at, TC_PIV_RSA_PKCS1_V15, 0}, {queued_digest, NULL}, &provider};
   TC_work_budget work = {UINT32_MAX};
   return TC_PIV_card_prove_keys(&link, &request, &proof_workspace, &work, &report);
+}
+
+static TC_PIV_result card2_prove(unsigned keys)
+{
+  return card2_prove_profile(keys, TC_PIV_CARD);
 }
 
 /* ---- Tests ---- */
@@ -657,10 +662,20 @@ TC_TEST(card2_twic_ocsp_policy)
   munit_assert_int(check_run(&request), ==, TC_PIV_OK);
   expect_passed(TC_PIV_CHECK_CERTIFICATE_PATH, 0x0500);
   expect_passed(TC_PIV_CHECK_REVOCATION, 0x0500);
-  /* This PIV sample's identifier values do not satisfy the TWIC card profile;
-   * that independent check must not erase the valid path and OCSP result. */
+  /* This PIV sample's identifier values do not satisfy the TWIC card profile.
+   * The path remains visible, but the mismatched identity cannot authorize a
+   * later proof with the certificate's public key. */
   expect(TC_PIV_CHECK_CERTIFICATE_IDENTIFIERS, 0x0500, TC_PIV_CHECK_FAILED, TC_PIV_REASON_NONE);
-  munit_assert_uint8(report.certificate_valid[TC_PIV_CARD_SLOT_CARD_AUTHENTICATION], ==, 1);
+  munit_assert_uint8(report.certificate_valid[TC_PIV_CARD_SLOT_CARD_AUTHENTICATION], ==, 0);
+  expect(TC_PIV_CHECK_CERTIFICATE_IDENTIFIERS, 0x0101, TC_PIV_CHECK_NOT_CHECKABLE,
+         TC_PIV_REASON_DEPENDENCY);
+  munit_assert_uint8(report.certificate_valid[TC_PIV_CARD_SLOT_PIV_AUTHENTICATION], ==, 0);
+  munit_assert_int(card2_prove_profile(TC_PIV_CARD_PROVE_CARD_AUTHENTICATION |
+                                           TC_PIV_CARD_PROVE_PIV_AUTHENTICATION,
+                                       TC_TWIC_LEGACY_CARD),
+                   ==, TC_PIV_OK);
+  expect(TC_PIV_CHECK_KEY_PROOF, 0x0500, TC_PIV_CHECK_NOT_CHECKABLE, TC_PIV_REASON_DEPENDENCY);
+  expect(TC_PIV_CHECK_KEY_PROOF, 0x0101, TC_PIV_CHECK_NOT_CHECKABLE, TC_PIV_REASON_DEPENDENCY);
   munit_assert_uint8(report.has_card, ==, 0);
   munit_assert_int(report.profile, ==, TC_TWIC_LEGACY_CARD);
   munit_assert_int(report.application, ==, TC_PIV_APPLICATION_PIV);

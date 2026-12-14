@@ -30,11 +30,7 @@ pub struct Certificate<'der> {
 }
 
 impl<'der> Certificate<'der> {
-    #[cfg(any(
-        tc_capability = "x509-signature-certificate",
-        tc_piv_cvc_verify,
-        tc_piv_key_proof
-    ))]
+    #[cfg(tc_x509_certificate_native)]
     pub(crate) fn native(&self) -> sys::TC_X509_certificate {
         sys::TC_X509_certificate {
             encoded: span(self.encoded),
@@ -60,58 +56,84 @@ impl<'der> Certificate<'der> {
         }
     }
 
+    /// Return the original DER certificate bytes.
     pub const fn encoded(&self) -> &'der [u8] {
         self.encoded
     }
 
+    /// Original encoding covered by the signature. Preserve it byte for byte.
     pub const fn signed_bytes(&self) -> &'der [u8] {
         self.signed_bytes
     }
 
+    /// Return the serial number bytes from the certificate.
     pub const fn serial(&self) -> &'der [u8] {
         self.serial
     }
 
+    /// Return whether the serial INTEGER encodes a negative number.
     pub const fn serial_negative(&self) -> bool {
         self.serial_negative
     }
 
+    /// Return the issuer name from the certificate.
     pub const fn issuer(&self) -> &'der [u8] {
         self.issuer
     }
 
+    /// Return the subject name from the certificate.
     pub const fn subject(&self) -> &'der [u8] {
         self.subject
     }
 
+    /// Return the original SubjectPublicKeyInfo encoding.
     pub const fn subject_public_key_info(&self) -> &'der [u8] {
         self.subject_public_key_info
     }
 
+    /// Return the encoded certificate extensions, if present.
     pub const fn extensions(&self) -> Option<&'der [u8]> {
         self.extensions
     }
 
+    /// Return the original signature bytes.
     pub const fn signature(&self) -> &'der [u8] {
         self.signature
     }
 
+    /// Return the algorithm used by the issuer to sign the certificate.
     pub const fn signature_algorithm(&self) -> AlgorithmIdentifier<'der> {
         self.signature_algorithm
     }
 
+    /// Return the subject public key decoded from SubjectPublicKeyInfo.
     pub const fn public_key(&self) -> PublicKey<'der> {
         self.public_key
     }
 
+    /// Return the start of the certificate validity period.
     pub const fn not_before(&self) -> UtcTime {
         self.not_before
     }
 
+    /// Return the end of the certificate validity period.
     pub const fn not_after(&self) -> UtcTime {
         self.not_after
     }
 
+    /// Check the inclusive validity interval only. A reversed interval is invalid.
+    #[cfg(all(
+        tc_capability = "x509-time-valid-at",
+        tc_capability = "x509-certificate-read"
+    ))]
+    pub fn valid_at(&self, at: UtcTime) -> Result<bool, Error> {
+        let mut valid = 0;
+        // SAFETY: The certificate and instant stay borrowed while C updates the local flag.
+        crate::status(unsafe { sys::TC_X509_valid_at(&self.native(), &at.native(), &mut valid) })?;
+        Ok(valid != 0)
+    }
+
+    /// Return the version number from the certificate.
     pub const fn version(&self) -> u8 {
         self.version
     }
@@ -141,6 +163,7 @@ pub(crate) fn parse<'a, const DEPTH: usize, const EXTENSIONS: usize>(
     let read = sys::TC_X509_read;
     #[cfg(not(any(tc_capability = "x509-certificate-read", tc_piv_key_proof)))]
     let read = sys::tc_x509_read;
+    // SAFETY: The caller lends exclusive frames and OID slots separate from the input DER.
     let result = unsafe {
         read(
             span(der),
@@ -150,6 +173,7 @@ pub(crate) fn parse<'a, const DEPTH: usize, const EXTENSIONS: usize>(
         )
     };
     complete_read_status(result, Error::Invalid)?;
+    // SAFETY: Complete parsing wrote a certificate whose spans borrow der.
     Certificate::from_native(der, unsafe { output.assume_init() })
 }
 

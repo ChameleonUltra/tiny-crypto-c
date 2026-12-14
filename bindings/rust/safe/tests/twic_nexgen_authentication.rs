@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(all(
     tc_capability = "twic-nexgen-authenticate",
+    any(tc_twic_nexgen_key_proof_v15, tc_twic_nexgen_key_proof_pss),
     tc_capability = "twic-select",
     tc_capability = "x509-trust-anchor-info",
     tc_capability = "x509-signature-native-message",
@@ -9,6 +10,9 @@
     tc_capability = "sha256"
 ))]
 
+#[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+#[path = "support/gzip.rs"]
+mod gzip;
 #[path = "support/nexgen_replay.rs"]
 mod nexgen_replay;
 
@@ -17,7 +21,7 @@ use tiny_crypto_rust::{
     cms::path::{trust::Scratch as CmsScratch, SignerWorkspace},
     piv::{
         certificate_profile::{read, Profile, Usage},
-        key_proof::{NexgenPadding, WorkBudget, Workspace},
+        key_proof::{NexgenAlgorithm, WorkBudget, Workspace},
         nexgen_authentication::{
             AuthenticationError, Cancellation, Check, Credential, Execution, Policy, Scratch,
         },
@@ -188,9 +192,9 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
     .unwrap();
 
     #[cfg(tc_twic_nexgen_key_proof_v15)]
-    let (padding, transcript) = (NexgenPadding::Pkcs1v15, "key-proof-pkcs1v15.txt");
+    let (algorithm, transcript) = (NexgenAlgorithm::Pkcs1v15, "key-proof-pkcs1v15.txt");
     #[cfg(all(not(tc_twic_nexgen_key_proof_v15), tc_twic_nexgen_key_proof_pss))]
-    let (padding, transcript) = (NexgenPadding::Pss, "key-proof-pss.txt");
+    let (algorithm, transcript) = (NexgenAlgorithm::Pss, "key-proof-pss.txt");
     let transcript = std::fs::read_to_string(root.join(transcript)).unwrap();
     let [seed, salt, expected_digest, first, last, head, tail] =
         <[Vec<u8>; 7]>::try_from(transcript.lines().map(hex).collect::<Vec<_>>()).unwrap();
@@ -337,7 +341,7 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                     verification: Default::default(),
                     max_candidate_bytes: LIMITS.max_input,
                 },
-                padding,
+                algorithm,
             },
             Cancellation {
                 snapshot: &held,
@@ -752,7 +756,7 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                         verification: Default::default(),
                         max_candidate_bytes: LIMITS.max_input,
                     },
-                    padding,
+                    algorithm,
                 },
                 Cancellation {
                     snapshot: &held,
@@ -983,14 +987,7 @@ impl LiveCase {
 
 #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
 fn gzip_certificate_frames(der: &[u8], damaged_crc: bool) -> Vec<(Vec<u8>, Vec<u8>)> {
-    // Single final stored DEFLATE block, with CRC32 from the NEXGEN card.der fixture.
-    let length = u16::try_from(der.len()).unwrap();
-    let mut gzip = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 1];
-    gzip.extend_from_slice(&length.to_le_bytes());
-    gzip.extend_from_slice(&(!length).to_le_bytes());
-    gzip.extend_from_slice(der);
-    gzip.extend_from_slice(&[0xef ^ u8::from(damaged_crc), 0xf1, 0x6d, 0x4c]);
-    gzip.extend_from_slice(&u32::from(length).to_le_bytes());
+    let gzip = gzip::stored(der, 0x4c6d_f1ef ^ u32::from(damaged_crc));
 
     let gzip_len = u16::try_from(gzip.len()).unwrap();
     let mut response = vec![0x53, 0x82];

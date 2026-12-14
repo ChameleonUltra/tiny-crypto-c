@@ -21,7 +21,7 @@ set(scanned_headers
   src/rsa_internal.h src/rsa_padding_internal.h src/rsa_prime_internal.h
   src/rsa_private_internal.h)
 set(definitions -DTC_ENABLE_RSA=1 -DTC_ENABLE_EC=1 -DTC_ENABLE_KEY_CHALLENGE=1
-  -DTC_ENABLE_X509=1 -DTC_ENABLE_TLV=1 -DTC_ENABLE_DER=1)
+  -DTC_EC_ENABLE_POINT_OPS=1 -DTC_ENABLE_X509=1 -DTC_ENABLE_TLV=1 -DTC_ENABLE_DER=1)
 
 # A parameter list holds no parentheses, braces or semicolons, so this
 # matches each declaration or call and its complete parameter list.
@@ -55,6 +55,10 @@ if(unchecked)
   list(REMOVE_DUPLICATES unchecked)
   list(JOIN unchecked "\n  " unchecked_text)
   message(FATAL_ERROR "tests/work_budget/types.c lacks TC_EXPECT_FUNCTION checks for:\n  ${unchecked_text}")
+endif()
+
+if(CHECK_COVERAGE_ONLY)
+  return()
 endif()
 
 file(MAKE_DIRECTORY "${BINARY_DIR}")

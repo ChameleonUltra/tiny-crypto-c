@@ -65,6 +65,7 @@ const FACE: u16 = 0x6030;
 
 /// Separate caller-owned buffers for card responses and larger decoded data.
 pub struct Reads<'input, 'temporary> {
+    /// Storage for the authentication certificate read from the card.
     pub certificate: &'input mut [u8],
     /// Space for the complete 9E certificate after GZIP decoding. The card
     /// certificate policy limits the writable prefix to its parsing limit.
@@ -72,7 +73,9 @@ pub struct Reads<'input, 'temporary> {
     /// Require 9A possession with a PIN already verified on this link.
     #[cfg(tc_capability = "piv-federal-authenticate-pin")]
     pub piv_authentication: Option<PivAuthentication<'input>>,
+    /// Storage for the cardholder unique identifier read from the card.
     pub chuid: &'input mut [u8],
+    /// Storage for the Security Object read from the card.
     pub security: &'input mut [u8],
     /// Space for a constructed BER payload, when the CMS policy permits one.
     pub joined_lds: &'input mut [u8],
@@ -120,8 +123,10 @@ impl<'input, 'temporary> Reads<'input, 'temporary> {
 #[derive(Default)]
 pub struct BiometricReads<'input> {
     #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+    /// Optional storage for fingerprint records.
     pub fingerprint: Option<BiometricBuffer<'input>>,
     #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
+    /// Optional storage for the facial image.
     pub face: Option<BiometricBuffer<'input>>,
 }
 
@@ -196,10 +201,14 @@ pub struct CertificateOcsp<'der, 'scratch> {
 
 /// Separate trust contexts for card certificates and content signers.
 pub struct Policy<'input> {
+    /// Trust context for the card's authentication certificates.
     pub card: &'input Context<'input>,
+    /// Trust policy for signed card content.
     pub content: &'input Context<'input>,
+    /// Verification policy for CMS signatures.
     pub cms: CmsOptions,
     #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
+    /// Padding mode for the RSA signature.
     pub rsa_padding: RsaPadding,
 }
 
@@ -216,16 +225,25 @@ pub struct Scratch<
     const POLICIES: usize,
     const CANDIDATES: usize,
 > {
+    /// Temporary storage for decoding and checking the certificate.
     pub certificate: &'work mut CertificateWorkspace<FRAMES, OIDS>,
+    /// Storage for expanding compressed certificate data.
     pub gzip: &'work mut gzip::Workspace,
+    /// Scratch space for CMS verification.
     pub cms: CmsScratch<'work, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
+    /// Temporary storage for the key challenge.
     pub proof: &'work mut ProofWorkspace,
 }
 
+/// Caller-supplied entropy and work budgets for a credential authentication.
 pub struct Execution<'a, Random, Clock> {
+    /// Work reserved for checking signatures.
     pub signature_work: &'a mut SignatureBudget,
+    /// Work reserved for verifying possession of the card key.
     pub proof_work: &'a mut WorkBudget,
+    /// Work reserved for certificate decompression.
     pub gzip_work: &'a mut gzip::WorkBudget,
+    /// Source of fresh random bytes for the operation.
     pub entropy: &'a mut Random,
     /// Supply the contexts' evaluation time before the reads, then current
     /// trusted time after the proof.
@@ -233,39 +251,61 @@ pub struct Execution<'a, Random, Clock> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Stage of the credential check that reported an error.
 pub enum Check {
+    /// Read the evaluation time from the caller's clock.
     Time,
+    /// Authentication certificate and trust path check.
     CardCertificate,
     #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+    /// PIV authentication key in slot 9A.
     PivAuthentication,
+    /// Cardholder Unique Identifier object.
     Chuid,
+    /// Security Object carrying the signed data group hashes.
     Security,
     #[cfg(tc_federal_biometric)]
+    /// Biometric data and its accompanying signature.
     Biometric(u16),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Stage and underlying reason for a failed credential authentication.
 pub enum AuthenticationError {
+    /// Communication or application selection failed.
     Link(CardError),
+    /// Reading a required object failed.
     Read {
+        /// Identifier of the object being processed when the operation failed.
         container: u16,
+        /// Underlying failure from this processing step.
         error: CardError,
     },
+    /// The object did not satisfy the authenticated digest check.
     Digest {
+        /// Identifier of the object being processed when the operation failed.
         container: u16,
+        /// Underlying failure from this processing step.
         error: Error,
     },
+    /// Validation could not complete.
     Validation {
+        /// Stage that produced this result.
         check: Check,
+        /// Underlying failure from this processing step.
         error: Error,
     },
     /// The named check rejected the certificate path under its evidence policy.
     Trust {
+        /// Stage that produced this result.
         check: Check,
+        /// Policy reason for rejecting the evidence.
         rejection: Rejection,
     },
+    /// Verification of private key possession failed.
     Proof(CardError),
     #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+    /// PIN verification required for the proof failed.
     PinProof(CardError),
 }
 
@@ -328,6 +368,7 @@ pub struct AuthenticatedCredential<'input> {
 }
 
 impl<'input> AuthenticatedCredential<'input> {
+    /// Trust context for the card's authentication certificates.
     pub const fn card(&self) -> &CardCertificate<'input> {
         &self.card
     }
@@ -337,9 +378,11 @@ impl<'input> AuthenticatedCredential<'input> {
         self.piv_authentication.as_ref()
     }
 
+    /// Return the authenticated CHUID bound to this credential.
     pub const fn chuid(&self) -> &AuthenticatedChuid<'input> {
         &self.chuid
     }
+    /// Return the Security Object authenticated during this exchange.
     pub const fn security(&self) -> &AuthenticatedSecurity<'input, 'input> {
         &self.security
     }
@@ -600,6 +643,8 @@ impl<T: Transport> Link<'_, T> {
             .map_err(security_error)?,
             Check::Security,
         )?;
+        // Bind the CHUID used above to the authenticated Security Object
+        // before issuing additional reads for mapped objects.
         match_digest(
             &security,
             CHUID,
@@ -639,11 +684,14 @@ impl<T: Transport> Link<'_, T> {
         let mapping = security
             .metered_mapping(execution.signature_work)
             .map_err(security_error)?;
-        for entry in mapping
-            .entries()
-            .filter(|entry| entry.container_id != CHUID)
-        {
+        // The native inventory report checks all records in card order.
+        // This live workflow already checked CHUID before further card reads.
+        for entry in mapping.entries() {
+            let entry = entry.map_err(security_error)?;
             let container = entry.container_id;
+            if container == CHUID {
+                continue;
+            }
             #[cfg(tc_capability = "piv-federal-authenticate-pin")]
             if let Some((object, _, _, _)) = &piv_object {
                 if container == PIV_AUTHENTICATION {

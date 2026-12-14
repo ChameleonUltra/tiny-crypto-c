@@ -8,11 +8,33 @@
 #include "munit.h"
 #include <string.h>
 
+/* These inventories are independent of the fixture tables. A reduced build
+ * registers only the groups for which it can run a complete transcript. */
+#define SCP11_AES128 TC_AES_WIDTH_ALLOWED(TC_SCP11_AES_MASK, 16)
+#define SCP11_WIDE_CURVES                                                                          \
+  ((TC_SCP11_ENABLE_A && SCP11_AES128)                                                             \
+       ? (TC_SCP11_CURVE_MASK & (TC_EC_CURVE_P521_BIT | TC_EC_CURVE_BRAINPOOL_P384_BIT |           \
+                                 TC_EC_CURVE_BRAINPOOL_P512_BIT))                                  \
+       : 0)
+#define SCP11_PUBLISHED_CURVES                                                                     \
+  ((TC_SCP11_ENABLE_HOST && SCP11_AES128)                                                          \
+       ? (TC_SCP11_CURVE_MASK &                                                                    \
+          ((TC_SCP11_ENABLE_A ? (TC_EC_CURVE_BRAINPOOL_P256_BIT | TC_EC_CURVE_P384_BIT) : 0) |     \
+           (TC_SCP11_ENABLE_C ? TC_EC_CURVE_P256_BIT : 0)))                                        \
+       : 0)
+#define SCP11_P256_HOST                                                                            \
+  (TC_SCP11_ENABLE_HOST && SCP11_AES128 && (TC_SCP11_CURVE_MASK & TC_EC_CURVE_P256_BIT))
+#define SCP11_P256_ROUNDTRIP                                                                       \
+  (SCP11_P256_HOST && TC_SCP11_ENABLE_CARD && (TC_EC_PUBLIC_MASK & TC_EC_CURVE_P256_BIT))
+#define SCP11_STORAGE_REUSE                                                                        \
+  (TC_SCP11_ENABLE_HOST && TC_SCP11_ENABLE_A && SCP11_AES128 &&                                    \
+   TC_AES_WIDTH_ALLOWED(TC_SCP11_AES_MASK, 32))
+
 #if TC_SCP_ENABLE_11
-#if TC_SCP11_ENABLE_A && TC_AES_WIDTH_ALLOWED(TC_SCP11_AES_MASK, 16)
+#if SCP11_WIDE_CURVES
 #include "scp11_wide_curve_vectors.h"
 #endif
-#if TC_SCP11_ENABLE_HOST && (TC_SCP11_ENABLE_A || TC_SCP11_ENABLE_C)
+#if SCP11_PUBLISHED_CURVES
 #include "scp11_curves_vectors.h"
 #endif
 
@@ -45,7 +67,7 @@ static const uint8_t sd_ephemeral_public[] = {
     0xa8, 0xd5, 0xa6, 0xa5, 0x05, 0xe5, 0x9f, 0x99, 0xfc, 0xdf, 0xb2, 0x52, 0x66};
 static const uint8_t expected_receipt[16] = {0x0b, 0x63, 0xc4, 0x2c, 0x2d, 0x51, 0x38, 0x93,
                                              0x6f, 0xf5, 0x89, 0x4f, 0x10, 0xc1, 0x23, 0x4f};
-#if TC_SCP11_ENABLE_HOST
+#if SCP11_P256_HOST && (TC_SCP11_ENABLE_A || TC_SCP11_ENABLE_C || SCP11_P256_ROUNDTRIP)
 static const uint8_t oce_static_private[32] = {
     0xa5, 0x11, 0x6b, 0x84, 0x8d, 0x41, 0xbd, 0x93, 0x73, 0x7f, 0x18, 0x7a, 0xbc, 0x03, 0x88, 0x6b,
     0xf7, 0xa8, 0x04, 0x22, 0xd1, 0x50, 0x02, 0x51, 0x09, 0xc6, 0x74, 0x9f, 0x45, 0xbb, 0x9b, 0x6d};
@@ -102,7 +124,7 @@ static MunitResult scp11_curve_selection(const MunitParameter params[], void* da
 {
   const TC_EC_curve curves[] = {TC_EC_P256, TC_EC_P384};
   const unsigned bits[] = {TC_EC_CURVE_P256_BIT, TC_EC_CURVE_P384_BIT};
-  const unsigned mask = TC_SCP11_CURVES == 128 ? TC_EC_ECDH_MASK : TC_SCP11_CURVES;
+  const unsigned mask = TC_SCP11_CURVE_MASK;
   uint8_t point[97] = {0x04};
   uint8_t wire[118] = {0x5f, 0x49};
   (void)params;
@@ -112,6 +134,8 @@ static MunitResult scp11_curve_selection(const MunitParameter params[], void* da
     const size_t point_length = 1 + 2 * TC_EC_coordinate_bytes(curves[i]);
     const size_t response_length = 3 + point_length + 2 + sizeof expected_receipt;
     const TC_SCP_result expected = (mask & bits[i]) ? TC_SCP_OK : TC_SCP_UNSUPPORTED;
+    munit_assert_size(TC_SCP11_auth_response_size(curves[i]), ==,
+                      expected == TC_SCP_OK ? response_length : 0);
     TC_SCP11_auth_response response;
     size_t written = 0;
     munit_assert_int(
@@ -119,6 +143,8 @@ static MunitResult scp11_curve_selection(const MunitParameter params[], void* da
                                     (TC_bytes){expected_receipt, sizeof expected_receipt},
                                     (TC_buffer){wire, sizeof wire}, &written),
         ==, expected);
+    if (expected == TC_SCP_OK)
+      munit_assert_size(written, ==, response_length);
     wire[2] = (uint8_t)point_length;
     memcpy(wire + 3, point, point_length);
     wire[3 + point_length] = 0x86;
@@ -131,10 +157,11 @@ static MunitResult scp11_curve_selection(const MunitParameter params[], void* da
   return MUNIT_OK;
 }
 
+static const int variant_enabled[] = {TC_SCP11_ENABLE_A, TC_SCP11_ENABLE_B, TC_SCP11_ENABLE_C};
+
 static MunitResult scp11_variant_selection(const MunitParameter params[], void* data)
 {
   const TC_SCP11_variant variants[] = {TC_SCP11_A, TC_SCP11_B, TC_SCP11_C};
-  const int enabled[] = {TC_SCP11_ENABLE_A, TC_SCP11_ENABLE_B, TC_SCP11_ENABLE_C};
   const uint8_t wire[] = {1, 0, 3};
   const TC_bytes point = {oce_ephemeral_public, sizeof oce_ephemeral_public};
   uint8_t command[sizeof mutual_authenticate_crt + 3 + sizeof oce_ephemeral_public];
@@ -142,7 +169,7 @@ static MunitResult scp11_variant_selection(const MunitParameter params[], void* 
   (void)data;
 
   for (size_t i = 0; i < sizeof variants / sizeof variants[0]; ++i) {
-    const TC_SCP_result expected = enabled[i] ? TC_SCP_OK : TC_SCP_UNSUPPORTED;
+    const TC_SCP_result expected = variant_enabled[i] ? TC_SCP_OK : TC_SCP_UNSUPPORTED;
     const TC_SCP11_auth_parameters auth = {variants[i], 0x3c, 16, 0x11, {0}, {0}};
     TC_SCP11_auth_command decoded;
     size_t written = 0;
@@ -164,7 +191,7 @@ static MunitResult scp11_variant_selection(const MunitParameter params[], void* 
   return MUNIT_OK;
 }
 
-#if TC_SCP11_ENABLE_HOST && TC_SCP11_ENABLE_A
+#if SCP11_STORAGE_REUSE
 static MunitResult scp11_messaging_storage_reuse(const MunitParameter params[], void* data)
 {
   (void)params;
@@ -178,8 +205,8 @@ static MunitResult scp11_messaging_storage_reuse(const MunitParameter params[], 
   TC_SCP11_auth_parameters parameters = {TC_SCP11_A, 0x3c, 32, 0x11, {0}, {0}};
   TC_SCP11_session_keys keys;
 
-  if (wide_size == 0 || narrow_size == 0)
-    return MUNIT_SKIP;
+  munit_assert_size(wide_size, >, 0);
+  munit_assert_size(narrow_size, >, 0);
   munit_assert_size(wide_size, <=, sizeof words);
   munit_assert_size(narrow_size + sizeof receipt, <=, wide_size);
   munit_assert_int(
@@ -756,6 +783,51 @@ static MunitResult scp11_implementation_options(const MunitParameter params[], v
   return MUNIT_OK;
 }
 
+static void check_command_lengths(TC_SCP11_auth_parameters identified, TC_bytes point)
+{
+  TC_SCP11_auth_command decoded_command;
+  size_t written, crt_length;
+  /* Exercise both long-form boundaries and the one-octet identifier limit. */
+  uint8_t identifier[256] = {0};
+  uint8_t encoded[640];
+  const size_t lengths[] = {127, 128, 255};
+  identified.key_version = 0;
+  for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; ++i) {
+    const size_t n = lengths[i];
+    identified.host_id = (TC_bytes){identifier, n};
+    identified.ca_klcc_id = (TC_bytes){identifier, n};
+    size_t total, crt;
+    munit_assert_int(TC_SCP11_auth_command_data(TC_EC_P256, &identified, point,
+                                                (TC_buffer){NULL, 0}, &total, &crt),
+                     ==, TC_SCP_OK);
+    munit_assert_size(crt, ==, 4 + 13 + 2 * (n + (n < 128 ? 2 : 3)));
+    munit_assert_size(total, ==, crt + 3 + point.length);
+    munit_assert_size(total, <=, sizeof encoded);
+    memset(encoded, 0xa5, sizeof encoded);
+    size_t actual = 0, actual_crt = 0;
+    munit_assert_int(TC_SCP11_auth_command_data(TC_EC_P256, &identified, point,
+                                                (TC_buffer){encoded, total - 1}, &actual,
+                                                &actual_crt),
+                     ==, TC_SCP_LIMIT);
+    munit_assert_uint8(encoded[0], ==, 0xa5);
+    munit_assert_int(TC_SCP11_auth_command_data(TC_EC_P256, &identified, point,
+                                                (TC_buffer){encoded, total}, &actual, &actual_crt),
+                     ==, TC_SCP_OK);
+    munit_assert_size(actual, ==, total);
+    munit_assert_size(actual_crt, ==, crt);
+    munit_assert_int(
+        TC_SCP11_auth_command_parse(TC_EC_P256, 0, (TC_bytes){encoded, total}, &decoded_command),
+        ==, TC_SCP_OK);
+    munit_assert_size(decoded_command.parameters.host_id.length, ==, n);
+    munit_assert_size(decoded_command.parameters.ca_klcc_id.length, ==, n);
+  }
+  identified.host_id.length = sizeof identifier;
+  munit_assert_int(TC_SCP11_auth_command_data(TC_EC_P256, &identified, point,
+                                              (TC_buffer){encoded, sizeof encoded}, &written,
+                                              &crt_length),
+                   ==, TC_SCP_LIMIT);
+}
+
 static MunitResult scp11_x963_and_receipt_kat(const MunitParameter params[], void* data)
 {
   uint8_t key_data[80];
@@ -769,6 +841,9 @@ static MunitResult scp11_x963_and_receipt_kat(const MunitParameter params[], voi
   const TC_bytes point = {oce_ephemeral_public, sizeof oce_ephemeral_public};
   const TC_buffer output = {command, sizeof command};
   memset(command, 0xa5, sizeof command);
+  munit_assert_int(TC_SCP11_auth_command_data(TC_EC_P256, &parameters, (TC_bytes){NULL, 0}, output,
+                                              &written, &crt_length),
+                   ==, TC_SCP_INVALID);
   munit_assert_int(
       TC_SCP11_auth_command_data(TC_EC_P192, &parameters, point, output, &written, &crt_length), ==,
       TC_SCP_UNSUPPORTED);
@@ -811,6 +886,7 @@ static MunitResult scp11_x963_and_receipt_kat(const MunitParameter params[], voi
       TC_SCP11_auth_command_parse(TC_EC_P256, 0x11, (TC_bytes){command, written}, &decoded_command),
       ==, TC_SCP_INVALID);
   command[5] &= (uint8_t)(UINT8_MAX ^ 0x04u);
+  check_command_lengths(parameters, point);
   TC_SCP11_auth_parameters invalid = parameters;
   invalid.key_usage = 0x1c;
   munit_assert_int(
@@ -854,10 +930,21 @@ static MunitResult scp11_x963_and_receipt_kat(const MunitParameter params[], voi
   munit_assert_memory_equal(sizeof expected_receipt, expected_receipt, receipt);
   uint8_t response[86];
   TC_SCP11_auth_response decoded;
-  munit_assert_int(TC_SCP11_auth_response_data(
-                       TC_EC_P256, (TC_bytes){sd_ephemeral_public, sizeof sd_ephemeral_public},
-                       (TC_bytes){receipt, sizeof receipt}, (TC_buffer){response, sizeof response},
-                       &written),
+  const TC_buffer destination = {response, sizeof response};
+  const TC_bytes sd_point = {sd_ephemeral_public, sizeof sd_ephemeral_public};
+  const TC_bytes tag = {receipt, sizeof receipt};
+  const TC_bytes empty = {NULL, 0};
+  memset(response, 0xa5, sizeof response);
+  written = 0;
+  munit_assert_int(TC_SCP11_auth_response_data(TC_EC_P256, empty, tag, destination, &written), ==,
+                   TC_SCP_INVALID);
+  munit_assert_size(written, ==, 0);
+  munit_assert_int(TC_SCP11_auth_response_data(TC_EC_P256, sd_point, empty, destination, &written),
+                   ==, TC_SCP_INVALID);
+  munit_assert_size(written, ==, 0);
+  for (size_t i = 0; i < sizeof response; ++i)
+    munit_assert_uint8(response[i], ==, 0xa5);
+  munit_assert_int(TC_SCP11_auth_response_data(TC_EC_P256, sd_point, tag, destination, &written),
                    ==, TC_SCP_OK);
   munit_assert_size(written, ==, sizeof response);
   munit_assert_memory_equal(3, ((uint8_t[]){0x5f, 0x49, 0x41}), response);
@@ -936,7 +1023,7 @@ static MunitResult scp11_shared_info_encoding(const MunitParameter params[], voi
   return MUNIT_OK;
 }
 
-#if TC_SCP11_ENABLE_A && TC_AES_WIDTH_ALLOWED(TC_SCP11_AES_MASK, 16)
+#if SCP11_WIDE_CURVES
 static MunitResult scp11a_wide_curve_key_agreement(const MunitParameter params[], void* data)
 {
   const TC_SCP11_auth_parameters auth = {TC_SCP11_A, 0x3c, 16, 0x11, {NULL, 0}, {NULL, 0}};
@@ -950,11 +1037,12 @@ static MunitResult scp11a_wide_curve_key_agreement(const MunitParameter params[]
                                                &info_length),
                    ==, TC_SCP_OK);
 
-  unsigned tested = 0;
+  munit_assert_size(sizeof wide_curve_vectors / sizeof wide_curve_vectors[0], ==, 3);
+  unsigned tested[2] = {0};
   for (size_t i = 0; i < sizeof wide_curve_vectors / sizeof wide_curve_vectors[0]; ++i) {
-    if (!(TC_SCP11_CURVE_MASK & wide_curve_vectors[i].bit))
+    const unsigned bit = wide_curve_vectors[i].bit;
+    if (!(SCP11_WIDE_CURVES & bit))
       continue;
-    ++tested;
     const size_t width = wide_curve_vectors[i].scalar_width;
     const size_t point_length = 2 * width + 1;
     uint8_t scalars[4][66] = {{0}};
@@ -999,13 +1087,17 @@ static MunitResult scp11a_wide_curve_key_agreement(const MunitParameter params[]
           ==, TC_SCP_OK);
       munit_assert_memory_equal(sizeof receipt, wide_curve_vectors[i].receipt, receipt);
       TC_SCP11_session_keys_clear(&keys);
+      munit_assert_uint(tested[local / 2] & bit, ==, 0);
+      tested[local / 2] |= bit;
     }
   }
-  return tested ? MUNIT_OK : MUNIT_SKIP;
+  munit_assert_uint(tested[0], ==, TC_SCP11_ENABLE_HOST ? SCP11_WIDE_CURVES : 0);
+  munit_assert_uint(tested[1], ==, TC_SCP11_ENABLE_CARD ? SCP11_WIDE_CURVES : 0);
+  return MUNIT_OK;
 }
 #endif
 
-#if TC_SCP11_ENABLE_HOST
+#if SCP11_P256_HOST && TC_SCP11_ENABLE_A
 static MunitResult scp11a_key_agreement_kat(const MunitParameter params[], void* data)
 {
   uint8_t receipt[16], enc[16], mac[16], rmac[16], dek[16], scratch[64];
@@ -1197,7 +1289,7 @@ static MunitResult scp11a_key_agreement_kat(const MunitParameter params[], void*
 
 #endif
 
-#if TC_SCP11_ENABLE_HOST && TC_SCP11_ENABLE_CARD
+#if SCP11_P256_ROUNDTRIP
 static TC_SCP_result accept_card_command(void* context, const TC_SCP_command* command)
 {
   unsigned* calls = context;
@@ -1245,6 +1337,28 @@ static void scp11c_check_protected_commands(const TC_SCP11_auth_parameters* auth
     munit_assert_int(TC_SCP11_session_command_protect(host, command, (TC_buffer){wire, sizeof wire},
                                                       &protected_command, &written),
                      ==, TC_SCP_OK);
+    if (i == 0) {
+      const uint8_t mutations[] = {0x20, 0x08};
+      for (size_t mutation = 0; mutation < sizeof mutations; ++mutation) {
+        uint64_t mutated_card_words[32];
+        unsigned mutation_calls = 0;
+        const TC_buffer mutated_card = {(uint8_t*)mutated_card_words, sizeof mutated_card_words};
+        TC_SCP_command changed = protected_command;
+        changed.cla ^= mutations[mutation];
+        munit_assert_int(TC_SCP11_messaging_init_with_policy(mutated_card, TC_SCP_ROLE_CARD,
+                                                             TC_SCP03_S8, auth, card_keys, receipt,
+                                                             accept_card_command, &mutation_calls),
+                         ==, TC_SCP_OK);
+        munit_assert_int(TC_SCP11_session_command_unprotect(
+                             mutated_card, changed, (TC_buffer){plain, sizeof plain}, &decoded),
+                         ==, TC_SCP_INVALID);
+        munit_assert_int(TC_SCP11_session_command_unprotect(
+                             mutated_card, changed, (TC_buffer){plain, sizeof plain}, &decoded),
+                         ==, TC_SCP_INVALID);
+        munit_assert_uint(mutation_calls, ==, 0);
+        TC_SCP11_session_clear(mutated_card);
+      }
+    }
     munit_assert_int(TC_SCP11_session_command_unprotect(card, protected_command,
                                                         (TC_buffer){plain, sizeof plain}, &decoded),
                      ==, (i == 0 ? TC_SCP_OK : TC_SCP_INVALID));
@@ -1288,6 +1402,7 @@ static MunitResult scp11_card_and_host_agree(const MunitParameter params[], void
   const uint8_t card_static_scalar[32] = {[31] = 1};
   const uint8_t card_ephemeral_scalar[32] = {[31] = 2};
   const TC_SCP11_variant variants[] = {TC_SCP11_A, TC_SCP11_B, TC_SCP11_C};
+  unsigned checked[sizeof variant_enabled / sizeof variant_enabled[0]] = {0};
   const TC_bytes empty = {NULL, 0};
   uint8_t card_static_point[65], card_ephemeral_point[65], oce_static_point[65];
   uint8_t command[83], response[86], scratch[67];
@@ -1328,6 +1443,10 @@ static MunitResult scp11_card_and_host_agree(const MunitParameter params[], void
                                  (TC_buffer){card_keys[3], 16}, (TC_buffer){card_keys[4], 16}),
       ==, TC_SCP_OK);
   for (size_t i = 0; i < sizeof variants / sizeof variants[0]; ++i) {
+    const size_t variant = (size_t)(variants[i] - TC_SCP11_A);
+    munit_assert_size(variant, <, sizeof variant_enabled / sizeof variant_enabled[0]);
+    if (!variant_enabled[variant])
+      continue;
     const TC_SCP11_auth_parameters auth = {variants[i], 0x3c, 16, 0x11, {NULL, 0}, {NULL, 0}};
     const TC_bytes sd_public = variants[i] == TC_SCP11_C
                                    ? trusted_card
@@ -1392,7 +1511,10 @@ static MunitResult scp11_card_and_host_agree(const MunitParameter params[], void
         scp11c_check_protected_commands(&auth, &host, &card, decoded_response.receipt);
       }
     }
+    ++checked[variant];
   }
+  for (size_t i = 0; i < sizeof checked / sizeof checked[0]; ++i)
+    munit_assert_uint(checked[i], ==, (unsigned)variant_enabled[i]);
   TC_SCP11_session_keys_clear(&host);
   TC_SCP11_session_keys_clear(&card);
   return MUNIT_OK;
@@ -1401,7 +1523,7 @@ static MunitResult scp11_card_and_host_agree(const MunitParameter params[], void
 
 #endif
 
-#if TC_SCP_ENABLE_11 && TC_SCP11_ENABLE_HOST && (TC_SCP11_ENABLE_A || TC_SCP11_ENABLE_C)
+#if TC_SCP_ENABLE_11 && SCP11_PUBLISHED_CURVES
 static MunitResult scp11_published_transcripts(const MunitParameter params[], void* data)
 {
   static const struct {
@@ -1442,16 +1564,17 @@ static MunitResult scp11_published_transcripts(const MunitParameter params[], vo
        {scp11c_protected_command, sizeof scp11c_protected_command}},
 #endif
   };
-  const unsigned curves = TC_SCP11_CURVES == 128 ? TC_EC_ECDH_MASK : TC_SCP11_CURVES;
   const TC_bytes empty = {NULL, 0};
   const uint8_t packages[] = {0x4f, 0};
   const TC_SCP_command clear = {0x80, 0xf2, 0x20, 0, {packages, sizeof packages}};
   (void)params;
   (void)data;
 
-  size_t checked = 0;
+  munit_assert_size(sizeof vectors / sizeof vectors[0], ==,
+                    2 * TC_SCP11_ENABLE_A + TC_SCP11_ENABLE_C);
+  unsigned checked = 0;
   for (size_t i = 0; i < sizeof vectors / sizeof vectors[0]; ++i) {
-    if (!(curves & vectors[i].bit))
+    if (!(SCP11_PUBLISHED_CURVES & vectors[i].bit))
       continue;
     uint8_t scratch[99], key[5][16], output[32];
     uint64_t storage[32];
@@ -1484,6 +1607,8 @@ static MunitResult scp11_published_transcripts(const MunitParameter params[], vo
     munit_assert_int(TC_SCP11_auth_command_parse(vectors[i].curve, vectors[i].key_version,
                                                  vectors[i].command, &auth),
                      ==, TC_SCP_OK);
+    munit_assert_int(auth.parameters.variant, ==,
+                     vectors[i].curve == TC_EC_P256 ? TC_SCP11_C : TC_SCP11_A);
     munit_assert_int(TC_SCP11_auth_response_parse(vectors[i].curve, vectors[i].response, &response),
                      ==, TC_SCP_OK);
     munit_assert_int(TC_SCP11_messaging_init_with_policy(session, TC_SCP_ROLE_HOST, TC_SCP03_S8,
@@ -1511,9 +1636,11 @@ static MunitResult scp11_published_transcripts(const MunitParameter params[], vo
     }
     TC_SCP11_session_keys_clear(&keys);
     TC_SCP11_session_clear(session);
-    ++checked;
+    munit_assert_uint(checked & vectors[i].bit, ==, 0);
+    checked |= vectors[i].bit;
   }
-  return checked ? MUNIT_OK : MUNIT_SKIP;
+  munit_assert_uint(checked, ==, SCP11_PUBLISHED_CURVES);
+  return MUNIT_OK;
 }
 
 #endif
@@ -1527,7 +1654,7 @@ int main(int argc, char* argv[])
 #endif
       {"/curve_selection", scp11_curve_selection, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/variant_selection", scp11_variant_selection, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-#if TC_SCP11_ENABLE_HOST && TC_SCP11_ENABLE_A
+#if SCP11_STORAGE_REUSE
       {"/messaging_storage_reuse", scp11_messaging_storage_reuse, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
 #endif
@@ -1548,7 +1675,7 @@ int main(int argc, char* argv[])
       {"/x509_extensions", scp11_x509_extensions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/authorization_templates", scp11_authorization_templates, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
-#if TC_SCP11_ENABLE_HOST && TC_SCP11_ENABLE_CARD
+#if SCP11_P256_ROUNDTRIP
       {"/card_and_host_agree", scp11_card_and_host_agree, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
       {"/shared_info_encoding", scp11_shared_info_encoding, NULL, NULL, MUNIT_TEST_OPTION_NONE,
@@ -1557,15 +1684,15 @@ int main(int argc, char* argv[])
        NULL},
       {"/x963_and_receipt_kat", scp11_x963_and_receipt_kat, NULL, NULL, MUNIT_TEST_OPTION_NONE,
        NULL},
-#if TC_SCP11_ENABLE_A && TC_AES_WIDTH_ALLOWED(TC_SCP11_AES_MASK, 16)
+#if SCP11_WIDE_CURVES
       {"/scp11a_wide_curve_key_agreement", scp11a_wide_curve_key_agreement, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
 #endif
-#if TC_SCP11_ENABLE_HOST
-#if TC_SCP11_ENABLE_A || TC_SCP11_ENABLE_C
+#if SCP11_PUBLISHED_CURVES
       {"/scp11_published_transcripts", scp11_published_transcripts, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
 #endif
+#if SCP11_P256_HOST && TC_SCP11_ENABLE_A
       {"/scp11a_key_agreement_kat", scp11a_key_agreement_kat, NULL, NULL, MUNIT_TEST_OPTION_NONE,
        NULL},
 #endif

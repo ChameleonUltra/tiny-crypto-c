@@ -109,6 +109,9 @@ macro_rules! suite {
                     .unwrap()
                     .unwrap();
                 assert_eq!(cursor.children(&other).err(), Some(Error::Argument));
+                let mut cursor = $encoding::cursor(&outside, LIMITS).unwrap();
+                let empty = cursor.next().unwrap().unwrap();
+                assert!(cursor.children(&empty).unwrap().next().is_none());
             }
 
             #[cfg(tc_capability = $tree)]

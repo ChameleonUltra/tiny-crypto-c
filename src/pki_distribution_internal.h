@@ -3,6 +3,7 @@
 #ifndef TC_PKI_DISTRIBUTION_INTERNAL_H_
 #define TC_PKI_DISTRIBUTION_INTERNAL_H_
 #include "pki_names_internal.h"
+#include "tlv_internal.h"
 #include "pki_bits_internal.h"
 
 typedef struct {
@@ -22,7 +23,7 @@ static inline TC_TLV_result tc_pki_distribution_points_init(TC_bytes encoded,
   TC_TLV_result result;
   if (!out)
     return TC_TLV_ARGUMENT;
-  result = tc_pki_tree_open(encoded, 0x30, TC_TLV_DER, limits, tree, &parsed);
+  result = tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, TC_TLV_DER, limits, tree, &parsed);
   if (result != TC_TLV_OK)
     return result;
   if (tc_pki_end(&parsed))
@@ -49,7 +50,8 @@ static inline TC_TLV_result tc_pki_distribution_point_next(TC_TLV_reader* reader
   result = tc_pki_tree_next(&next, tree, &element);
   if (result != TC_TLV_OK)
     return result;
-  result = tc_pki_tree_open(element.encoded, 0x30, TC_TLV_DER, &next.limits, tree, &fields);
+  result =
+      tc_pki_tree_open(element.encoded, TC_ASN1_SEQUENCE, TC_TLV_DER, &next.limits, tree, &fields);
   if (result != TC_TLV_OK)
     return result;
   while (!tc_pki_end(&fields)) {

@@ -5,6 +5,23 @@
 #define TC_PIV_CARD_OBJECTS_INTERNAL_H_
 #include <tiny_crypto/piv_card_objects.h>
 
+#if TC_PIV_NEEDS_CARD_CRL_TARGETS
+#include "tlv_internal.h"
+/* The BC element of a biometric container value (SP 800-73-5 Part 1 Tables 13 and 14). */
+static inline TC_TLV_result tc_piv_check_biometric_value(TC_bytes value,
+                                                         const TC_TLV_limits* limits, TC_bytes* out)
+{
+  TC_TLV_element element;
+  TC_TLV_result status = tc_tlv_read_definite(value, TC_TLV_ISO7816, limits, &element);
+  if (status != TC_TLV_OK)
+    return status;
+  if (element.header.tag_length != 1 || element.header.tag[0] != 0xbc || !element.value.length)
+    return TC_TLV_INVALID;
+  *out = element.value;
+  return TC_TLV_OK;
+}
+#endif
+
 /* Fixed framing limits: one level and at most 16 elements per object. */
 extern const TC_TLV_limits tc_piv_object_limits;
 

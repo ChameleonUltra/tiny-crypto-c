@@ -15,6 +15,7 @@
 extern "C" {
 #endif
 
+/** Borrowed fields from a fingerprint record. Validate the enclosing signature separately. */
 typedef struct {
   TC_bytes encoded;
   uint16_t product_owner;
@@ -26,7 +27,7 @@ typedef struct {
 } TC_PIV_fingerprint_record;
 
 #if TC_PIV_ENABLE_FINGERPRINT
-/* Validate an INCITS 378-2004 minutiae record against the PIV card profile
+/** Validate an INCITS 378-2004 minutiae record against the PIV card profile
  * (SP 800-76-2 section 4.4). Checks the FMR header, the record length, a
  * nonzero product and CBEFF-registered capture equipment, 197 pixels/cm
  * resolution, two distinct finger views, quality values, minutiae within the
@@ -38,15 +39,17 @@ typedef struct {
 TC_TLV_result TC_PIV_fingerprint_read(TC_bytes input, TC_PIV_fingerprint_record* out);
 #endif
 
-/* Select the profile for the card that supplied the record. */
+/** Select the profile for the card that supplied the record. */
 typedef enum { TC_PIV_FACE_PROFILE_PIV, TC_PIV_FACE_PROFILE_TWIC } TC_PIV_face_profile;
 
+/** Parsed facial record containing one or more encoded images. */
 typedef struct {
   TC_bytes encoded;
   uint16_t image_count;
   TC_PIV_face_profile profile;
 } TC_PIV_face_record;
 
+/** Image bytes and capture metadata for one facial image. */
 typedef struct {
   TC_bytes image;
   uint16_t feature_count;
@@ -61,7 +64,7 @@ typedef struct {
 } TC_PIV_face_image;
 
 #if TC_PIV_EXPOSE_FACE
-/* Validate the framing and every image block of an INCITS 385-2004 facial
+/** Validate the framing and every image block of an INCITS 385-2004 facial
  * record (SP 800-76-2 section 7.2). TC_PIV_FACE_PROFILE_PIV requires Full
  * Frontal images at least 421 pixels wide. TC_PIV_FACE_PROFILE_TWIC accepts
  * the Basic records found on TWIC credentials. Both check lengths, feature
@@ -74,7 +77,7 @@ typedef struct {
 TC_TLV_result TC_PIV_face_read(TC_bytes input, TC_PIV_face_profile profile,
                                TC_PIV_face_record* out);
 
-/* Return image index of a record accepted by TC_PIV_face_read. The call
+/** Return image index of a record accepted by TC_PIV_face_read. The call
  * rescans the image blocks before index, so its cost grows with index. The
  * image span borrows the record input. record->encoded and out must be
  * disjoint. Charges no work.

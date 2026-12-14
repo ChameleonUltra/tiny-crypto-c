@@ -17,7 +17,7 @@ impl<'input> Cursor<'input> {
         limits: Limits,
     ) -> Result<Self, Error> {
         let mut native = MaybeUninit::uninit();
-        // The native cursor borrows input and copies the limits on success.
+        // SAFETY: The native cursor borrows input and copies the limits on success.
         unsafe {
             read_status(ffi::TC_TLV_reader_init(
                 native.as_mut_ptr(),
@@ -69,7 +69,7 @@ impl<'input> Cursor<'input> {
             value: span(element.value),
         };
         let mut native = MaybeUninit::uninit();
-        // C checks containment in its parent and records the borrowed value.
+        // SAFETY: C checks containment in its parent and records the borrowed value.
         unsafe {
             read_status(ffi::TC_TLV_reader_child(
                 native.as_mut_ptr(),
@@ -93,7 +93,7 @@ impl<'input> Iterator for Cursor<'input> {
             return None;
         }
         let mut output = MaybeUninit::uninit();
-        // The cursor's native input remains alive for 'input.
+        // SAFETY: The cursor's native input remains alive for 'input.
         let result = unsafe { ffi::TC_TLV_next(&mut self.native, output.as_mut_ptr()) };
         if result == ffi::TC_result_TC_RESULT_END {
             self.done = true;
@@ -102,6 +102,7 @@ impl<'input> Iterator for Cursor<'input> {
         let item = read_status(result).and_then(|()| {
             Element::from_native(
                 self.input,
+                // SAFETY: The native cursor just returned a complete element.
                 unsafe { output.assume_init() },
                 self.native.profile,
             )

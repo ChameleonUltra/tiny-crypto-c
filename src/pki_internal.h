@@ -9,6 +9,12 @@
 #include "x509_reader_internal.h"
 #include <string.h>
 
+static inline TC_TLV_result tc_pki_contents_reader(TC_TLV_reader* reader, TC_bytes contents,
+                                                   const TC_TLV_limits* limits)
+{
+  return tc_tlv_reader_init(reader, contents, TC_TLV_DER, limits);
+}
+
 /* Final arc of the RFC 5280 id-ce extensions (2.5.29.n), as returned by
  * tc_pki_extension_id. Encoded OIDs are 55 1D n. */
 enum {
@@ -54,7 +60,7 @@ static inline TC_TLV_result tc_pki_field(TC_TLV_reader* reader, unsigned tag,
 
 /* Optional context-specific fields in a SEQUENCE use one of the allowed
  * single-byte tags, each at most once and in the listed order. *previous is
- * the position after the last accepted field (0 before the first); *index
+ * the position after the last accepted field (0 before the first). *index
  * receives the new field's position in allowed. Any other tag is INVALID. */
 static inline TC_TLV_result tc_pki_context_order(const TC_TLV_element* element,
                                                  const uint8_t* allowed, size_t count,

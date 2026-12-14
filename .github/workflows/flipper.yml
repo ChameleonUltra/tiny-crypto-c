@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+name: Flipper SDK
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'src/**'
+      - 'docs/flipper*.md'
+      - 'LICENSE'
+      - 'LICENSES/**'
+      - 'ports/flipper/**'
+      - 'tests/flipper/**'
+      - 'tests/test_select_sources.py'
+      - 'tools/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/flipper.yml'
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flipper:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [release, dev]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: flipperdevices/flipperzero-ufbt-action@e7cd34914e61ddc056acd8daaab96d8b4d4d9f55 # v0.1.4
+        with:
+          task: setup
+          sdk-channel: ${{ matrix.sdk }}
+      - name: Verify configuration and package boundaries
+        run: |
+          python3 tests/flipper/test_config.py
+          python3 tests/test_select_sources.py
+          python3 tests/flipper/test_package.py
+      - name: Lint and link the probe for each packaged preset
+        run: python3 tests/flipper/check_apps.py --output "$RUNNER_TEMP/flipper/tiny-crypto-c"
+      - name: Compile base profiles and combined primitives, then check every preset budget
+        run: |
+          export PATH="$HOME/.ufbt/toolchain/current/bin:$PATH"
+          arm-none-eabi-gcc --version
+          python3 tests/flipper/check_sources.py
+          python3 tests/flipper/measure.py
+          cmake -S . -B "$RUNNER_TEMP/validator" -G Ninja -DCMAKE_BUILD_TYPE=Release -DTINY_CRYPTO_BUILD_TESTS=ON
+          python3 tests/flipper/check_validators.py "$RUNNER_TEMP/validator"
+
+      - name: Hash the checked source package
+        if: matrix.sdk == 'release'
+        working-directory: ${{ runner.temp }}/flipper
+        run: |
+          find tiny-crypto-c -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum --check --quiet SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.sdk == 'release'
+        with:
+          name: flipper-sources-${{ github.sha }}
+          path: ${{ runner.temp }}/flipper/
+          if-no-files-found: error

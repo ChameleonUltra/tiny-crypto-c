@@ -2123,7 +2123,7 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                                              &(TC_X509_revocation_time){(&counted)->at, 0, 0}};
           const tc_pki_distribution_point fallback = {0};
           const tc_x509_crl_query query = {&issuer_view, &fallback, 0};
-          TC_X509_crl_evidence evidence = {0};
+          TC_X509_crl_evidence attempt_evidence = {0};
           tc_x509_crl_signer_cache signer_cache = {
               {0}, {0}, signer_path, PATH_CAPACITY, signer_policies, POLICY_CAPACITY, 0};
           tc_x509_crl_scope_processing attempt = {&index,
@@ -2133,7 +2133,7 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                                                   &query,
                                                   states,
                                                   sizeof states,
-                                                  &evidence,
+                                                  &attempt_evidence,
                                                   NULL,
                                                   NULL,
                                                   NULL,
@@ -2147,7 +2147,7 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
           munit_assert_size(signature_count.calls, >, 0);
           const size_t verified = signature_count.calls;
           const size_t first_work = TRUST_WORK_BUDGET - work;
-          evidence = (TC_X509_crl_evidence){0};
+          attempt_evidence = (TC_X509_crl_evidence){0};
           work = TRUST_WORK_BUDGET;
           munit_assert_int(tc_x509_crl_scope_attempt(&attempt, &signer, &trusted, &second), ==,
                            TC_TLV_OK);
@@ -4209,13 +4209,13 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
               munit_assert_int(i2d_X509_CRL(conflicting, &conflicting_next), ==, conflicting_size);
               X509_CRL_free(conflicting);
               ASN1_TIME_free(newer_update);
-              ASN1_INTEGER* number = ASN1_INTEGER_new();
-              munit_assert_not_null(number);
-              munit_assert_int(ASN1_INTEGER_set(number, NEWER_NUMBER), ==, 1);
-              munit_assert_int(X509_CRL_add1_ext_i2d(current_base, NID_crl_number, number, 0,
+              ASN1_INTEGER* base_number = ASN1_INTEGER_new();
+              munit_assert_not_null(base_number);
+              munit_assert_int(ASN1_INTEGER_set(base_number, NEWER_NUMBER), ==, 1);
+              munit_assert_int(X509_CRL_add1_ext_i2d(current_base, NID_crl_number, base_number, 0,
                                                      X509V3_ADD_REPLACE),
                                ==, 1);
-              ASN1_INTEGER_free(number);
+              ASN1_INTEGER_free(base_number);
               if (revoked) {
                 STACK_OF(X509_REVOKED)* entries = X509_CRL_get_REVOKED(current_base);
                 munit_assert_int(sk_X509_REVOKED_num(entries), ==, 1);

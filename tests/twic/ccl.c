@@ -7,6 +7,7 @@
 #include "munit.h"
 #include "cavp.h"
 #include "test_util.h"
+#include "fixture_pair.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -229,16 +230,24 @@ static TC_status packed_key_read(void* context, size_t position, TC_bytes* out)
 
 TC_TEST(test_external)
 {
-  const char* path = getenv("TC_TEST_TWIC_CCL");
-  const char* checksum = getenv("TC_TEST_TWIC_CCL_MD5");
+  const char *path, *checksum;
   ExampleTwicCclImport import_state;
   uint8_t expected[TC_MD5_DIGESTLEN];
   uint8_t buffer[4096];
   packed_keys keys;
   size_t length;
-  if (!path)
-    return MUNIT_SKIP;
-  munit_assert_not_null(checksum);
+  char digest[2 * TC_MD5_DIGESTLEN + 1];
+  if (!tc_test_fixture_pair("TC_TEST_TWIC_CCL", "TC_TEST_TWIC_CCL_MD5", &path, &checksum)) {
+    path = TC_DEFAULT_TWIC_CCL;
+    FILE* sidecar = fopen(TC_DEFAULT_TWIC_CCL ".MD5", "r");
+    munit_assert_not_null(sidecar);
+    munit_assert_not_null(fgets(digest, sizeof digest, sidecar));
+    munit_assert_int(fgetc(sidecar), ==, '\n');
+    munit_assert_int(fgetc(sidecar), ==, EOF);
+    munit_assert_int(ferror(sidecar), ==, 0);
+    munit_assert_int(fclose(sidecar), ==, 0);
+    checksum = digest;
+  }
   munit_assert_size(strlen(checksum), ==, 2 * sizeof expected);
   munit_assert_size(tc_test_hex(checksum, expected, sizeof expected), ==, sizeof expected);
   FILE* file = fopen(path, "rb");

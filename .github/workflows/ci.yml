@@ -18,6 +18,11 @@ on:
 permissions:
   contents: read
 
+# Only superseded PR revisions are disposable. Keep every release run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   TC_PRE_RELEASE: ${{ (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)) && 'true' || 'false' }}
 
@@ -27,13 +32,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
+      - name: Check commit attribution including merged branches
+        run: python3 tools/check_changes.py --history
       - name: Install pre-commit
         run: python -m pip install pre-commit==4.6.2
       - name: Check formatting and text files without modifying them
         run: pre-commit run --all-files --hook-stage manual
+      - name: Check change selection
+        run: python3 tests/test_change_selection.py
+
+  binding-parity:
+    name: Public binding parity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Require native operation coverage and matching host bindings
+        run: |
+          python3 tests/test_constants.py
+          python3 tests/test_consumers.py
+          python3 tests/test_rust_adapters.py
+          python3 tests/test_host_adapters.py
+          python3 tests/test_binding_parity.py --report
 
   esp32p4:
     name: ESP32-P4 ${{ matrix.target }} ${{ matrix.config }}
@@ -87,6 +116,9 @@ jobs:
         run: cmake --build build --config Release --parallel 4
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --label-exclude '^extended$'
+      - name: Replay TWIC captures and PMO scenarios against the installed library
+        if: runner.os == 'Linux' && matrix.compiler == 'gcc'
+        run: ctest --test-dir build --no-tests=error --output-on-failure -R '^test_twic_scqtl_replay$'
       - name: Run extended host tests
         if: env.TC_PRE_RELEASE == 'true' && runner.os != 'Linux'
         run: ctest --test-dir build -C Release --output-on-failure --label-regex '^extended$'
@@ -111,39 +143,8 @@ jobs:
       - uses: actions/setup-dotnet@2016bd2012dba4e32de620c46fe006a3ac9f0602 # v5.0.1
         with:
           dotnet-version: '8.0.x'
-      - name: Build and test the installed ABI
-        shell: bash
-        run: |
-          rustc --version
-          for mode in enabled disabled; do
-            build="build-ffi-$mode"
-            features=(-DTINY_CRYPTO_EC_ENABLE_KEYGEN=OFF
-                      -DTINY_CRYPTO_ENABLE_SCP=ON -DTINY_CRYPTO_SCP_ENABLE_01=OFF
-                      -DTINY_CRYPTO_SCP_ENABLE_02=OFF -DTINY_CRYPTO_SCP_ENABLE_03=ON
-                      -DTINY_CRYPTO_SCP_ENABLE_11=ON -DTINY_CRYPTO_ENABLE_TLV=ON
-                      -DTINY_CRYPTO_AES_ENABLE_DYNAMIC=ON)
-            if [[ $mode == disabled ]]; then
-              features=(-DTINY_CRYPTO_ENABLE_AES=OFF -DTINY_CRYPTO_ENABLE_SHA256=OFF
-                        -DTINY_CRYPTO_EC_ENABLE_KEYGEN=ON -DTINY_CRYPTO_EC_ENABLE_USE=OFF)
-            fi
-            cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
-              -DTINY_CRYPTO_BUILD_TESTS=OFF -DTINY_CRYPTO_BUILD_FFI=ON \
-              -DTINY_CRYPTO_ENABLE_EC=ON "${features[@]}"
-            cmake --build "$build" --config Release --parallel 4
-            cmake --install "$build" --config Release --prefix "$build/install"
-            python tests/ffi/smoke.py --prefix "$build/install" --mode "$mode"
-          done
-      - name: Build and test .NET artifacts with the full native profile
-        shell: bash
-        run: |
-          cmake -S . -B build-ffi-full -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DTINY_CRYPTO_BUILD_TESTS=OFF \
-            -DTINY_CRYPTO_BUILD_FFI=ON -DTINY_CRYPTO_TARGET=full \
-            -DTINY_CRYPTO_AES_SBOX_MODE=constant-time
-          cmake --build build-ffi-full --config Release --parallel 4
-          cmake --install build-ffi-full --config Release --prefix build-ffi-full/install
-          python tests/ffi/smoke.py --prefix build-ffi-full/install --mode enabled \
-            --dotnet-output build-ffi-full/dotnet
+      - name: Test installed host profiles and stage the full .NET package
+        run: python tests/ffi/matrix.py --dotnet-output build-ffi-full/dotnet ${{ env.TC_PRE_RELEASE == 'true' && '--full' || '' }}
       - name: Upload .NET artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -225,7 +226,7 @@ jobs:
       - name: Verify both crate packages offline
         if: runner.os == 'Linux'
         run: |
-          RUSTUP_TOOLCHAIN=stable python3 tests/rust/check_packages.py
+          RUSTUP_TOOLCHAIN=stable python3 tests/rust/check_packages.py ${{ env.TC_PRE_RELEASE == 'true' && '--full' || '' }}
 
   rust:
     name: Rust native selection
@@ -239,6 +240,14 @@ jobs:
           rustup toolchain install 1.85.0 --profile minimal
           rustup target add --toolchain 1.85.0 thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf
           rustup target add --toolchain 1.85.0 riscv32imac-unknown-none-elf
+      - name: Install and verify Pico C++ headers and embedded emulators
+        if: env.TC_PRE_RELEASE == 'true'
+        run: |
+          # The Pico SDK compiles new_delete.cpp even when the firmware links as C.
+          sudo apt-get install --no-install-recommends -y libstdc++-arm-none-eabi-dev qemu-system-arm qemu-system-riscv
+          printf '#include <cassert>\n' | arm-none-eabi-g++ -mcpu=cortex-m0plus -mthumb -x c++ -fsyntax-only -
+          qemu-system-arm --version
+          qemu-system-riscv32 --version
       - name: Test representative host configurations
         run: |
           python3 tools/sync_rust_features.py --check
@@ -248,6 +257,27 @@ jobs:
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-cmac-generate,aes256-cmac-verify --doc
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-public,rsa3072-keygen --test rsa_public
           cargo +1.85.0 run --locked -p tiny-crypto-rust --features sha256,p256-ecdsa-verify-prehashed --example p256-verify-link
+          # Require the feature-gated agreement test to run even on fast builds.
+          set -o pipefail
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features scp11 --test scp11 \
+            | tee "$RUNNER_TEMP/scp11.log"
+          grep -Fx 'test standalone_agreement_matches_all_five_scp11a_keys_and_wipes_storage ... ok' "$RUNNER_TEMP/scp11.log"
+      - name: Check all Rust sys exports and isolated cipher contexts
+        run: RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py --family raw
+      - name: Check isolated APDU exports
+        if: env.TC_PRE_RELEASE != 'true'
+        run: RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py --family apdu
+      - name: Check freestanding Arm format readers
+        env:
+          TINY_CRYPTO_CONFIG: ${{ github.workspace }}/tests/rust/embedded-formats.toml
+        run: |
+          targets=(thumbv6m-none-eabi)
+          if [[ "$TC_PRE_RELEASE" == true ]]; then
+            targets+=(thumbv8m.main-none-eabihf thumbv7em-none-eabihf)
+          fi
+          for target in "${targets[@]}"; do
+            cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
+          done
       - name: Test the exhaustive host selection matrix
         if: env.TC_PRE_RELEASE == 'true'
         env:
@@ -263,7 +293,6 @@ jobs:
             TINY_CRYPTO_CONFIG="$apdu_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --test apdu_codec --test apdu_channel
             TINY_CRYPTO_CONFIG="$apdu_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --doc
           done
-          RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_format_selectors.py
           ccl_profile="$RUNNER_TEMP/tiny-crypto-ccl.toml"
           printf 'schema = 1\nselect = ["twic-ccl-index-source", "twic-ccl-snapshot"]\n' > "$ccl_profile"
           TINY_CRYPTO_CONFIG="$ccl_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --test twic_ccl
@@ -306,7 +335,6 @@ jobs:
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features hkdf-sha1-extract,hkdf-sha256-derive,hkdf-sha384-expand
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-block-encrypt,aes256-block-decrypt
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-cbc-encrypt,aes192-ctr,aes256-cbc-decrypt,aes256-ofb
-          RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_aes_archive.py
           for hash in sha1 sha224 sha256 sha384 sha512; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "sskdf-$hash" --test known_answers
             for operation in generate verify; do
@@ -408,7 +436,6 @@ jobs:
           TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-oaep-encrypt-sha256-mgf1-sha256 --test rsa_oaep
           printf 'schema = 1\nselect = ["key-challenge-ecdsa", "key-challenge-rsa-pkcs1v15", "key-challenge-rsa-pss"]\n' > "$rsa_profile"
           TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-encode-sha256,rsa2048-pss-encode-sha256-mgf1-sha256 --test key_challenge
-          RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
           for algorithm in aes128 tdea2 tdea3; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers
           done
@@ -424,6 +451,9 @@ jobs:
           done
       - name: Link and inspect the mixed GCM RP Arm probes
         if: env.TC_PRE_RELEASE == 'true'
+        env:
+          # Let the linker discard unused Rust panic formatting across crates.
+          CARGO_PROFILE_RELEASE_LTO: 'true'
         run: |
           linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
           for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf; do
@@ -464,7 +494,7 @@ jobs:
             cargo +1.85.0 run --locked -p tiny-crypto-rust --features "$feature" --example "$probe-link"
             for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
               cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
-                --features "$feature" --example "$probe-link" \
+                --features "$feature" --example "$probe-link" -- \
                 -C "link-arg=-T$linker_script" -C link-arg=-e -C "link-arg=tc_${probe//-/_}_probe"
               python3 tests/rust/check_probe_link.py --profile "$probe" "target/$target/release/examples/$probe-link"
             done
@@ -472,12 +502,10 @@ jobs:
       - name: Run Cortex-M4 probes under QEMU and check their stack watermarks
         if: env.TC_PRE_RELEASE == 'true'
         run: |
-          sudo apt-get install --no-install-recommends -y qemu-system-arm
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_probe_stack.py
-      - name: Cross-compile RSA and format readers for Arm
+      - name: Cross-compile RSA and gzip for Arm
         if: env.TC_PRE_RELEASE == 'true'
         run: |
-          format_profile="$GITHUB_WORKSPACE/tests/rust/embedded-formats.toml"
           for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
               --features rsa2048-validate-key,rsa2048-derive-crt,rsa2048-validate-crt
@@ -486,7 +514,6 @@ jobs:
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
               --features rsa2048-oaep-encrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" --features gzip-decode
-            TINY_CRYPTO_CONFIG="$format_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
           done
       - name: Link and inspect the RP2350 Hazard3 probe
         if: env.TC_PRE_RELEASE == 'true'
@@ -502,7 +529,6 @@ jobs:
           prefix="$(dirname "$compiler")/riscv32-pico-elf-"
           export CC_riscv32imac_unknown_none_elf="${prefix}gcc"
           export CXX_riscv32imac_unknown_none_elf="${prefix}g++"
-          sudo apt-get install --no-install-recommends -y qemu-system-misc
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_probe_stack.py --rv32
           target=riscv32imac-unknown-none-elf
           linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
@@ -599,6 +625,29 @@ jobs:
             fi
           done
 
+  rust-archives:
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [native_archive, aes_archive, format_selectors]
+    env:
+      RUSTUP_TOOLCHAIN: '1.85.0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Prepare offline archive builds
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libclang-dev
+          rustup toolchain install 1.85.0 --profile minimal
+          cargo fetch --locked
+      - name: Verify exports and selectors
+        run: python3 tests/rust/check_${{ matrix.check }}.py
+
   rust-rsa-selectors:
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
     runs-on: ubuntu-latest
@@ -656,8 +705,10 @@ jobs:
         if: matrix.scheme == 'OAEP'
         run: |
           export TINY_CRYPTO_CONFIG="$RUNNER_TEMP/rsa-oaep.toml"
+          eligible=$(python3 tools/sync_rust_features.py --oaep-width "$RSA_WIDTH")
+          test -n "$eligible"
           for digest in $RSA_HASHES; do
-            if [[ "$RSA_WIDTH" == 1024 && "$digest" == sha512 ]]; then
+            if [[ " $eligible " != *" $digest "* ]]; then
               continue
             fi
             for mgf in $RSA_HASHES; do
@@ -688,30 +739,20 @@ jobs:
       - name: Install OpenSSL development files and Clang
         if: github.event_name != 'pull_request'
         run: sudo apt-get update && sudo apt-get install -y libssl-dev clang
-      - name: Fetch Unicode reference data
-        if: github.event_name != 'pull_request'
-        run: |
-          mkdir -p "$RUNNER_TEMP/unicode"
-          for name in UnicodeData CompositionExclusions NormalizationTest CaseFolding; do
-            curl --fail --location --retry 3 "https://www.unicode.org/Public/3.2-Update/$name-3.2.0.txt" -o "$RUNNER_TEMP/unicode/$name-3.2.0.txt"
-          done
-          for number in 3454 4518; do
-            curl --fail --location --retry 3 "https://www.rfc-editor.org/rfc/rfc$number.txt" -o "$RUNNER_TEMP/unicode/rfc$number.txt"
-          done
       - name: Unicode reference tests
         if: github.event_name != 'pull_request'
         run: |
-          cmake -S . -B build-full -DTINY_CRYPTO_TEST_UNICODE_DIR="$RUNNER_TEMP/unicode"
+          cmake -S . -B build-full
           cmake --build build-full --target test_unicode --parallel 4
-          ctest --test-dir build-full --output-on-failure -R '^test_unicode'
+          ctest --test-dir build-full --no-tests=error --output-on-failure -R '^test_unicode'
       - name: AVR C++ header gate
         if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
         run: ctest --test-dir build-full --output-on-failure -R test_cpp_headers_avr
       - name: AVR 32-bit work budget gate
         if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
         run: >-
-          ctest --test-dir build-full --output-on-failure
-          -R '^test_(work_budget_types_avr|rsa_[a-z]+_compile_avr|ec_compile_avr|key_challenge_compile_avr)$'
+          ctest --test-dir build-full --no-tests=error --output-on-failure
+          -R '^test_(work_budget_types_avr|rsa_[a-z]+_compile_avr|(ec|key_challenge|kdf|x509_crypto)_compile_avr)$'
       - name: Sanitizer benchmark linkage
         if: github.event_name != 'pull_request'
         run: |
@@ -726,17 +767,11 @@ jobs:
         if: github.event_name != 'pull_request'
         run: make test BUILD_DIR=build-sha384 CMAKE_ARGS=-DCMAKE_COMPILE_WARNING_AS_ERROR=ON TINY_CRYPTO_ENABLE_SHA256=OFF TINY_CRYPTO_ENABLE_SHA384=ON TINY_CRYPTO_ENABLE_HMAC=ON
       - name: KDF shipped-library profile
-        run: make test BUILD_DIR=build-kdf CMAKE_ARGS=-DCMAKE_COMPILE_WARNING_AS_ERROR=ON TINY_CRYPTO_ENABLE_KDF=ON TINY_CRYPTO_ENABLE_HMAC=ON TINY_CRYPTO_AES_ENABLE_CMAC=ON
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
-        with:
-          python-version: '3.x'
-      - name: PlatformIO example builds
-        if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
         run: |
-          pip install platformio==6.1.19
-          pio ci --lib="." --board=uno --board=esp32dev --board=nucleo_f401re examples/AESCTR/AESCTR.ino
-          pio ci --lib="." --board=uno --board=esp32dev examples/SHA256/SHA256.ino
+          cmake -S . -B build-kdf -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+            -DTINY_CRYPTO_ENABLE_KDF=ON -DTINY_CRYPTO_ENABLE_HMAC=ON -DTINY_CRYPTO_AES_ENABLE_CMAC=ON
+          cmake --build build-kdf --parallel 4 --target test_default_profile
+          ctest --test-dir build-kdf --no-tests=error --output-on-failure -R '^test_(default_profile|heap_free)$'
 
   resources:
     name: Embedded resource reports
@@ -784,9 +819,31 @@ jobs:
           python3 tools/stage_embedded_package.py "$RUNNER_TEMP/tiny-crypto-c-embedded"
           pio pkg pack "$RUNNER_TEMP/tiny-crypto-c-embedded" --output "$RUNNER_TEMP/tiny-crypto-c.tar.gz"
           python3 tests/test_package_boundaries.py --archive "$RUNNER_TEMP/tiny-crypto-c.tar.gz"
+      - name: Build the packaged PlatformIO sketches
+        run: |
+          mkdir "$RUNNER_TEMP/platformio-consumer"
+          tar -xzf "$RUNNER_TEMP/tiny-crypto-c.tar.gz" -C "$RUNNER_TEMP/platformio-consumer"
+          cd "$RUNNER_TEMP/platformio-consumer"
+          boards=(-e uno)
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            boards+=(-e esp32dev -e nucleo_f401re)
+          fi
+          for example in examples/AESCTR examples/SHA256; do
+            pio run -d "$example" "${boards[@]}"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: platformio-${{ github.sha }}
+          path: ${{ runner.temp }}/tiny-crypto-c.tar.gz
+          if-no-files-found: error
       - name: Validate fixtures and check benchmark report
         if: github.event_name != 'pull_request'
         run: make benchmark-report-check
+      - name: Check Cortex-M4 linker removal and ASCII name budgets
+        if: github.event_name != 'pull_request'
+        run: |
+          export PATH="$HOME/.platformio/packages/toolchain-gccarmnoneeabi/bin:$PATH"
+          bash tests/arm_sections.sh
       - name: Enforce linked flash and stack budgets
         run: |
           export AVR_CC="$GITHUB_WORKSPACE/build-tools/avr-gcc/avr-gcc-16.1.0-x64-linux/bin/avr-gcc"
@@ -865,6 +922,12 @@ jobs:
         if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_twic "$RUNNER_TEMP/corpus/twic" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
 
+  flipper:
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.pre_release))
+    uses: ./.github/workflows/flipper.yml
+
   release-gate:
     name: Release gate
     if: >-
@@ -872,13 +935,16 @@ jobs:
       (startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'workflow_dispatch' && inputs.pre_release))
     needs:
+      - binding-parity
       - format
+      - flipper
       - esp32p4
       - host
       - full-native
       - ffi
       - rust-host
       - rust
+      - rust-archives
       - rust-rsa-selectors
       - extended
       - resources

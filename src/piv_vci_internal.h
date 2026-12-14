@@ -28,7 +28,7 @@ typedef struct {
   uint8_t response[TC_PIV_VERIFY_ANSWER_BYTES];
 } tc_piv_pairing_exchange;
 
-/* Open immediately if pairing is waived; otherwise request one exchange. */
+/* Open immediately if pairing is waived. Otherwise request one exchange. */
 TC_PIV_result tc_piv_vci_prepare(TC_PIV_link* link, const TC_PIV_discovery* discovery,
                                  TC_bytes pairing_code, TC_PIV_vci_mode* out,
                                  uint8_t* needs_pairing);

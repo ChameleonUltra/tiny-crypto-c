@@ -4,9 +4,13 @@
 
 # GlobalPlatform Secure Channel
 
-The C API in `<tiny_crypto/scp.h>` supports SCP01, SCP02, SCP03, and
-SCP11. Select the protocol and implementation option provisioned on the
-card. Use SCP01 or SCP02 for interoperability with existing TDEA cards.
+A GlobalPlatform Secure Channel Protocol (SCP) establishes session keys between a host and a
+card. The host uses those keys to protect commands. The chosen security level also determines
+which protections apply to the responses.
+
+Select the protocol and implementation option provisioned on the card.
+[Tiny-Crypto-C](README-C.md) supports SCP01, SCP02, SCP03 and SCP11 through
+`<tiny_crypto/scp.h>`. Use SCP01 or SCP02 for existing TDEA cards.
 
 ## Build selection
 
@@ -19,7 +23,7 @@ selectors. The AES and ECDH selections in the underlying library must
 include the algorithms used by the channel. See the [installed build
 example](ffi.md) for a working CMake configuration.
 
-The safe Rust `scp03` and `scp11` Cargo features enable both roles and all
+The [Tiny-Crypto-Rust](rust.md) `scp03` and `scp11` Cargo features enable both roles and all
 supported channel options for their respective protocols. The `scp11` feature
 also enables GlobalPlatform and X.509 certificate integration.
 
@@ -57,6 +61,14 @@ authorizing keys from certificate chains.
 
 An explicit SCP01 or SCP02 host verifies the card cryptogram with
 `TC_SCP01_session_authenticate_peer` or `TC_SCP02_session_authenticate_peer`.
+For SCP01 and SCP02 the host expects an eight-byte card cryptogram.
+If the length is wrong, `TC_SCP01_session_authenticate_peer` and
+`TC_SCP02_session_authenticate_peer` return `TC_SCP_ARGUMENT` and keep the
+session initialized. Retry with the complete cryptogram from that exchange
+or abort the session. If an eight-byte cryptogram fails verification, the
+host returns `TC_SCP_INVALID`, wipes the session keys and ends the exchange.
+Start a new session before trying again.
+
 The host builds EXTERNAL AUTHENTICATE with its protocol's
 `host_external_command` function. The card passes the parsed command to
 `card_external_accept`, which checks the cryptogram and the C-MAC before
@@ -71,14 +83,15 @@ sessions separate workspaces. Selecting SCP01 or SCP02 builds their private
 TDEA operations even with `TINY_CRYPTO_ENABLE_DES=OFF`. Public DES modes
 and MACs have separate build options.
 
-For SCP03 and SCP11, use the C storage size and alignment queries for
-the selected key width. In Rust, both protocols expose `storage_words` with the
-shared `KeyWidth` enum. SCP11 handshake operations also take caller
-scratch and an EC workspace. C++11 users can wrap active SCP03 and
-SCP11 sessions in the noncopyable classes in `<tiny_crypto/scp.hpp>`.
-The Rust APIs expose the handshake and protected exchange as separate
-types. The Rust host can send protected commands through the
-[APDU channel](apdu.md).
+For SCP03 and SCP11, use the C storage size and alignment queries for the
+selected key width. SCP11 handshakes also need caller-owned scratch and
+an EC workspace. C++11 applications can wrap active sessions in the
+noncopyable classes in `<tiny_crypto/scp.hpp>`.
+
+In Rust, [size session storage](rust-reference.md#scp03-and-scp11-session-storage)
+with `storage_words` and the shared `KeyWidth` enum. Separate types represent the
+handshake and protected exchange. A host can send protected commands through
+the [APDU channel](apdu.md).
 
 Safe Rust uses `apdu::Command` and `apdu::Response` across both SCP03
 and SCP11. A host `exchange` borrows a reusable
@@ -86,8 +99,10 @@ and SCP11. A host `exchange` borrows a reusable
 verified response. A Rust host command's requested length is the maximum
 clear response data length. The protected APDU requests room for padding
 and the response MAC, up to 256 wire data bytes. Verification enforces
-the clear limit before returning the response. Allow two additional bytes
-in the wire scratch for the status word. The output buffer must hold the
+the clear limit before returning the response. Command verification also
+authenticates the protected CLA encoding and rejects changed or reserved bits.
+Allow two additional bytes in the wire scratch for the status word.
+The output buffer must hold the
 padded ciphertext length excluding the MAC. For example, a three-byte
 encrypted response with an eight-byte MAC needs 26 bytes of wire scratch
 and 16 bytes of output. Before a split Rust exchange, use the session
@@ -123,7 +138,15 @@ For SCP03, the C host passes the card's INITIALIZE UPDATE cryptogram to
 `TC_SCP03_host_begin`. The card gets its cryptogram from
 `TC_SCP03_card_begin`. Both use `TC_SCP03_configuration` for the
 implementation byte and static keys. The calls finish using the challenge
-bytes before returning. The host builds EXTERNAL AUTHENTICATE and checks
+bytes before returning. For SCP01 and SCP02 the host expects an eight-byte card cryptogram.
+If the length is wrong, `TC_SCP01_session_authenticate_peer` and
+`TC_SCP02_session_authenticate_peer` return `TC_SCP_ARGUMENT` and keep the
+session initialized. Retry with the complete cryptogram from that exchange
+or abort the session. If an eight-byte cryptogram fails verification, the
+host returns `TC_SCP_INVALID`, wipes the session keys and ends the exchange.
+Start a new session before trying again.
+
+The host builds EXTERNAL AUTHENTICATE and checks
 the response status. The card verifies the command and starts protected
 messaging with `TC_SCP03_card_external_accept`.
 
@@ -147,22 +170,21 @@ Authorized Management privilege, subject to the Annex B token conditions.
 Table B-2 denies GET STATUS in that case. An AUTHENTICATED owner session
 uses the usual command processing rules.
 
-The installed host ABI exposes SCP03 and SCP11 to Python and .NET.
-See [FFI build and smoke test instructions](ffi.md) for enabling the
-native library. The Python sessions use context-managed storage and the
-.NET sessions release native storage on disposal.
+The [C++ SCP01 and SCP02 sessions](cpp-scp-tdea.md) bind each protocol to its host or card role.
+The [installed host ABI](ffi.md#build-and-install) exposes all four protocols to
+Python, .NET and [Rust FFI](ffi.md#rust-host-abi).
+[Tiny-Crypto-Python](python.md#scp03) uses context managers for session storage.
+[OpenPhysical.TinyCryptoNet](ffi.md#scp03) releases native storage on disposal.
 
 ## Local SCP03 exchange
 
 The [C example](../examples/scp03_exchange.c) authenticates both roles and
 exchanges one encrypted command and response using fixed demonstration
-keys. Build and run it with the native test profile.
-
-```sh
-cmake -S . -B build -DTINY_CRYPTO_BUILD_TESTS=ON
-cmake --build build --target test_scp03_exchange_example
-ctest --test-dir build -R '^test_scp03_exchange_example$' --output-on-failure
-```
+keys. Use the [standalone program instructions](examples.md#standalone-programs) with
+the target `test_scp03_exchange_example`.
+For applications that manage the transcript, compare the card cryptogram
+checks in [C++11](cpp-scp03.md#checking-a-card-cryptogram) and
+[Rust](rust-scp03.md#verify-a-card-cryptogram).
 
 ## Verification
 

@@ -112,7 +112,7 @@ TC_TLV_result tc_piv_identifiers_read(TC_bytes encoded, const tc_piv_identifier_
   const int authentication = rules->authentication;
   TC_TLV_reader reader;
   /* One full framing scan, then bounded schema scans through every name. */
-  result = tc_pki_tree_open(encoded, 0x30, TC_TLV_DER, limits, &tree, &reader);
+  result = tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, TC_TLV_DER, limits, &tree, &reader);
   if (result != TC_TLV_OK)
     return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
   if (tc_pki_end(&reader))

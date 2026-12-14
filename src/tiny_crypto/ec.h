@@ -4,7 +4,7 @@
  * public-key derivation and validation, ECDH and ECDSA.
  * Standards: FIPS 186-5, SP 800-186, SP 800-56A Rev. 3, SEC 1.
  * Configuration: TC_ENABLE_EC, TC_EC_ENABLE_KEYGEN, TC_EC_ENABLE_USE and TC_EC_ENABLE_* curves
- * and TC_EC_SMALL.
+ * with TC_EC_SMALL and TC_EC_ENABLE_POINT_OPS.
  * Limitations: uncompressed SEC 1 points only. P-192 is off by default.
  * Contracts: docs/api.md, including its TC_work_budget units. Guide: docs/ec.md. */
 #ifndef TINY_CRYPTO_EC_H_
@@ -15,6 +15,7 @@
 typedef uint64_t TC_EC_word;
 #define TC_EC_WORD_BITS 64
 #elif TC_EC_SMALL || defined(__AVR__)
+/** Arithmetic limb for the configured elliptic curve backend. Its width depends on the build. */
 typedef uint8_t TC_EC_word;
 #define TC_EC_WORD_BITS 8
 #else
@@ -46,7 +47,7 @@ typedef uint32_t TC_EC_word;
 #define TC_EC_FIELD_SLOTS (26 + TC_EC_GENERAL_A_SLOTS)
 #endif
 
-/* Scratch storage for one operation. Members are private to the implementation.
+/** Scratch storage for one operation. Members are private to the implementation.
  * Each concurrent operation needs its own workspace. */
 typedef struct {
   TC_EC_word fields[TC_EC_FIELD_SLOTS][TC_EC_MAX_WORDS];
@@ -54,6 +55,7 @@ typedef struct {
   TC_EC_word reduced[TC_EC_MAX_WORDS];
 } TC_EC_workspace;
 
+/** Scratch for one ECDSA operation on the configured curves. */
 typedef struct {
   TC_EC_workspace ec;
   TC_EC_word scalars[2][TC_EC_MAX_WORDS];
@@ -64,7 +66,7 @@ typedef struct {
 extern "C" {
 #endif
 
-/* Results. Every EC function checks its arguments once, in this order, and
+/** Results. Every EC function checks its arguments once, in this order, and
  * reports the first problem it finds:
  *
  *   TC_EC_ARGUMENT     NULL pointers, an empty digest and overlapping storage.
@@ -90,10 +92,11 @@ typedef TC_result TC_EC_result;
 #define TC_EC_UNSUPPORTED TC_RESULT_UNSUPPORTED
 #define TC_EC_ERROR TC_RESULT_ERROR
 
-/* Randomized operations draw from random, making at most random_attempts
+/** Randomized operations draw from random, making at most random_attempts
  * requests. Work is reduced by the units completed on success and failure. */
 typedef TC_execution TC_EC_execution;
 
+/** Selects which elliptic curve calculation to charge against a work budget. */
 typedef enum {
   TC_EC_OPERATION_PUBLIC_KEY,
   TC_EC_OPERATION_VALIDATE,
@@ -102,24 +105,27 @@ typedef enum {
   TC_EC_OPERATION_SIGN,     /* one nonce attempt, including self-verification */
   TC_EC_OPERATION_GENERATE, /* one scalar attempt */
   TC_EC_OPERATION_SIGN_RANDOM,
-  TC_EC_OPERATION_SIGN_RFC6979
+  TC_EC_OPERATION_SIGN_RFC6979,
+  TC_EC_OPERATION_POINT_ADD,
+  TC_EC_OPERATION_POINT_MULTIPLY
 } TC_EC_operation;
 
+/** Hash choice and candidate attempt limit for signing a precomputed digest. */
 typedef struct {
   TC_hash_algorithm hash;
   size_t candidate_attempts;
 } TC_ECDSA_sign_options;
 
 #if TC_EC_PUBLIC_OPERATIONS
-/* Work units for one operation, or one attempt of a randomized operation, on
+/** Work units for one operation, or one attempt of a randomized operation, on
  * curve. A scalar multiplication or a modular inversion costs one unit per
- * curve bit; point validation and each random request cost one unit. Zero for
+ * curve bit. Point validation and each random request cost one unit. Zero for
  * an unsupported curve or an unknown or disabled operation. An operation checks its full cost
  * before it starts and returns LIMIT, with work unchanged, when the budget is
  * short. */
 uint32_t TC_EC_operation_work(TC_EC_curve curve, TC_EC_operation operation);
 
-/* Bytes in one coordinate or private scalar of curve. Zero for a curve that is disabled in this
+/** Bytes in one coordinate or private scalar of curve. Zero for a curve that is disabled in this
  * build. A SEC 1 uncompressed public key is 1 + 2 * width bytes and a fixed
  * r || s signature is 2 * width bytes. */
 size_t TC_EC_coordinate_bytes(TC_EC_curve curve);
@@ -136,8 +142,33 @@ size_t TC_EC_coordinate_bytes(TC_EC_curve curve);
  * that check, the charged work stays consumed whatever the result. */
 
 #if TC_ENABLE_EC
+#if TC_EC_POINT_MASK
+/* Full affine point operations on the enabled cofactor-one curves. The
+ * output is a finite SEC 1 uncompressed point (1 + 2w bytes). Inputs may
+ * overlap each other. Both operations reject infinity, including a sum of
+ * inverse points, with TC_EC_INVALID and leave the output unchanged.
+ *
+ * TC_EC_ARGUMENT     NULL pointer, invalid span or overlapping writable storage.
+ * TC_EC_UNSUPPORTED  unknown or disabled curve.
+ * TC_EC_INVALID      wrong width or point prefix, or after the work charge,
+ *                    invalid point, scalar outside [1,n-1] or infinite result.
+ * TC_EC_LIMIT        short output or insufficient work.
+ *
+ * Curve, operation, widths and encoding prefixes are public. The arithmetic
+ * uses a fixed schedule for point coordinates and scalar bits, including
+ * equal points. The returned validity and whether output is written are
+ * observable. Assess generated code and hardware timing on each target. */
+/** Sum left + right. TC_EC_OPERATION_POINT_ADD costs curve bits + 2. */
+TC_EC_result TC_EC_point_add(TC_EC_curve curve, TC_bytes left, TC_bytes right, TC_buffer output,
+                             TC_EC_workspace* workspace, TC_work_budget* work);
+/** Product scalar * base. TC_EC_OPERATION_POINT_MULTIPLY costs 2 * curve bits + 1. */
+TC_EC_result TC_EC_point_multiply(TC_EC_curve curve, TC_bytes scalar, TC_bytes base,
+                                  TC_buffer output, TC_EC_workspace* workspace,
+                                  TC_work_budget* work);
+#endif
+
 #if TC_EC_PUBLIC_MASK
-/* Derive the SEC 1 public key Q = dG for private scalar d (SEC 1 section
+/** Derive the SEC 1 public key Q = dG for private scalar d (SEC 1 section
  * 3.2.1). public_key.capacity is at least 1 + 2w, and exactly 1 + 2w bytes are
  * written, only on TC_EC_OK. Point multiplication runs in constant work.
  *
@@ -155,7 +186,7 @@ TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer
 #endif
 
 #if TC_EC_GENERATE_MASK
-/* Generate a private scalar uniform in [1, n - 1] and its SEC 1 public key
+/** Generate a private scalar uniform in [1, n - 1] and its SEC 1 public key
  * (SEC 1 section 3.2.1). Each attempt draws w bytes from execution->random
  * and discards unused high bits before checking the range. private_key needs w bytes and
  * public_key 1 + 2w. Both are written together, only on TC_EC_OK. The RNG
@@ -177,7 +208,7 @@ TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, T
 #endif
 
 #if TC_EC_VALIDATE_MASK
-/* Validate an uncompressed public key (SEC 1 section 3.2.2.1, SP 800-56A
+/** Validate an uncompressed public key (SEC 1 section 3.2.2.1, SP 800-56A
  * Rev. 3 section 5.6.2.3.3). The coordinates must be below p and satisfy the
  * curve equation. The supported curves have cofactor 1, so this completes
  * full public-key validation.
@@ -197,7 +228,7 @@ TC_EC_result TC_EC_validate_public_key(TC_EC_curve curve, TC_bytes public_key,
 
 #if TC_EC_ECDH_MASK
 
-/* ECC CDH primitive (SP 800-56A Rev. 3 section 5.7.1.2). Validates the peer
+/** ECC CDH primitive (SP 800-56A Rev. 3 section 5.7.1.2). Validates the peer
  * key as TC_EC_validate_public_key does, then writes the X coordinate of dQ
  * with leading zero bytes, w bytes, only on TC_EC_OK. shared_secret.capacity
  * is at least w. Pass the value through the protocol's key derivation
@@ -219,7 +250,7 @@ TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_publ
 
 #if TC_EC_VERIFY_MASK
 
-/* Verify an ECDSA signature over a precomputed digest (FIPS 186-5 section
+/** Verify an ECDSA signature over a precomputed digest (FIPS 186-5 section
  * 6.4.2). Convert DER signatures to r || s first. A digest longer than the
  * order's bit length is truncated to its leftmost bits. Both high and low s are
  * accepted. Verification branches on public scalar bits. The public key is
@@ -243,7 +274,7 @@ TC_EC_result TC_ECDSA_verify_digest(TC_EC_curve curve, TC_bytes public_key, TC_b
 
 #if TC_EC_SIGN_RANDOM_MASK
 
-/* Sign a precomputed digest with private scalar d and an externally generated
+/** Sign a precomputed digest with private scalar d and an externally generated
  * nonce (FIPS 186-5 section 6.4.1).
  * public_key is the matching SEC 1 key. Each attempt draws a w-byte secret
  * nonce from execution->random, discards unused high bits, and retries an
@@ -276,7 +307,7 @@ TC_EC_result TC_ECDSA_sign_digest_external_random(TC_EC_curve curve, TC_bytes pr
 
 #if TC_EC_SIGN_RFC6979_MASK
 
-/* Sign with the deterministic nonce generation procedure from RFC 6979
+/** Sign with the deterministic nonce generation procedure from RFC 6979
  * section 3.2. options.hash identifies the hash that produced digest, whose
  * length must match that hash. candidate_attempts bounds the RFC 6979 retry
  * sequence for the negligible r = 0, s = 0, or out-of-range cases. It uses

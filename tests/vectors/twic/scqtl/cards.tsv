@@ -1,0 +1,33 @@
+card	profile	label	directory
+PR-01	nexgen		captures/PR-01-all-9e-le-00
+PR-02	nexgen		captures/PR-02-all-9e-le-00
+PR-03	nexgen		captures/PR-03-all-9e-le-00
+PR-04	nexgen		captures/PR-04-all-9e-le-00
+PR-05	nexgen		captures/PR-05-all-9e-le-00
+PR-06	nexgen		captures/PR-06-all-9e-le-00
+PR-07	nexgen		captures/PR-07-all-9e-le-00
+PR-10	nexgen		captures/PR-10-all-9e-le-00
+TC-01	nexgen	Golden v8	captures/TC-01-all-9e-le-00
+TC-02	nexgen	Biometrics / Mismatched FASC-N	captures/TC-02-all-9e-le-00
+TC-04	nexgen	CHUID / INVALID SIGNATURE	captures/TC-04-all-9e-le-00
+TC-05	nexgen	CSC / UNTRUSTED	captures/TC-05-all-9e-le-00
+TC-06	nexgen	CHUID / EXPIRED	captures/TC-06-all-9e-le-00
+TC-07	nexgen	SDO / INVALID SIGNATURE	captures/TC-07-all-9e-le-00
+TC-09	nexgen	Card Auth / Mismatched Keys	captures/TC-09-all-9e-le-00
+TC-10	nexgen	Card Auth Untrusted CA	captures/TC-10-all-9e-le-00
+TC-11	nexgen	Card Auth Expired	captures/TC-11-all-9e-le-00
+TC-12	nexgen	TPK Invalid	captures/TC-12-all-9e-le-00
+TC-13	nexgen	BIOMETRICS INVALID SIGNATURE	captures/TC-13-all-9e-le-00
+TC-14	nexgen	CSC MISSING OID	captures/TC-14-all-9e-le-00
+TC-15	nexgen	CHUID BIOMETRICS MISMATCHED FASC-N	captures/TC-15-all-9e-le-00
+TC-18	nexgen	Prints missing BDB	captures/TC-18-all-9e-le-00
+TC-19	nexgen	Prints Zero Views	captures/TC-19-all-9e-le-00
+TC-20	nexgen	Prints Single View	captures/TC-20-all-9e-le-00
+TC-21	nexgen	FASC-N on CCL	captures/TC-21-all-9e-le-00
+TC-23	nexgen	Card Auth Revoked	captures/TC-23-all-9e-le-00
+TC-24	nexgen	Card Auth on CCL	captures/TC-24-all-9e-le-00
+TC-25	nexgen	Card Auth Invalid Signature	captures/TC-25-all-9e-le-00
+TC-26	nexgen	CSC Invalid Signature	captures/TC-26-all-9e-le-00
+TC-38	legacy	Golden V7	captures/TC-38-all-9e-le-00
+TC-39	nexgen	Golden SHA1 Test Card	captures/TC-39-all-9e-le-00
+TC-40	nexgen	Golden Nextgen	captures/TC-40-all-9e-le-00

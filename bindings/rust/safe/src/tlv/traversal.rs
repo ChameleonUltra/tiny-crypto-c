@@ -20,7 +20,7 @@ pub(super) fn read_tree<'input, const N: usize>(
     frames: &mut Frames<N>,
 ) -> Result<Element<'input>, Error> {
     let mut output = MaybeUninit::uninit();
-    // The decoder initializes each frame before use and retains no scratch pointer.
+    // SAFETY: The decoder initializes each frame before use and retains no scratch pointer.
     unsafe {
         read_status(ffi::TC_TLV_read_tree(
             span(input),
@@ -37,8 +37,11 @@ pub(super) fn read_tree<'input, const N: usize>(
 /// One event with a byte offset in the entire field and a zero-based depth.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Event<'bytes> {
+    /// Byte offset within the original encoding.
     pub offset: usize,
+    /// Number of enclosing constructed elements.
     pub depth: usize,
+    /// Traversal event at this position in the encoded input.
     pub kind: EventKind,
     /// The exact header, a primitive value chunk, or a BER end-of-contents marker.
     /// A definite close has an empty slice.
@@ -81,7 +84,7 @@ unsafe extern "C" fn dispatch<F: FnMut(&ffi::TC_TLV_event)>(
     user: *mut c_void,
     event: *const ffi::TC_TLV_event,
 ) {
-    // The synchronous native call keeps both the callback and the event alive.
+    // SAFETY: The synchronous native call keeps both the callback and the event alive.
     unsafe { (&mut *user.cast::<F>())(&*event) };
 }
 
@@ -100,7 +103,7 @@ pub(super) fn walk<'input, const N: usize>(
         frames: ffi::TC_TLV_frames,
         callback: &mut F,
     ) -> Result<(), Error> {
-        // C borrows the callback and frames for this call only.
+        // SAFETY: C borrows the callback and frames for this call only.
         unsafe {
             status(ffi::TC_TLV_walk(
                 span(input),
@@ -161,7 +164,7 @@ impl<'scratch> Stream<'scratch> {
         frames: &'scratch mut Frames<N>,
     ) -> Result<Self, Error> {
         let mut native = MaybeUninit::uninit();
-        // The mutable borrow keeps the frame array alive and exclusive.
+        // SAFETY: The mutable borrow keeps the frame array alive and exclusive.
         unsafe {
             status(ffi::TC_TLV_stream_init(
                 native.as_mut_ptr(),
@@ -189,7 +192,7 @@ impl<'scratch> Stream<'scratch> {
             chunk: &[u8],
             callback: &mut F,
         ) -> ffi::TC_TLV_result {
-            // C consumes the chunk synchronously and retains no callback pointer.
+            // SAFETY: C consumes the chunk synchronously and retains no callback pointer.
             unsafe {
                 ffi::TC_TLV_stream_feed(
                     stream,
@@ -203,7 +206,7 @@ impl<'scratch> Stream<'scratch> {
             let bytes = if event.bytes.length == 0 {
                 &[]
             } else {
-                // C borrows these bytes from the current chunk or its header buffer.
+                // SAFETY: C borrows these bytes from the current chunk or its header buffer.
                 unsafe { slice::from_raw_parts(event.bytes.data, event.bytes.length) }
             };
             visit(Event::new(event, bytes));
@@ -217,7 +220,7 @@ impl<'scratch> Stream<'scratch> {
 
     /// Complete the message and release scratch. A partial element returns `Error::Invalid`.
     pub fn finish(mut self) -> Result<(), Error> {
-        // The decoder remains initialized and owns its scratch borrow.
+        // SAFETY: The decoder remains initialized and owns its scratch borrow.
         unsafe { status(ffi::TC_TLV_stream_finish(&mut self.native)) }
     }
 }

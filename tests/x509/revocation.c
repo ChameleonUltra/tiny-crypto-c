@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "../../src/x509_revocation_internal.h"
 #include "../../src/pki_source_internal.h"
+#include "../../src/pki_distribution_internal.h"
 #include "munit.h"
 #include "test_util.h"
 #include <string.h>
@@ -382,6 +383,42 @@ TC_TEST(dependency_status)
   chain_nodes[0].status = TC_X509_REVOCATION_GOOD;
   munit_assert_int(tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, 1, &work), ==,
                    TC_X509_PATH_VALID);
+  return MUNIT_OK;
+}
+
+TC_TEST(self_issued_intermediate_cannot_override_anchor_crl)
+{
+  static const uint8_t anchor_bytes[] = {0x30, 1, 0};
+  static const uint8_t intermediate_bytes[] = {0x30, 1, 1};
+  const TC_bytes signer_path[] = {{anchor_bytes, sizeof anchor_bytes},
+                                  {intermediate_bytes, sizeof intermediate_bytes}};
+  TC_X509_revocation_node nodes[] = {
+      {.certificate = signer_path[0], .status = TC_X509_REVOCATION_GOOD},
+      {.certificate = signer_path[1], .status = TC_X509_REVOCATION_REVOKED},
+  };
+  const TC_X509_search_report path = {.path = signer_path, .count = 2};
+  const tc_x509_crl_resolution_workspace workspace = {
+      .nodes = nodes,
+      .node_capacity = sizeof nodes / sizeof *nodes,
+  };
+  size_t count = sizeof nodes / sizeof *nodes;
+  size_t work = 100;
+
+  /* This gate runs after CRL signature and cRLSign checks. The trust anchor's
+   * authenticated CRL has already revoked the intermediate. */
+  munit_assert_int(
+      tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, SIZE_MAX, &work), ==,
+      TC_X509_PATH_INVALID);
+
+  /* Scope evaluation holds a fresher proposal pending until this gate
+   * succeeds. A separate attempt by the self-issued intermediate remains
+   * unresolved and cannot replace the authenticated revocation result. */
+  nodes[1].status = TC_X509_REVOCATION_UNDETERMINED;
+  work = 100;
+  munit_assert_int(
+      tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, SIZE_MAX, &work), ==,
+      TC_X509_PATH_UNSUPPORTED);
+  munit_assert_int(nodes[1].status, ==, TC_X509_REVOCATION_UNDETERMINED);
   return MUNIT_OK;
 }
 
@@ -1516,14 +1553,33 @@ static TC_TLV_result guarded_scope_search(const void* candidates,
 TC_TEST(scope_operation)
 {
   enum { FRAME_CAPACITY = 8, WORK_BUDGET = 10000, ELEMENT_LIMIT = 20 };
-  enum { VALID, OVERLAP, MISSING_ADAPTER, BAD_POINTS, NO_WORK, CASE_COUNT };
-  const uint8_t issuer[] = {0x30, 0}, encoded[] = {1, 2}, bad_points[] = {0x30};
+  enum {
+    VALID,
+    ISSUER_FALLBACK,
+    UNRELATED_ISSUER,
+    UNRELATED_PARTITION,
+    OVERLAP,
+    MISSING_ADAPTER,
+    BAD_POINTS,
+    NO_WORK,
+    CASE_COUNT
+  };
+  const uint8_t issuer[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, 'A'};
+  const uint8_t other[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, 'B'};
+  const uint8_t named_point[] = {0x30, 9, 0x30, 7, 0xa0, 5, 0xa0, 3, 0x86, 1, 'a'};
+  const uint8_t issuer_name[] = {0xa0, 16, 0xa4, 14,   0x30, 12, 0x31, 10, 0x30,
+                                 8,    6,  3,    0x55, 4,    3,  0x0c, 1,  'A'};
+  const uint8_t partition_name[] = {0xa0, 3, 0x86, 1, 'b'};
+  const uint8_t encoded[] = {1, 2}, bad_points[] = {0x30};
   TC_TLV_frame frames[FRAME_CAPACITY];
   TC_X509_path_options options = {0};
   options.parsing = (TC_TLV_limits){WORK_BUDGET, WORK_BUDGET, ELEMENT_LIMIT, FRAME_CAPACITY};
   TC_X509_path_workspace validation = {0};
   validation.frames.data = frames;
   validation.frames.capacity = FRAME_CAPACITY;
+  uint32_t left[16], right[16];
+  uint8_t used[1];
+  validation.names = (TC_X509_name_workspace){left, right, 16, used, 1};
   const TC_X509_search_workspace search = {0};
   TC_X509_search_report out, saved;
   memset(&saved, 0xa5, sizeof saved);
@@ -1548,6 +1604,18 @@ TC_TEST(scope_operation)
     TC_X509_crl_record record = {0};
     record.crl.issuer = certificate.issuer;
     record.policy = TC_TLV_OK;
+    const int named = scenario >= ISSUER_FALLBACK && scenario <= UNRELATED_PARTITION;
+    if (named) {
+      TC_bytes idp = {issuer_name, sizeof issuer_name};
+      if (scenario == UNRELATED_ISSUER)
+        record.crl.issuer = (TC_bytes){other, sizeof other};
+      if (scenario == UNRELATED_PARTITION)
+        idp = (TC_bytes){partition_name, sizeof partition_name};
+      record.extensions.present = record.extensions.critical = TC_X509_CRL_EXT_DISTRIBUTION;
+      munit_assert_int(tc_pki_distribution_name_read(idp, &options.parsing, &tree,
+                                                     &record.extensions.distribution.name),
+                       ==, TC_TLV_OK);
+    }
     TC_X509_crl_index index = {0};
     index.records = &record;
     index.count = 1;
@@ -1575,18 +1643,19 @@ TC_TEST(scope_operation)
       adapter.search = NULL;
     const tc_x509_crl_operation_source source = {adapter, metadata,
                                                  sizeof metadata / sizeof *metadata};
-    const TC_bytes points = {bad_points, sizeof bad_points};
+    const TC_bytes points = named ? (TC_bytes){named_point, sizeof named_point}
+                                  : (TC_bytes){bad_points, sizeof bad_points};
+    const tc_x509_crl_scope_selection selection = {scenario == BAD_POINTS || named ? &points : NULL,
+                                                   named, 0};
     out = saved;
-    munit_assert_int(
-        tc_x509_crl_scope_execute(
-            &source, &processing, &trust,
-            &(tc_x509_crl_scope_selection){scenario == BAD_POINTS ? &points : NULL, 0, 0}, &out),
-        ==,
-        scenario == VALID        ? TC_TLV_END
-        : scenario == BAD_POINTS ? TC_TLV_MORE
-        : scenario == NO_WORK    ? TC_TLV_LIMIT
-                                 : TC_TLV_ARGUMENT);
-    munit_assert_uint(fixture.calls, ==, scenario == VALID ? 1 : 0);
+    munit_assert_int(tc_x509_crl_scope_execute(&source, &processing, &trust, &selection, &out), ==,
+                     (scenario == VALID || named) ? TC_TLV_END
+                     : scenario == BAD_POINTS     ? TC_TLV_MORE
+                     : scenario == NO_WORK        ? TC_TLV_LIMIT
+                                                  : TC_TLV_ARGUMENT);
+    /* RFC 5280 6.3.3 permits issuer fallback after the named point misses.
+     * An unrelated issuer or issuing distribution point never reaches signer search. */
+    munit_assert_uint(fixture.calls, ==, scenario == VALID || scenario == ISSUER_FALLBACK ? 1 : 0);
     munit_assert_memory_equal(sizeof out, &out, &saved);
     munit_assert_memory_equal(sizeof evidence, &evidence, &initial);
   }
@@ -1602,6 +1671,9 @@ int main(int argc, char** argv)
       {"/indexed_dependencies", indexed_dependencies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_scopes", indexed_scopes, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/dependency-status", dependency_status, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/self-issued-intermediate-cannot-override-anchor-crl",
+       self_issued_intermediate_cannot_override_anchor_crl, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/dependency-failures", dependency_failures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/resolution", resolution, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/held-path", held_path, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

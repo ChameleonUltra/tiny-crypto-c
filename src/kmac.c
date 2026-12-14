@@ -2,7 +2,7 @@
 #include <tiny_crypto/kmac.h>
 
 #if TC_ENABLE_KMAC256
-#include "internal.h"
+#include "kmac_internal.h"
 #include <string.h>
 
 #define TC_KMAC_RATE 136u
@@ -43,7 +43,7 @@ static uint64_t tc_kmac_rotate(uint64_t value, unsigned shift)
 
 /* Rearrange lanes in place to save 200 bytes of stack. The compact mode
  * generates the round constants with an LFSR and the rho and pi offsets from
- * their recurrences, so AVR builds need no table in RAM; the table mode
+ * their recurrences, so AVR builds need no table in RAM. The table mode
  * reads all three from read-only storage. */
 static void tc_kmac_permute(uint64_t* a)
 {
@@ -140,33 +140,6 @@ static void tc_kmac_pad(struct TC_KMAC256_ctx* ctx)
     tc_kmac_permute(ctx->state);
     ctx->position = 0;
   }
-}
-
-static int tc_kmac_length(size_t len)
-{
-#if SIZE_MAX > UINT64_MAX / 8
-  return len <= UINT64_MAX / 8;
-#else
-  /* size_t cannot exceed the limit, so len needs no comparison. */
-  (void)len;
-  return 1;
-#endif
-}
-
-/* A span is usable when it has storage or is empty, and its bit length fits
- * the 64-bit encodings of SP 800-185 section 2.3.1. */
-static int tc_kmac_span(const void* data, size_t length)
-{
-  return tc_internal_span_valid(data, length) && tc_kmac_length(length);
-}
-
-/* SP 800-185 section 8.4.2: a KMAC tag holds at least 32 bits. short_tag
- * selects TC_HASH_MAC_MIN_TAG_LEN..TC_MIN_TAG_LEN - 1, and the default calls
- * take TC_MIN_TAG_LEN and longer. */
-static int tc_kmac_tag_length_allowed(size_t length, int short_tag)
-{
-  return length >= TC_HASH_MAC_MIN_TAG_LEN &&
-         tc_internal_tag_length_allowed(length, SIZE_MAX, short_tag);
 }
 
 static void tc_kmac_clear(struct TC_KMAC256_ctx* ctx)

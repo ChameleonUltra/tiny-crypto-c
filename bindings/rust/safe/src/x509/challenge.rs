@@ -20,6 +20,7 @@ impl Workspace {
     /// Number of bytes occupied by this workspace in the selected build.
     pub const BYTES: usize = core::mem::size_of::<Self>();
 
+    /// Initialize empty storage for reuse by the caller.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -81,6 +82,7 @@ impl Workspace {
         work: &mut WorkBudget,
     ) -> Result<Pending<'workspace, 'key>, Error> {
         let mut output = MaybeUninit::uninit();
+        // SAFETY: Entropy and output remain exclusively borrowed until preparation returns.
         let result = with_random(entropy, |random| unsafe {
             sys::TC_key_challenge_prepare(
                 &key.native(),
@@ -94,8 +96,9 @@ impl Workspace {
             )
         })?;
         status(result)?;
-        // Success initializes both buffers and returns the selected challenge span.
+        // SAFETY: Success initializes both buffers and returns the selected challenge span.
         let initialized = unsafe { self.0.assume_init_ref() };
+        // SAFETY: A successful preparation initialized the challenge descriptor.
         let output = unsafe { output.assume_init() };
         let bytes = match algorithm {
             DigestSignature::Ecdsa { .. } => initialized.digest.as_slice(),
@@ -117,7 +120,7 @@ impl Workspace {
     }
 
     fn clear(&mut self) {
-        // This call writes the complete workspace without reading its old bytes.
+        // SAFETY: This call writes the complete workspace without reading its old bytes.
         unsafe { sys::TC_key_challenge_clear(self.0.as_mut_ptr()) }
     }
 }
@@ -145,7 +148,7 @@ pub struct Pending<'workspace, 'key> {
 impl Pending<'_, '_> {
     /// The fresh digest retained for signature verification.
     pub fn digest(&self) -> &[u8] {
-        // Pending exists only after preparation and exclusively owns the workspace.
+        // SAFETY: Pending exists only after preparation and exclusively owns the workspace.
         let initialized = unsafe { self.workspace.0.assume_init_ref() };
         &initialized.digest[..initialized.digest_length]
     }
@@ -157,6 +160,7 @@ impl Pending<'_, '_> {
     pub fn input(&self) -> &[u8] {
         match self.algorithm {
             DigestSignature::Ecdsa { .. } => self.digest(),
+            // SAFETY: Pending retains the initialized workspace and the checked challenge length.
             _ => unsafe { &self.workspace.0.assume_init_ref().challenge[..self.length] },
         }
     }
@@ -184,7 +188,7 @@ impl Pending<'_, '_> {
             if digest.data != pointer || digest.length != length {
                 return Err(Error::NativeFailure);
             }
-            // Native verification lends this initialized digest only for the callback.
+            // SAFETY: Native verification lends this initialized digest only for the callback.
             let digest = unsafe { slice::from_raw_parts(digest.data, digest.length) };
             verify(
                 &SignedDigest {
@@ -197,6 +201,7 @@ impl Pending<'_, '_> {
             )
         };
         let provider = digest_provider(&mut verify);
+        // SAFETY: The consumed challenge owns the workspace until its synchronous verifier returns.
         status(unsafe {
             sys::TC_key_challenge_verify(
                 &key.native(),

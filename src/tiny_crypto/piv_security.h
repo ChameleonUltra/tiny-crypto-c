@@ -13,15 +13,17 @@
 extern "C" {
 #endif
 
+/** Selects a complete Security Object container or its contents. */
 typedef enum { TC_PIV_SECURITY_CONTENTS, TC_PIV_SECURITY_CONTAINER } TC_PIV_security_encoding;
 
+/** Data group mapping and signed hash information for card object integrity checks. */
 typedef struct {
   TC_bytes mapping, cms;
   uint16_t groups;
 } TC_PIV_security_object;
 
 #if TC_PIV_ENABLE_SECURITY
-/* Read the BA, BB and FE fields of a PIV or TWIC Security Object
+/** Read the BA, BB and FE fields of a PIV or TWIC Security Object
  * (SP 800-73-5 Part 1 section 3.1.7). CONTAINER includes the outer 53 TLV.
  * CONTENTS starts at BA. The mapping holds 1 to TC_LDS_MAX_GROUPS three-byte
  * records: a group number 1..16 followed by a big-endian container ID. Group
@@ -38,7 +40,7 @@ TC_TLV_result TC_PIV_security_read(TC_bytes encoded, TC_PIV_security_encoding en
 #endif
 
 #if TC_ENABLE_PIV_OBJECTS && TC_PIV_ENABLE_SECURITY
-/* Find the group number of container in an object from
+/** Find the group number of container in an object from
  * TC_PIV_security_read. Scans at most 16 mapping records. number must be
  * disjoint from object and its borrowed spans. Charges no work.
  * Returns OK with number written. END when the container is absent.

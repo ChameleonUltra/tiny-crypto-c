@@ -4,6 +4,10 @@
 
 # PIV secure messaging
 
+Secure messaging protects commands and responses between the reader and the card. Both
+endpoints maintain counters and authentication state across commands. If they lose
+synchronization, establish a fresh session.
+
 The PIV client supports cipher suites CS2 and CS7 (SP 800-73-5 Part 2 section 4).
 `<tiny_crypto/piv_sm.h>` manages key establishment, the encryption counter, MAC chaining, and
 padding. `<tiny_crypto/piv_sm_apdu.h>` protects existing GET DATA and VERIFY calls on a
@@ -19,8 +23,8 @@ validate the content signer, and choose when to secure the link.
 | `TINY_CRYPTO_ENABLE_PIV_SM_APDU` | the link layer            | PIV card commands and at least one secure messaging suite     |
 | `TINY_CRYPTO_ENABLE_PIV_VCI`     | virtual contact interface | the link layer and TLV                                        |
 
-The desktop profile enables all three. `TC_PIV_SM_authenticate_response` also needs X.509 and PIV
-CVC parsing. The suites follow Table 18:
+The desktop profile enables all three. `TC_PIV_SM_authenticate_response` also needs CVC chain
+verification for the suite's curve. The suites follow Table 18.
 
 | Suite | P1   | Curve | KDF hash | Session keys | Nonce    |
 | ----- | ---- | ----- | -------- | ------------ | -------- |
@@ -28,9 +32,15 @@ CVC parsing. The suites follow Table 18:
 | CS7   | `2E` | P-384 | SHA-384  | AES-256      | 24 bytes |
 
 Use `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS2` or `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS7` to select a
-standalone C session with neither link framing nor CVC authentication. Enable dynamic AES CBC
+standalone C session. Enable dynamic AES CBC
 and CMAC for the suite's key width, SHA-256, SSKDF, and public-key derivation and ECDH on the
 suite's curve. CS7 also uses SHA-384 for its KDF.
+
+For response authentication on a standalone session, explicitly select
+`TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P256` for CS2 or
+`TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P384` for CS7 with their
+[CVC dependencies](piv-cvc.md). The raw session stays independent of the X.509 and
+CVC reader bundles. The session and CVC verifier share one workspace.
 
 `TINY_CRYPTO_PIV_SM_ENABLE_CS2` and `TINY_CRYPTO_PIV_SM_ENABLE_CS7` select suites when
 `TINY_CRYPTO_ENABLE_PIV_SM` is ON. Both default to ON. `TINY_CRYPTO_EC_ENABLE_P256` and
@@ -63,12 +73,23 @@ pass its exact CVC to `PeerResponse::authenticate_with` using your application's
 the card public key only after the policy accepts the certificate and the intended card identity.
 `finish` checks key confirmation and establishes the session.
 
+To verify the CVC chain and confirm the session keys together, enable
+`piv-cvc-verify-p256` for CS2 or `piv-cvc-verify-p384` for CS7. Construct
+`ResponseAuthentication::new` with a validated `piv::cvc::TrustedSigner` and parser
+limits. Use `with_expected_uuid` to bind a known card UUID. The optional
+`with_intermediate` requires `piv-cvc-verify-intermediate`. Pass the peer response,
+authentication settings, workspace, remaining work and signature verifier to
+`Handshake::authenticate_response`. The verifier must check the exact signed bytes
+against the supplied key. Failure consumes the handshake and clears its session.
+
 Use `ciphertext_size` to size the command buffer and `Frame` to pass the fields your protocol
 authenticates before and after the ciphertext. `protect` returns the ciphertext and a `Pending`
 guard with the command tag. Give `unprotect` a response buffer at least as long as its ciphertext.
 The guard closes the session if the response fails validation or the guard is dropped before a
 response succeeds. Drop the session when the card is removed. This layer leaves APDU encoding,
 transport, and the certificate trust policy to the application.
+Call `state()` on the active handshake, session, pending command or unborrowed storage
+to inspect the native state. A session that reports `State::Idle` needs a new handshake.
 
 ## Objects and storage
 
@@ -279,7 +300,7 @@ to 3 on a link.
    cryptogram (section 4.1.7). It wipes the ephemeral private key, shared secret and confirmation
    key.
 
-With X.509 and PIV CVC enabled, `TC_PIV_SM_authenticate_response` in
+With CVC chain verification enabled, `TC_PIV_SM_authenticate_response` in
 `<tiny_crypto/piv_sm_authenticate.h>` performs steps 4 and 5, checking CB_ICC and the nonce and
 cryptogram sizes before any CVC work. Pass the content-signing certificate, already validated for
 path, usage, policy, time and revocation, as `signer`. [PIV CVC verification](piv-cvc.md)

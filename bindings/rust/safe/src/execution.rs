@@ -2,14 +2,17 @@
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_has_execution)]
+/// Maximum remaining work that a bounded operation may consume.
 pub struct WorkBudget(pub(crate) sys::TC_work_budget);
 
 #[cfg(tc_has_execution)]
 impl WorkBudget {
+    /// Create a budget of `units` which successive operations can charge.
     pub const fn new(units: u32) -> Self {
         Self(sys::TC_work_budget { remaining: units })
     }
 
+    /// Return unspent work units available for subsequent operations.
     pub const fn remaining(&self) -> u32 {
         self.0.remaining
     }
@@ -21,6 +24,7 @@ impl WorkBudget {
 pub struct EntropyError;
 
 #[cfg(tc_has_entropy)]
+/// Source of fresh random bytes. Fill the entire requested buffer before reporting success.
 pub trait Entropy {
     /// Fill the entire buffer with cryptographically secure random bytes.
     /// Keep implementations panic-free when called from native operations.
@@ -39,8 +43,9 @@ unsafe extern "C" fn fill<R: Entropy>(
     output: *mut u8,
     length: usize,
 ) -> sys::TC_status {
-    // C borrows this callback context and one disjoint output window for the call.
+    // SAFETY: C borrows this callback context and one disjoint output window for the call.
     let call = unsafe { &mut *context.cast::<EntropyCall<'_, R>>() };
+    // SAFETY: The callback supplies a writable window disjoint from the entropy source.
     let result = unsafe { fill_entropy(call.source, output, length) };
     call.failed |= result != sys::TC_result_TC_RESULT_OK;
     result
@@ -55,8 +60,9 @@ pub(crate) unsafe fn fill_entropy(
     if length == 0 {
         return sys::TC_result_TC_RESULT_OK;
     }
-    // Initialize native scratch before exposing it as a Rust byte slice.
+    // SAFETY: Initialize native scratch before exposing it as a Rust byte slice.
     unsafe { output.write_bytes(0, length) };
+    // SAFETY: The entire output range is initialized and exclusively lent by C.
     let bytes = unsafe { core::slice::from_raw_parts_mut(output, length) };
     if source.fill(bytes).is_err() {
         sys::TC_result_TC_RESULT_ENTROPY

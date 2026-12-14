@@ -4,6 +4,10 @@
 
 # Smart-card APDUs
 
+An application protocol data unit (APDU) carries a command to a smart card or a response back
+to the reader. A successful transfer means the response arrived. Check the last two bytes, the
+status word, to learn how the card handled the command.
+
 Encode an ISO/IEC 7816-4:2020 command APDU, read a response, classify its status word, or run an
 exchange over your transport. Enable `TINY_CRYPTO_ENABLE_APDU=ON` and include
 `<tiny_crypto/apdu.h>`. The module needs no other tiny-crypto-c module and allocates nothing.

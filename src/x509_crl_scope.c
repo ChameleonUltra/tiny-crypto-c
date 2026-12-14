@@ -181,6 +181,112 @@ TC_TLV_result tc_x509_crl_search_candidates(void* cursor, tc_pki_candidate_next 
                                    trust->validation, out, source_failed);
 }
 
+typedef struct {
+  TC_TLV_reader* points;
+  const tc_pki_distribution_point* issuer;
+  const tc_pki_distribution_point* alternative;
+  int issuer_pending;
+  tc_pki_distribution_point point;
+} crl_scope_points;
+
+/* RFC 5280 section 6.3.3. Once explicit points are exhausted, try the
+ * issuer DN (a NULL point selects the default), then issuerAltName. */
+static TC_TLV_result crl_scope_point_next(crl_scope_points* cursor,
+                                          const tc_pki_tree_workspace* tree,
+                                          tc_x509_crl_query* query)
+{
+  if (cursor->points) {
+    TC_TLV_result result = tc_pki_distribution_point_next(cursor->points, tree, &cursor->point);
+    if (result == TC_TLV_OK)
+      query->point = &cursor->point;
+    if (result != TC_TLV_END)
+      return result;
+    cursor->points = NULL;
+  }
+  if (cursor->issuer_pending) {
+    query->point = cursor->issuer;
+    cursor->issuer_pending = 0;
+  } else if (cursor->alternative) {
+    query->point = cursor->alternative;
+    cursor->alternative = NULL;
+  } else {
+    return TC_TLV_END;
+  }
+  return TC_TLV_OK;
+}
+
+static TC_TLV_result crl_scope_candidate_for_record(const tc_x509_crl_scope_processing* processing,
+                                                    const tc_x509_crl_trust* trust)
+{
+  TC_TLV_result result = tc_pki_work_charge(trust->tree->work, 1);
+  if (result != TC_TLV_OK)
+    return result;
+  const TC_X509_crl_record* record = &processing->index->records[processing->reference];
+  if (record->policy != TC_TLV_OK)
+    return record->policy;
+  const TC_X509_crl_distribution* distribution =
+      record->extensions.present & TC_X509_CRL_EXT_DISTRIBUTION ? &record->extensions.distribution
+                                                                : NULL;
+  const tc_x509_crl_query* query = processing->query;
+  const tc_x509_crl_decode decode = {&trust->options->parsing, trust->tree,
+                                     &trust->validation->names, NULL, 0};
+  /* Defer freshness checks until a delta has been selected. */
+  uint16_t reasons;
+  result = tc_x509_crl_scope_reasons(&record->crl, distribution, query->point,
+                                     query->certificate->issuer, query->certificate_ca, &decode,
+                                     &reasons);
+  if (result == TC_TLV_OK && !(reasons & ~processing->evidence->reasons))
+    return TC_TLV_END;
+  return result;
+}
+
+static TC_TLV_result crl_scope_representative(const tc_x509_crl_scope_processing* processing,
+                                              const tc_x509_crl_trust* trust)
+{
+  const size_t reference = processing->reference;
+  if (processing->scopes)
+    return processing->scopes[reference].representative == reference ? TC_TLV_OK : TC_TLV_END;
+  for (size_t previous = 0; previous < reference; ++previous) {
+    if (processing->index->records[previous].policy != TC_TLV_OK)
+      continue;
+    int same;
+    TC_TLV_result result = tc_x509_crl_same_scope(processing, previous, trust, &same);
+    if (result != TC_TLV_OK)
+      return result;
+    if (same)
+      return TC_TLV_END;
+  }
+  return TC_TLV_OK;
+}
+
+static TC_TLV_result crl_scope_search_one(const tc_x509_crl_searcher* searcher,
+                                          const tc_x509_crl_scope_processing* processing,
+                                          const tc_x509_crl_trust* trust, int* source_failed,
+                                          TC_X509_search_report* found)
+{
+  const TC_X509_crl_record* record = &processing->index->records[processing->reference];
+  const tc_x509_crl_signer_query query = {&record->crl, &record->extensions,
+                                          tc_x509_crl_scope_attempt, processing};
+  return searcher->search(searcher->candidates, &query, trust, found, source_failed);
+}
+
+static TC_TLV_result crl_scope_search_group(const tc_x509_crl_searcher* searcher,
+                                            const tc_x509_crl_scope_processing* processing,
+                                            const tc_x509_crl_trust* trust, int* source_failed,
+                                            tc_x509_crl_proposal* chosen)
+{
+  TC_TLV_result result = crl_scope_representative(processing, trust);
+  if (result != TC_TLV_OK)
+    return result;
+  result = tc_x509_crl_group(searcher, processing, trust, source_failed, chosen);
+  if (result != TC_TLV_OK)
+    return result;
+  if (chosen->result != TC_TLV_OK)
+    return chosen->result;
+  return tc_x509_crl_evidence_add(processing->evidence, chosen->evidence.reasons,
+                                  &chosen->evidence.revocation);
+}
+
 TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
                                  const tc_x509_crl_scope_processing* input,
                                  const tc_x509_crl_trust* trust,
@@ -206,103 +312,51 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
   const tc_x509_crl_query* query = input->query;
   tc_x509_crl_query current_query = *query;
   current_query.certificate_ca = fields->ca;
-  const TC_X509_path_options* options = trust->options;
-  const tc_pki_tree_workspace* tree = trust->tree;
-  const TC_X509_path_workspace* validation = trust->validation;
-  tc_pki_distribution_point point;
+  crl_scope_points cursor;
+  cursor.points = fields->points.length ? point_reader : NULL;
+  cursor.issuer = query->point;
+  cursor.alternative = fields->alternative.name.encoded.length ? &fields->alternative : NULL;
+  cursor.issuer_pending = 1;
   TC_X509_crl_evidence pending = *evidence;
-  TC_X509_search_report found = {0};
+  /* A single reference publishes a path. Grouped searches keep only
+   * the chosen evidence and reuse that storage for the next group. */
+  union {
+    TC_X509_search_report path;
+    tc_x509_crl_proposal group;
+  } found = {0};
   TC_TLV_result failure = TC_TLV_END;
   int contributed = 0;
   processing.evidence = &pending;
   processing.query = &current_query;
   const size_t end = all_scopes ? index->count : reference + 1;
-  int fallback = !fields->points.length;
-  int alternative = 0;
-  for (;;) {
-    current_query.point = alternative ? &fields->alternative : query->point;
-    if (!fallback) {
-      result = tc_pki_distribution_point_next(point_reader, tree, &point);
-      if (result == TC_TLV_END)
-        fallback = 1;
-      else if (result != TC_TLV_OK)
-        return result;
-      else
-        current_query.point = &point;
-    }
+  while (status == TC_X509_REVOCATION_UNDETERMINED) {
+    result = crl_scope_point_next(&cursor, trust->tree, &current_query);
+    if (result == TC_TLV_END)
+      break;
+    if (result != TC_TLV_OK)
+      return result;
     for (size_t i = reference; i < end; ++i) {
-      const TC_X509_crl_record* record = &index->records[i];
-      uint16_t reasons;
       processing.reference = i;
-      result = tc_pki_work_charge(tree->work, 1);
-      if (result != TC_TLV_OK)
-        return result;
-      result = record->policy;
+      result = crl_scope_candidate_for_record(&processing, trust);
       if (result == TC_TLV_OK) {
-        const TC_X509_crl_distribution* distribution =
-            record->extensions.present & TC_X509_CRL_EXT_DISTRIBUTION
-                ? &record->extensions.distribution
-                : NULL;
-        /* Defer freshness checks until a delta has been selected. */
-        result = tc_x509_crl_scope_reasons(
-            &record->crl, distribution, current_query.point, query->certificate->issuer,
-            current_query.certificate_ca,
-            &(tc_x509_crl_decode){&options->parsing, tree, &validation->names, NULL, 0}, &reasons);
-        if (result == TC_TLV_OK && !(reasons & ~pending.reasons))
-          result = TC_TLV_END;
-        if (result == TC_TLV_OK && all_scopes && processing.scopes &&
-            processing.scopes[i].representative != i)
-          result = TC_TLV_END;
-        if (result == TC_TLV_OK && all_scopes) {
-          if (!processing.scopes) {
-            for (size_t previous = 0; previous < i; ++previous) {
-              if (index->records[previous].policy != TC_TLV_OK)
-                continue;
-              int same;
-              result = tc_x509_crl_same_scope(&processing, previous, trust, &same);
-              if (result != TC_TLV_OK || same) {
-                if (result == TC_TLV_OK)
-                  result = TC_TLV_END;
-                break;
-              }
-            }
-          }
-          if (result == TC_TLV_OK) {
-            tc_x509_crl_proposal chosen;
-            result = tc_x509_crl_group(searcher, &processing, trust, source_failed, &chosen);
-            if (result == TC_TLV_OK)
-              result = chosen.result;
-            if (result == TC_TLV_OK)
-              result = tc_x509_crl_evidence_add(&pending, chosen.evidence.reasons,
-                                                &chosen.evidence.revocation);
-          }
-        } else if (result == TC_TLV_OK) {
-          const tc_x509_crl_signer_query signer_query = {&record->crl, &record->extensions,
-                                                         tc_x509_crl_scope_attempt, &processing};
-          result =
-              searcher->search(searcher->candidates, &signer_query, trust, &found, source_failed);
-        }
+        result =
+            all_scopes
+                ? crl_scope_search_group(searcher, &processing, trust, source_failed, &found.group)
+                : crl_scope_search_one(searcher, &processing, trust, source_failed, &found.path);
       }
-      if (result == TC_TLV_OK) {
-        contributed = 1;
-        result = tc_x509_crl_evidence_status(&pending, &status);
-        if (result != TC_TLV_OK)
-          return result;
-        if (status != TC_X509_REVOCATION_UNDETERMINED)
-          break;
-      } else {
+      if (result != TC_TLV_OK) {
         if (!all_scopes || *source_failed || result == TC_TLV_ARGUMENT || result == TC_TLV_LIMIT)
           return result;
         if (result == TC_TLV_UNSUPPORTED || (result != TC_TLV_END && failure == TC_TLV_END))
           failure = result;
+        continue;
       }
-    }
-    if (status != TC_X509_REVOCATION_UNDETERMINED)
-      break;
-    if (fallback) {
-      if (alternative || !fields->alternative.name.encoded.length)
+      contributed = 1;
+      result = tc_x509_crl_evidence_status(&pending, &status);
+      if (result != TC_TLV_OK)
+        return result;
+      if (status != TC_X509_REVOCATION_UNDETERMINED)
         break;
-      alternative = 1;
     }
   }
   if (status == TC_X509_REVOCATION_UNDETERMINED && failure != TC_TLV_END)
@@ -311,7 +365,7 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
     return TC_TLV_END;
   *evidence = pending;
   if (!all_scopes)
-    *out = found;
+    *out = found.path;
   return TC_TLV_OK;
 }
 

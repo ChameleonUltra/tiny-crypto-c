@@ -5,6 +5,9 @@
 #include <tiny_crypto/tlv.h>
 #include <string.h>
 
+/* Universal constructed identifiers, including the constructed bit. */
+enum { TC_ASN1_SEQUENCE = 0x30, TC_ASN1_SET = 0x31 };
+
 /* Typed readers keep their framing providers when the generic API is off. */
 #define TC_TLV_NEEDS_CURSOR                                                                        \
   (TC_TLV_CURSOR_PROFILES || TC_ENABLE_DER || TC_ENABLE_PIV_COMMAND || TC_ENABLE_PIV_CHUID ||      \
@@ -43,11 +46,17 @@ TC_TLV_result tc_tlv_take_iso_tag(TC_bytes* input, TC_bytes* tag);
 TC_TLV_result tc_tlv_check_tag(TC_bytes tag, TC_TLV_profile profile);
 #endif
 
+static inline int tc_tlv_valid_profile(TC_TLV_profile profile)
+{
+  /* DER is zero. Unsigned conversion also rejects negative values on signed-enum targets. */
+  return (unsigned)profile <= TC_TLV_ISO7816_PAD_ZERO_FF;
+}
+
 static inline TC_TLV_result tc_tlv_public_profile(TC_TLV_profile profile, unsigned mask)
 {
   if (mask == TC_TLV_PROFILES_ALL_ENABLED)
     return TC_TLV_OK;
-  if (profile < TC_TLV_DER || profile > TC_TLV_ISO7816_PAD_ZERO_FF)
+  if (!tc_tlv_valid_profile(profile))
     return TC_TLV_ARGUMENT;
   return (mask & (1u << profile)) ? TC_TLV_OK : TC_TLV_UNSUPPORTED;
 }
@@ -93,6 +102,39 @@ static inline int tc_tlv_tag_matches(const TC_TLV_element* element, TC_bytes tag
 {
   return element->header.tag_length == tag.length &&
          memcmp(element->header.tag, tag.data, tag.length) == 0;
+}
+
+/* Only source-backed CRLs write lengths wider than an address. */
+#if TC_X509_NEEDS_CRL_READ
+typedef uint64_t tc_tlv_output_length;
+#else
+typedef size_t tc_tlv_output_length;
+#endif
+
+/* Octets after the initial length byte for a long-form length. */
+static inline size_t tc_tlv_long_form_octets(tc_tlv_output_length value_length)
+{
+  size_t octets = 0;
+  for (tc_tlv_output_length value = value_length; value; value >>= 8)
+    ++octets;
+  return octets;
+}
+
+/* X.690 sections 8.1.3 and 10.1. The caller reserves the length field.
+ * Streamed CRL offsets can exceed the target's address space. */
+static inline uint8_t* tc_tlv_length_write(uint8_t* out, tc_tlv_output_length value_length)
+{
+  if (value_length <= 0x7f) {
+    *out++ = (uint8_t)value_length;
+    return out;
+  }
+  const size_t octets = tc_tlv_long_form_octets(value_length);
+  *out++ = (uint8_t)(0x80u | octets);
+  for (size_t i = octets; i; --i) {
+    out[i - 1] = (uint8_t)value_length;
+    value_length >>= 8;
+  }
+  return out + octets;
 }
 
 /* Size of a TLV header with a tag of tag_length bytes and the minimal

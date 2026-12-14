@@ -50,6 +50,13 @@ impl Entropy for CountEntropy<'_> {
 }
 
 #[test]
+fn parameters_require_digital_signature_key_usage() {
+    let encoded = x509_fixture::certificate(1);
+    let certificate = parse_certificate(&encoded);
+    assert_eq!(policy().parameters(&certificate), Err(Error::Invalid));
+}
+
+#[test]
 fn an_unselected_link_refuses_before_work_or_entropy() {
     #[derive(Default)]
     struct NoExchange(usize);
@@ -275,6 +282,9 @@ mod captured {
         } else {
             request_policy
         };
+        let parameters = request_policy.parameters(&certificate).unwrap();
+        assert_eq!(parameters.algorithm, algorithm);
+        assert_eq!(parameters.signature, signature);
         {
             let mut link = Link::new(
                 &mut link_workspace,
@@ -419,6 +429,7 @@ mod captured {
     fn refuses_a_curve_omitted_from_the_piv_profile() {
         let fixture = p384_fixture();
         let certificate = parse_certificate(&fixture.certificate);
+        assert_eq!(policy().parameters(&certificate), Err(Error::Unsupported));
         let mut replay = Replay {
             steps: vec![fixture.select],
             sent: 0,

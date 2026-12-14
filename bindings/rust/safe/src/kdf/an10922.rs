@@ -51,7 +51,7 @@ macro_rules! algorithm {
                 if input.is_empty() || input.len() > Self::MAX_INPUT_BYTES {
                     return Err(Error::Argument);
                 }
-                // The two borrowed inputs are readable and disjoint from the
+                // SAFETY: The two borrowed inputs are readable and disjoint from the
                 // fixed-size writable key buffer.
                 status(unsafe {
                     sys::TC_AN10922_diversify(

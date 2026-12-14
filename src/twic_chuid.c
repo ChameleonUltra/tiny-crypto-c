@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-/* The unsigned TWIC CHUID validator (TWIC Part 2 v5 4.6.3): its bytes must
- * equal the copy that the authenticated Security Object hashes. */
+/* The unsigned CHUID (TWIC Part 2 v5, section 4.6.1) must match the bytes
+ * covered by the authenticated Security Object (section 4.6.5). */
 #include <string.h>
 #include <tiny_crypto/credential.h>
 

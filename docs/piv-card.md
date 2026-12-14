@@ -4,6 +4,10 @@
 
 # PIV card commands
 
+To read a Personal Identity Verification (PIV) card, first select the application. Then
+request a data object by its tag. Keep the original response bytes for any later signature or
+digest checks.
+
 Enable `TINY_CRYPTO_ENABLE_PIV_COMMAND=ON` and include `<tiny_crypto/piv_command.h>`. The module
 sends SELECT, GET DATA and VERIFY (SP 800-73-5 Part 2, TWIC Part 2 v5 section 5) over the
 [APDU channel](apdu.md), checks the answers and tracks the link state that access rules depend on.
@@ -60,10 +64,10 @@ always in plaintext (Part 2 section 4.2). `TC_PIV_application_read` checks the a
 - An optional DO `7F66` gives the card's largest command and response APDUs (ISO/IEC 7816-4
   section 12.8.1), including the 32769 that TWIC NEXGEN cards send as `02 02 80 01`. Other
   top-level DOs are skipped.
-- PIV version `01 00` is `TC_PIV_CARD`. TWIC `01 01` is `TC_TWIC_LEGACY_CARD` and `01 03`
-  `TC_TWIC_NEXGEN_CARD` (TWIC Part 2 v5 section 4.1). Another TWIC `01` sub-version is
-  `TC_PIV_UNSUPPORTED`, or Legacy with `TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE` (TWIC Part 3 v4
-  Appendix D.3).
+- PIV version `01 00` is `TC_PIV_CARD`. TWIC `01 01` is `TC_TWIC_LEGACY_CARD`. TWIC `01 03` (V8)
+  and `01 04` (V10) are `TC_TWIC_NEXGEN_CARD` (TWIC Part 2 v11 section 4 and Appendix J).
+  Another TWIC `01` sub-version returns `TC_PIV_UNSUPPORTED` unless the reader enables Legacy
+  compatibility with `TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE` (TWIC Part 3 Appendix D.3).
 
 The link follows the card's selection state (Part 2 sections 2.4.2 and 3.1.1):
 
@@ -132,6 +136,12 @@ VERIFY writes X to `retries`.
 
 ## Card object readers
 
+Use [piv_chuid.h](../src/tiny_crypto/piv_chuid.h) for signed and unsigned identifiers,
+[piv_printed.h](../src/tiny_crypto/piv_printed.h) for printed fields and
+[piv_biometric.h](../src/tiny_crypto/piv_biometric.h) for fingerprint and face record
+structure. Authenticate the signed data and check the bindings using
+[credential validation](credential-validation.md). Biometric matching belongs to the caller.
+
 `TINY_CRYPTO_ENABLE_PIV_OBJECTS` adds readers that take the `encoded` span of a
 `TC_PIV_data_object`, check it against its table, return borrowed views, charge no work and write
 output only on `TC_TLV_OK`.
@@ -171,7 +181,9 @@ The readers in `tiny_crypto_rust::piv::objects` borrow the input buffer.
 In CMake, the corresponding switches are `TINY_CRYPTO_PIV_ENABLE_CCC`,
 `TINY_CRYPTO_PIV_ENABLE_KEY_HISTORY`, `TINY_CRYPTO_PIV_ENABLE_BIT_GROUP`,
 and `TINY_CRYPTO_PIV_ENABLE_PAIRING_CODE`. Each needs `TINY_CRYPTO_ENABLE_TLV`.
-The Legacy and NEXGEN TWIC cards both expose the CCC through their PIV application.
+TWIC Part 2 v5 section 4.2 places the CCC in the PIV application on Legacy and NEXGEN
+cards. The [SC QTL replay](twic-replay.md) includes a Legacy exception. TC-38 returned
+status `9000` with no CCC bytes.
 That application omits Key History, on-card comparison and the Pairing Code
 (TWIC Part 2 v5 section 4.2).
 
@@ -264,6 +276,9 @@ int inspect_objects(const TC_PIV_data_object* discovery_object,
 
 ## Catalog and inventory
 
+[piv_catalog.h](../src/tiny_crypto/piv_catalog.h) declares the catalog, inventory reader
+and storage types.
+
 Use `<tiny_crypto/piv_catalog.h>` to look up which objects an application can read and what
 access each interface requires. `TC_PIV_catalog_count` gives the table size. `TC_PIV_catalog_at`
 and `TC_PIV_catalog_find` return constant `TC_PIV_object_info` entries with the object's tag,
@@ -292,7 +307,11 @@ and slots. Release it before reusing either buffer.
 | TWIC        | `TC_TWIC_NEXGEN_CARD`                        | the 12 readable objects of TWIC Part 2 v5 section 4.5    |
 
 SELECT reports `TC_PIV_CARD` for the PIV application. Choose the credential profile separately
-when validating PIV-I or CIV.
+when validating PIV-I or CIV. TWIC Part 2 v5 and v11 section 6 lists the paired
+PIV and TWIC identifiers that readers recognize in either application. Section 6.1.1
+distinguishes issuer classes. The PIV-I and CIV card authentication policy OIDs
+identify separate classes. Select the corresponding profile explicitly, even when
+the same physical card also carries a TWIC application.
 
 The catalogs mark the Pairing Code `5FC123` and TWIC Privacy Key `DFC101` as secret.
 The Pairing Code allows PIN or on-card comparison and requires a virtual contact interface over
@@ -372,11 +391,12 @@ possession only, so validate the certificate path, revocation and identifiers fi
 | RSA-3072           | `05`                             | `TC_PIV_CARD` and `TC_TWIC_LEGACY_CARD`        |
 | RSA-1024           | `06`                             | `TC_TWIC_LEGACY_CARD` with `allow_rsa1024`     |
 | P-256 with SHA-256 | `11`                             | `TC_PIV_CARD` and `TC_TWIC_LEGACY_CARD`        |
-| P-384 with SHA-384 | `14`                             | `TC_PIV_CARD` and `TC_TWIC_LEGACY_CARD`        |
+| P-384 with SHA-384 | `14`                             | all                                            |
 
 The certificate must assert digitalSignature, and an RSA exponent must be 65537 to 2^256 - 1
 (SP 800-78-5 section 3.1). The RSA-2048 end date of Table 10 uses the policy time.
-`TC_TWIC_NEXGEN_CARD` accepts only the RSA-2048 key `9E07` (TWIC Part 2 v5 sections 4.5 and 5.3).
+The NEXGEN proof accepts RSA-2048 (`9E07`) and P-384 (`9E14`) under TWIC Part 2 v11 sections 4.5
+and 5.3.
 RSA challenges use SHA-256 with PKCS #1 v1.5, or PSS with MGF1 and a 32-byte salt. The command is
 GENERAL AUTHENTICATE (Part 2 Appendix A.4.1), chained above 255 bytes, and the answer must be
 exactly `7C {82 L signature}`.
@@ -397,10 +417,15 @@ The TWIC application proves `9E` on NEXGEN cards only, under its SELECT profile 
 section 5.3), and returns `TC_PIV_UNSUPPORTED` on Legacy cards. A TWIC Legacy card proves its card
 key on its PIV application, with `TC_TWIC_LEGACY_CARD` in the request.
 `TC_PIV_key_prove` draws a 32-byte digest for RSA. For the longer TWIC NEXGEN challenge,
-enable `TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF` and call `TC_TWIC_nexgen_key_prove`.
-It draws 127 fresh random bytes and hashes them with SHA-256 before encoding the RSA-2048
-challenge. PSS draws a separate 32-byte salt. This follows TWIC Part 3 v4 section 4.4.4
-and the `9E07` command in Part 2 v5 sections 4.5 and 5.3. Use
+call `TC_TWIC_nexgen_key_prove` (C) or `tiny_crypto::twic_nexgen_key_prove` (C++).
+The `twic` and `full` CMake targets include this route. For an unscoped CMake build,
+enable `TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF`. Select P-384 with
+`TINY_CRYPTO_TWIC_NEXGEN_KEY_PROOF_ECDSA_P384`. Set the request's `algorithm` to
+`TC_TWIC_NEXGEN_PROOF_ECDSA_P384`, `TC_TWIC_NEXGEN_PROOF_RSA_2048_PKCS1_V15` or
+`TC_TWIC_NEXGEN_PROOF_RSA_2048_PSS` to match the certificate and selected padding.
+It draws 127 fresh random bytes and sends the encoded SHA-256 hash for RSA-2048 or the
+SHA-384 digest for P-384. PSS draws a separate 32-byte salt. See TWIC Part 3 v4 section 4.4.4
+and Part 2 v11 sections 4.5 and 5.3. Use
 `TINY_CRYPTO_TWIC_NEXGEN_KEY_PROOF_PADDING` to select PKCS #1 v1.5, PSS, or both.
 
 Select the TWIC application, or explicitly request the PIV alternate route after checking
@@ -484,9 +509,11 @@ destruction. `tiny_crypto::piv_key_prove` in `<tiny_crypto/piv_key_proof.hpp>` t
   (`96`, `97`), the key management key, retired keys and symmetric keys are outside the library.
 - The response buffer holds the whole answer and SW1 SW2. `TC_PIV_RESPONSE_BYTES(nr)` sizes it for
   nr data bytes on any link.
-- Two TWIC NEXGEN behaviours await confirmation on a NEXGEN card. TWIC Part 2 v5 section 5.3
-  names `9A` in its prose and `9E` in its syntax, and the library proves `9E` (TWIC Part 3 v4
-  section 4.4.4). Section 4.7.5 places a TWIC AID in the PIV application's Discovery Object.
+- TWIC Part 2 v5 section 5.3 names `9A` in its prose and `9E` in its syntax. The library proves
+  `9E` (TWIC Part 3 v4 section 4.4.4). Part 2 v5 section 4.7.5 places a TWIC AID in the PIV
+  application's Discovery Object. All 31 [SC QTL NEXGEN captures](twic-replay.md) use `9E`
+  and carry a PIV AID in that object. They select PIV with a nine-byte prefix. Full-AID
+  selection on these cards needs separate confirmation.
 
 ## Resource use
 

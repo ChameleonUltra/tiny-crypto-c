@@ -59,7 +59,11 @@ fn crl_borrows_the_original_fields_and_charges_work() {
         read_revocation_list(CRL, limits(CRL), &mut frames, &mut (used - 1)),
         Err(Error::Limit)
     );
-    for cut in 0..CRL.len() {
+    assert_eq!(
+        read_revocation_list(&CRL[..CRL.len() - 1], limits(CRL), &mut frames, &mut 4096),
+        Err(Error::Truncated)
+    );
+    for cut in 0..CRL.len() - 1 {
         assert!(read_revocation_list(&CRL[..cut], limits(CRL), &mut frames, &mut 4096).is_err());
     }
 }
@@ -141,6 +145,16 @@ fn crl_extension_decode_checks_syntax_and_duplicates() {
     let unknown = b"\x30\x0d\x30\x0b\x06\x02\x2a\x03\x01\x01\xff\x04\x02\x05\x00";
     let mut frames = Frames::<8>::new();
     let mut oids = OidWorkspace::<4>::new();
+    assert_eq!(
+        read_crl_extensions(
+            Some(&number[..number.len() - 1]),
+            limits(number),
+            &mut frames,
+            &mut oids,
+            &mut 1024,
+        ),
+        Err(Error::Truncated)
+    );
     let extensions = read_crl_extensions(
         Some(number),
         limits(number),

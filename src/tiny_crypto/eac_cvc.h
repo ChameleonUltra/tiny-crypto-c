@@ -14,19 +14,27 @@
 extern "C" {
 #endif
 
+/** Identifies the cryptographic operation and parameters in an EAC certificate. */
 typedef enum { TC_EAC_RSA_V15, TC_EAC_RSA_PSS, TC_EAC_ECDSA, TC_EAC_ECDH } TC_EAC_algorithm;
+/** Public key fields from a card-verifiable certificate. Curve parameters may come from the
+ * issuer. */
 typedef struct {
   TC_bytes oid, modulus, exponent, p, a, b, generator, order, point, cofactor;
   TC_EAC_algorithm algorithm;
   unsigned hash_bits;
   int has_domain;
 } TC_EAC_CVC_public_key;
+/** Calendar date encoded in an EAC certificate. */
 typedef struct {
   unsigned year;
   uint8_t month, day;
 } TC_EAC_date;
+/** Certificate holder's position in an EAC authorization chain. */
 typedef enum { TC_EAC_TERMINAL, TC_EAC_DV_FOREIGN, TC_EAC_DV_DOMESTIC, TC_EAC_CVCA } TC_EAC_role;
+/** Terminal category used to interpret authorization bits. */
 typedef enum { TC_EAC_IS = 1, TC_EAC_AT = 2, TC_EAC_ST = 3 } TC_EAC_terminal_type;
+/** Borrowed EAC certificate fields including the original body used for signature
+ * verification. */
 typedef struct {
   TC_bytes encoded, signed_data, issuer, holder, authorization_oid, authorization;
   TC_bytes extensions, signature;
@@ -35,13 +43,13 @@ typedef struct {
   TC_EAC_role role;
   TC_EAC_terminal_type terminal_type;
 } TC_EAC_CVC;
-/* Caller-owned nesting scratch. limits.max_depth frames always suffice. */
+/** Caller-owned nesting scratch. limits.max_depth frames always suffice. */
 typedef struct {
   TC_TLV_frames frames;
 } TC_EAC_CVC_workspace;
 
 #if TC_ENABLE_EAC_CVC_READ
-/* Parse and bounds-check one complete TR-03110 certificate (tag 7F21) as
+/** Parse and bounds-check one complete TR-03110 certificate (tag 7F21) as
  * encoded (BSI TR-03110 Part 3 appendix C.1). Checks the profile identifier,
  * certification authority and holder references, the public key, the
  * certificate holder authorization template of an IS, AT or ST terminal, the
@@ -59,7 +67,7 @@ TC_TLV_result TC_EAC_CVC_read(TC_bytes encoded, const TC_TLV_limits* limits,
                               const TC_EAC_CVC_workspace* workspace, TC_EAC_CVC* out);
 #endif
 #if TC_ENABLE_EAC_CVC_PUBLIC_KEY
-/* Read one standalone public key (tag 7F49). A standalone key may also be
+/** Read one standalone public key (tag 7F49). A standalone key may also be
  * an EC key-agreement key, and EC domain parameters stay optional. Statuses,
  * lifetime and work follow TC_EAC_CVC_read without the frame workspace.
  * encoded and out must be disjoint. */
@@ -68,7 +76,7 @@ TC_TLV_result TC_EAC_CVC_public_key_read(TC_bytes encoded, const TC_TLV_limits* 
 #endif
 
 #if TC_ENABLE_EAC_CVC_CHECK_ENCODING
-/* Check the field widths that depend on another certificate: the subject EC
+/** Check the field widths that depend on another certificate: the subject EC
  * point against its domain prime and the signature against the issuer's
  * order or modulus. issuer must hold resolved parameters. inherited supplies
  * the subject's EC domain when its certificate omits it. The caller verifies
@@ -82,11 +90,12 @@ TC_TLV_result TC_EAC_CVC_check_encoding(const TC_EAC_CVC* certificate,
                                         const TC_EAC_CVC_public_key* inherited);
 #endif
 
+/** One typed extension in a card-verifiable certificate. */
 typedef struct {
   TC_bytes oid, fields;
 } TC_EAC_CVC_extension;
 #if TC_ENABLE_EAC_CVC_EXTENSIONS
-/* Start reading the extension templates (BSI TR-03110 Part 3 appendix C.3)
+/** Start reading the extension templates (BSI TR-03110 Part 3 appendix C.3)
  * of certificate.extensions, or pass
  * {NULL, 0} when absent to get an empty reader. The iterator counts
  * templates, OIDs and immediate fields against limits->max_elements. Field
@@ -97,7 +106,7 @@ typedef struct {
  * TC_TLV_reader_init. The reader changes only on OK. */
 TC_TLV_result TC_EAC_CVC_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
                                          const TC_TLV_limits* limits);
-/* Read the next discretionary data template (tag 73): its OID and the
+/** Read the next discretionary data template (tag 73): its OID and the
  * context-specific fields that follow. out borrows the reader input.
  * Returns OK with the reader advanced and out written. END when no template
  * remains. ARGUMENT for NULL arguments. LIMIT when max_elements runs out.

@@ -369,7 +369,7 @@ TC_TEST(context_setup)
                      ==, TC_RESULT_ARGUMENT);
     changed = options;
     changed.verification.envelope =
-        (TC_CMS_envelope_encoding)(bad < 0 ? bad : TC_CMS_ENVELOPE_DER + bad);
+        (TC_CMS_envelope_encoding)(bad < 0 ? bad : TC_CMS_ENVELOPE_BER + bad);
     munit_assert_int(TC_validation_context_init(&trust, &changed, &workspace.credential, &context),
                      ==, TC_RESULT_ARGUMENT);
     changed = options;
@@ -409,9 +409,49 @@ TC_TEST(context_setup)
   return MUNIT_OK;
 }
 
+TC_TEST(compatibility)
+{
+  TC_validation_options options = {0};
+  munit_assert_int(options.verification.envelope, ==, TC_CMS_ENVELOPE_DER);
+  munit_assert_int(options.verification.attributes, ==, TC_CMS_ATTRIBUTES_DER);
+  munit_assert_int(options.verification.rsa_parameters, ==, TC_CMS_RSA_PARAMETERS_NULL);
+  munit_assert_int(options.order_policy, ==, TC_X509_CRL_ORDER_NUMBER);
+  options.revocation = TC_VALIDATION_REVOCATION_REQUIRED;
+  options.verification.attribute_oids = TC_CMS_ATTRIBUTE_OIDS_PIV;
+  options.verification.other_attributes = TC_CMS_OTHER_ATTRIBUTES_REJECT;
+  options.max_input = 4096;
+  munit_assert_int(TC_validation_options_set_compatibility(NULL, 0), ==, TC_RESULT_ARGUMENT);
+  for (uint32_t flags = 0; flags < 16; ++flags) {
+    munit_assert_int(TC_validation_options_set_compatibility(&options, flags), ==, TC_RESULT_OK);
+    munit_assert_int(options.order_policy, ==,
+                     flags & 1 ? TC_X509_CRL_ORDER_THIS_UPDATE : TC_X509_CRL_ORDER_NUMBER);
+    munit_assert_int(options.verification.envelope, ==,
+                     flags & 2 ? TC_CMS_ENVELOPE_BER : TC_CMS_ENVELOPE_DER);
+    munit_assert_int(options.verification.attributes, ==,
+                     flags & 4 ? TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER : TC_CMS_ATTRIBUTES_DER);
+    munit_assert_int(options.verification.rsa_parameters, ==,
+                     flags & 8 ? TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT : TC_CMS_RSA_PARAMETERS_NULL);
+    munit_assert_int(options.verification.attribute_oids, ==, TC_CMS_ATTRIBUTE_OIDS_PIV);
+    munit_assert_int(options.verification.other_attributes, ==, TC_CMS_OTHER_ATTRIBUTES_REJECT);
+    munit_assert_int(options.revocation, ==, TC_VALIDATION_REVOCATION_REQUIRED);
+    munit_assert_size(options.max_input, ==, 4096);
+  }
+  uint8_t saved[sizeof options];
+  memcpy(saved, &options, sizeof options);
+  munit_assert_int(TC_validation_options_set_compatibility(&options, UINT32_C(0x80000001)), ==,
+                   TC_RESULT_ARGUMENT);
+  munit_assert_memory_equal(sizeof options, saved, &options);
+  munit_assert_int(TC_validation_options_set_compatibility(&options, TC_COMPAT_STRICT), ==,
+                   TC_RESULT_OK);
+  munit_assert_int(options.order_policy, ==, TC_X509_CRL_ORDER_NUMBER);
+  munit_assert_int(options.verification.rsa_parameters, ==, TC_CMS_RSA_PARAMETERS_NULL);
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
+      {"/compatibility", compatibility, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/status-mapping", status_mapping, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/profiles", profiles, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/shared-path-layout", shared_path_layout, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

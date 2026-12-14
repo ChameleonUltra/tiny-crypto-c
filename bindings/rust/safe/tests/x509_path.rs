@@ -51,6 +51,22 @@ const CAPACITY: PathCapacity = PathCapacity {
     certificates: 2,
 };
 
+#[test]
+fn aligned_storage_meets_the_native_requirement() {
+    let required = PathStorage::alignment();
+    assert_eq!(required, unsafe {
+        tiny_crypto_c_sys::TC_X509_path_workspace_alignment()
+    });
+    assert_eq!(core::mem::align_of::<PathStorage>() % required, 0);
+    let count = CAPACITY.storage_len().unwrap();
+    let mut arena: Vec<_> = (0..count).map(|_| PathStorage::new()).collect();
+    assert!(matches!(
+        PathWorkspace::new(CAPACITY, &mut arena[..count - 1]),
+        Err(Error::Limit)
+    ));
+    PathWorkspace::new(CAPACITY, &mut arena).unwrap();
+}
+
 fn der(tag: u8, value: &[u8]) -> Vec<u8> {
     let size = u8::try_from(value.len()).unwrap();
     let mut output = vec![tag];
@@ -149,6 +165,17 @@ fn explicit_path_checks_the_requested_chain_and_verifier() {
     assert_eq!(report.public_key, issuer);
     assert!(report.work_used > 5);
     assert_eq!(report.policies().count(), 0);
+    // The caller's normalized limit must honor the certificate's pathLen of 0.
+    let mut relaxed = anchor;
+    relaxed.certificate_extensions =
+        Some(b"\x30\x0f\x06\x03\x55\x1d\x13\x04\x08\x30\x06\x01\x01\xff\x02\x01\x00");
+    relaxed.path_length = Some(1);
+    assert!(matches!(
+        validate(&chain, relaxed, &options, &mut workspace, |_, _, _| {
+            panic!("anchor constraints must be checked before calling the verifier")
+        }),
+        Err(Error::Unsupported)
+    ));
     assert!(matches!(
         validate(&chain, anchor, &options, &mut workspace, |_, _, _| Err(
             Error::Invalid

@@ -4,35 +4,45 @@
 import argparse
 import hashlib
 from pathlib import Path
-import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from munit_runner import run_reader
 from tools.cavp_rsp import records
 
 
 def check(readers, bits, scalar, public, peer, shared, label):
     for reader in readers:
-        result = subprocess.run([reader, "--capture", str(bits), scalar, public, peer, shared],
-                                capture_output=True, text=True)
-        if result.returncode:
-            raise AssertionError(f"{label}, {reader}:\n{result.stdout}\n{result.stderr}")
+        try:
+            run_reader([reader, "--capture", f"secp{bits}r1", scalar, public, peer, shared], echo=False)
+        except AssertionError as error:
+            raise AssertionError(f"{label}: {error}") from error
+
+
+def field(value, bits):
+    # P-521 inputs use 68-byte padded integers. SEC 1 uses 66-byte coordinates.
+    width = 2 * ((bits + 7) // 8)
+    if len(value) != width and (bits != 521 or len(value) != 136 or not value.startswith("0000")):
+        raise ValueError(f"unexpected P-{bits} field encoding")
+    return value[-width:]
 
 
 def cavp(directory, readers):
     # NIST ECCCDH Primitive Test Vectors. The source is recorded in
     # tests/vectors/nist_ecccdh/README.md.
     text = (directory / "KAS_ECC_CDH_PrimitiveTest.txt").read_text(encoding="ascii")
-    counts = {"P-192": 0, "P-256": 0, "P-384": 0}
+    counts = {"P-192": 0, "P-256": 0, "P-384": 0, "P-521": 0}
     for curve, record in records(text):
         if curve not in counts or "ZIUT" not in record:
             continue
-        check(readers, curve[2:], record["dIUT"],
-              "04" + record["QIUTx"] + record["QIUTy"],
-              "04" + record["QCAVSx"] + record["QCAVSy"],
-              record["ZIUT"], f"{curve} COUNT={record['COUNT']}")
+        bits = int(curve[2:])
+        scalar, x, y, px, py, shared = (field(record[name], bits) for name in
+                                         ("dIUT", "QIUTx", "QIUTy", "QCAVSx", "QCAVSy", "ZIUT"))
+        check(readers, bits, scalar, "04" + x + y, "04" + px + py, shared,
+              f"{curve} COUNT={record['COUNT']}")
         counts[curve] += 1
-    if counts != {"P-192": 25, "P-256": 25, "P-384": 25}:
+    if counts != {"P-192": 25, "P-256": 25, "P-384": 25, "P-521": 25}:
         raise AssertionError(f"Incomplete ECCCDH corpus: {counts}")
     print(f"Checked {sum(counts.values())} NIST ECCCDH answers using {len(readers)} builds")
 

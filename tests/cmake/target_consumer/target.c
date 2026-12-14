@@ -23,15 +23,22 @@
     !TC_TLV_ENABLE_BER || !TC_ENABLE_X509_PATH || !TC_ENABLE_X509_REVOCATION ||                    \
     !TC_ENABLE_CMS_VALIDATION || !TC_ENABLE_PIV_SM || !TC_PIV_SM_ENABLE_CS2 ||                     \
     !TC_PIV_SM_ENABLE_CS7 || !TC_ENABLE_PIV_VCI || !TC_ENABLE_PIV_KEY_PROOF ||                     \
-    !TC_ENABLE_PIV_CARD_CHECK
+    !TC_ENABLE_PIV_CARD_CHECK || !TC_ENABLE_PIV_CERTIFICATE_IDENTITY ||                            \
+    !TC_ENABLE_PIV_CHUID_AUTHENTICATION || !TC_ENABLE_PIV_INVENTORY ||                             \
+    !TC_ENABLE_PIV_SECURITY_AUTHENTICATION || !TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION ||          \
+    !TC_ENABLE_X509_REVOCATION_COVERAGE
 #error "Missing SP 800-73-5 capability"
+#endif
+#if !TC_ENABLE_X509_CRL_PREPARE_SOURCE
+#error "PIV and TWIC examples require source CRL preparation"
 #endif
 #endif
 
 #if EXPECT_TWIC || EXPECT_FULL
 #if !TC_ENABLE_TWIC || !TC_ENABLE_TWIC_UUID || !TC_ENABLE_SHA1 || !TC_RSA_ENABLE_1024 ||           \
     !TC_ENABLE_AAMVA || !TC_ENABLE_TWIC_TPK || !TC_ENABLE_TWIC_CCL ||                              \
-    !TC_ENABLE_TWIC_OBJECT_CRYPTO
+    !TC_ENABLE_TWIC_OBJECT_CRYPTO || !TC_ENABLE_TWIC_NEXGEN_KEY_PROOF ||                           \
+    !TC_TWIC_NEXGEN_KEY_PROOF_ECDSA_P384
 #error "Missing TWIC capability"
 #endif
 #endif

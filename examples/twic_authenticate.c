@@ -114,6 +114,7 @@ typedef struct {
   const char* reader;
   const char* root;
   const char* root_sha256;
+  const char* ccl_sha256;
   const char* ccl;
   const char* issuers[ISSUERS];
   size_t issuer_count;
@@ -123,34 +124,35 @@ typedef struct {
   const char* chuid_issuers[ISSUERS];
   const char* chuid_crls[CRLS];
   size_t chuid_issuer_count, chuid_crl_count;
-  int chuid_ber, fips201_1_biometric, security_object, printed_plaintext;
-  uint64_t marsec_level, max_age, minimum_publication;
+  int fips201_1_biometric, security_object, printed_plaintext;
+  uint64_t marsec_level, max_age, minimum_publication, ccl_published;
   unsigned seen;
   int allow_rsa1024;
   TC_PIV_rsa_padding rsa_padding;
-  TC_CMS_rsa_parameters cms_rsa_parameters;
+  uint32_t compatibility;
   TC_APDU_length_format read_mode;
   int piv_certificate_envelope;
 } Options;
 
 static const char usage[] =
     "Usage: twic_authenticate --reader NAME --root ROOT.der --root-sha256 HEX\n"
-    "  --ccl PACKED.bin\n"
-    "  [--marsec-level 1|2|3] (default: 1; CCL age uses file creation time)\n"
+    "  --ccl PACKED.bin --ccl-sha256 HEX --ccl-published UNIX\n"
+    "  [--marsec-level 1|2|3] (default: 1)\n"
     "  [--minimum-publication UNIX] [--issuer ISSUER.der] [--allow-rsa1024]\n"
     "  [--rsa-padding v15|pss] (default: v15)\n"
     "  [--cms-rsa-parameters null|allow-absent] (default: null; requires "
     "--chuid-root)\n"
     "  [--chuid-root ROOT.der --chuid-root-sha256 HEX --chuid-crl ISSUER.crl "
     "[--chuid-issuer "
-    "ISSUER.der] [--chuid-ber]]\n"
+    "ISSUER.der] [--chuid-ber] [--cms-ber-envelope]]\n"
     "  [--tpk-hex ZTA.txt] (decrypts protected biometric objects)\n"
     "  [--fips201-1-biometric-signature] (permits an absent signed entryUUID)\n"
     "  [--security-object] (requires signed CHUID validation)\n"
     "  [--printed-plaintext] (requires --security-object and "
     "--tpk-hex)\n"
     "  [--extended-reads] [--piv-certificate-envelope]\n"
-    "Root and CCL files must be explicitly provisioned trust inputs.\n"
+    "Provision the root digest and the CCL image, digest and publication time from trusted "
+    "sources.\n"
     "Performs TWIC active-card authentication; leaves the PIN unchanged.";
 
 static int number(const char* text, uint64_t* out)
@@ -184,7 +186,9 @@ static int options_read(int argc, char** argv, Options* out)
     RSA_PADDING = 512,
     CMS_RSA_PARAMETERS = 1024,
     CHUID_ROOT_DIGEST = 2048,
-    REQUIRED = READER | ROOT | ROOT_DIGEST | CCL,
+    CCL_PUBLISHED = 4096,
+    CCL_DIGEST = 8192,
+    REQUIRED = READER | ROOT | ROOT_DIGEST | CCL | CCL_PUBLISHED | CCL_DIGEST,
     SECONDS_PER_DAY = 24 * 60 * 60
   };
   memset(out, 0, sizeof *out);
@@ -221,10 +225,12 @@ static int options_read(int argc, char** argv, Options* out)
       out->fips201_1_biometric = 1;
       continue;
     }
-    if (!strcmp(option, "--chuid-ber")) {
-      if (out->chuid_ber)
+    if (!strcmp(option, "--chuid-ber") || !strcmp(option, "--cms-ber-envelope")) {
+      const uint32_t choice = !strcmp(option, "--chuid-ber") ? TC_COMPAT_CMS_BER_ATTRIBUTES
+                                                             : TC_COMPAT_CMS_BER_ENVELOPE;
+      if (out->compatibility & choice)
         return 0;
-      out->chuid_ber = 1;
+      out->compatibility |= choice;
       continue;
     }
     if (!strcmp(option, "--allow-rsa1024")) {
@@ -267,6 +273,13 @@ static int options_read(int argc, char** argv, Options* out)
     } else if (!strcmp(option, "--ccl")) {
       flag = CCL;
       out->ccl = value;
+    } else if (!strcmp(option, "--ccl-sha256")) {
+      flag = CCL_DIGEST;
+      out->ccl_sha256 = value;
+    } else if (!strcmp(option, "--ccl-published")) {
+      flag = CCL_PUBLISHED;
+      if (!number(value, &out->ccl_published) || !out->ccl_published)
+        return 0;
     } else if (!strcmp(option, "--chuid-root")) {
       flag = CHUID_ROOT;
       out->chuid_root = value;
@@ -278,11 +291,9 @@ static int options_read(int argc, char** argv, Options* out)
       out->tpk_hex = value;
     } else if (!strcmp(option, "--cms-rsa-parameters")) {
       flag = CMS_RSA_PARAMETERS;
-      if (!strcmp(value, "null"))
-        out->cms_rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL;
-      else if (!strcmp(value, "allow-absent"))
-        out->cms_rsa_parameters = TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT;
-      else
+      if (!strcmp(value, "allow-absent"))
+        out->compatibility |= TC_COMPAT_CMS_ABSENT_RSA_PARAMETERS;
+      else if (strcmp(value, "null"))
         return 0;
     } else if (!strcmp(option, "--rsa-padding")) {
       flag = RSA_PADDING;
@@ -308,7 +319,7 @@ static int options_read(int argc, char** argv, Options* out)
   }
   if (out->chuid_root ? !out->chuid_root_sha256 || !out->chuid_crl_count
                       : out->chuid_root_sha256 || out->chuid_crl_count || out->chuid_issuer_count ||
-                            out->chuid_ber)
+                            out->compatibility)
     return 0;
   if (out->tpk_hex && !out->chuid_root)
     return 0;
@@ -351,7 +362,7 @@ static int hex_nibble(char value, uint8_t* out)
   return 1;
 }
 
-static int root_digest_match(TC_bytes encoded, const char* expected)
+static int sha256_matches(TC_bytes encoded, const char* expected)
 {
   uint8_t supplied[TC_SHA256_DIGESTLEN], actual[TC_SHA256_DIGESTLEN];
   if (!expected || strlen(expected) != sizeof supplied * 2)
@@ -380,7 +391,7 @@ static int root_read(TC_bytes encoded, const char* expected_digest, const TC_TLV
   enum { BASIC_CONSTRAINTS = 19, KEY_USAGE = 15, NAME_CONSTRAINTS = 30 };
   const TC_X509_workspace parser = parser_workspace();
   TC_X509_certificate root;
-  if (!root_digest_match(encoded, expected_digest) ||
+  if (!sha256_matches(encoded, expected_digest) ||
       TC_X509_read(encoded, limits, &parser, &root) != TC_TLV_OK ||
       TC_X509_store_anchor_from_certificate(&root, limits, &parser, anchor) != TC_TLV_OK)
     return 0;
@@ -728,7 +739,10 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
     } else {
       static const uint8_t tag[] = {0x5f, 0xc1, 2};
       TC_PIV_data_object read;
-      if (TC_PIV_get_data(link, (TC_bytes){tag, sizeof tag},
+      /* Legacy key proof leaves PIV selected. TWIC Part 2 section 7.4
+       * reads the signed CHUID from the TWIC application. */
+      if ((profile == TC_TWIC_LEGACY_CARD && !twic_select(link, profile)) ||
+          TC_PIV_get_data(link, (TC_bytes){tag, sizeof tag},
                           (TC_buffer){sensitive.chuid, sizeof sensitive.chuid}, &read) != TC_PIV_OK)
         return 0;
       *encoded = read.encoded;
@@ -747,9 +761,8 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
   validation.max_input = OBJECT_BYTES * EXAMPLE_X509_PATH_CAPACITY;
   validation.max_candidates = EXAMPLE_CMS_CERTIFICATE_CAPACITY;
   validation.max_candidate_bytes = OBJECT_BYTES * EXAMPLE_CMS_CERTIFICATE_CAPACITY;
-  validation.verification.attributes =
-      options->chuid_ber ? TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER : TC_CMS_ATTRIBUTES_DER;
-  validation.verification.rsa_parameters = options->cms_rsa_parameters;
+  if (TC_validation_options_set_compatibility(&validation, options->compatibility) != TC_RESULT_OK)
+    return 0;
   validation.certificate = (TC_validation_certificate_policy){
       card_policy->initial_policies, card_policy->initial_policy_count,
       card_policy->anchor_names,     {NULL, 0},
@@ -914,7 +927,7 @@ int main(int argc, char** argv)
     fputs(usage, stderr);
     return 2;
   }
-#if TC_ENABLE_AES && TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_ENABLE_AES && TC_AES_SBOX_RUNTIME_TABLES
   TC_AES_init_sbox();
 #endif
   const struct rlimit core_limit = {0, 0};
@@ -950,10 +963,10 @@ int main(int argc, char** argv)
     failure = "Unable to load content-signer trust or revocation inputs";
     goto cleanup;
   }
-  uint64_t ccl_created;
   if (!example_read_file(options.root, root_bytes, sizeof root_bytes, &root) ||
       !root_read(root, options.root_sha256, &limits, &anchor, &max_certificates) ||
-      !example_read_created_file(options.ccl, ccl_bytes, sizeof ccl_bytes, &image, &ccl_created))
+      !example_read_file(options.ccl, ccl_bytes, sizeof ccl_bytes, &image) ||
+      !sha256_matches(image, options.ccl_sha256))
     goto cleanup;
   for (size_t i = 0; i < options.issuer_count; ++i) {
     if (!example_read_file(options.issuers[i], issuer_bytes[i], sizeof issuer_bytes[i],
@@ -963,8 +976,17 @@ int main(int argc, char** argv)
     }
     issuer_lengths[i] = candidates[i].length;
   }
+  TC_X509_path_options path = {0};
+  failure = "Unable to obtain a valid current time";
+  if (!example_card_now(&path.at))
+    goto cleanup;
+  int64_t started;
+  if (TC_X509_time_to_unix(&path.at, &started) != TC_TLV_OK || started < 0)
+    goto cleanup;
   TC_TWIC_CCL_index index;
-  const TC_TWIC_CCL_metadata metadata = {ccl_created, ccl_created};
+  /* TWIC Part 4 and 33 CFR 101.525 govern CCL updates. Keep the publication
+   * timestamp tied to the provisioned image digest across copies and imports. */
+  const TC_TWIC_CCL_metadata metadata = {options.ccl_published, (uint64_t)started};
   failure = "Invalid or oversized packed CCL image";
   if (TC_TWIC_CCL_index_from_memory(&image, CCL_BYTES / TC_TWIC_CCL_FASCN_BYTES, &index) !=
           TC_TWIC_CCL_OK ||
@@ -975,13 +997,6 @@ int main(int argc, char** argv)
   const TC_RSA_workspace rsa = {sensitive.rsa, sizeof sensitive.rsa / sizeof *sensitive.rsa};
   const TC_X509_native_workspace native = {&sensitive.ec, &rsa,
                                            TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
-  TC_X509_path_options path = {0};
-  failure = "Unable to obtain a valid current time";
-  if (!example_card_now(&path.at))
-    goto cleanup;
-  int64_t started;
-  if (TC_X509_time_to_unix(&path.at, &started) != TC_TLV_OK || started < 0)
-    goto cleanup;
   TC_TWIC_CCL_freshness_policy freshness = {(uint64_t)started, options.max_age,
                                             options.minimum_publication};
   failure = "CCL publication metadata is stale or invalid";
@@ -1111,11 +1126,12 @@ int main(int argc, char** argv)
                                                      TC_X509_CRL_ORDER_NUMBER,
                                                      {path.at, path.clock_skew_seconds, 0},
                                                      {NULL, 0, 0, 0}};
-      TC_X509_revocation_report result;
+      TC_X509_revocation_report revocation_report;
       failure = "Card certificate revocation check failed";
-      const TC_TLV_result checked = example_check_path_revocation(
-          chain, final_path.count, &revocation, &work, &sensitive.scratch.revocation, &result);
-      accepted = checked == TC_TLV_OK && result.status == TC_X509_REVOCATION_GOOD;
+      const TC_TLV_result checked =
+          example_check_path_revocation(chain, final_path.count, &revocation, &work,
+                                        &sensitive.scratch.revocation, &revocation_report);
+      accepted = checked == TC_TLV_OK && revocation_report.status == TC_X509_REVOCATION_GOOD;
     }
   }
   if (accepted &&

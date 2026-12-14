@@ -17,6 +17,7 @@ use tiny_crypto_c_sys as sys;
 
 /// Limits and encoding policy specific to the CMS envelope.
 pub struct Options {
+    /// Signature verification policy for this signer.
     pub verification: VerificationPolicy,
     /// Total encoded bytes of the embedded collection and external candidates.
     pub max_candidate_bytes: usize,
@@ -34,7 +35,9 @@ pub struct Scratch<
     const POLICIES: usize,
     const CANDIDATES: usize,
 > {
+    /// Workspace used to check the certificate trust path.
     pub trust: crate::x509::trust::Scratch<'work, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES>,
+    /// Scratch space for the selected signer.
     pub signer: &'work mut SignerWorkspace<CANDIDATES>,
     /// An empty buffer suffices for contiguous signatures.
     pub signature: &'work mut [u8],
@@ -47,10 +50,12 @@ pub struct AuthenticatedSignedData<'input, 'parts> {
 }
 
 impl<'input, 'parts> AuthenticatedSignedData<'input, 'parts> {
+    /// Return the original request with its authenticated input slices.
     pub const fn request(&self) -> SignedDataRequest<'input, 'parts> {
         self.request
     }
 
+    /// Return the authenticated signer and trust evidence.
     pub const fn signer(&self) -> &Authenticated<'input> {
         &self.signer
     }

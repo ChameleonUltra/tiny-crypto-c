@@ -1,0 +1,11 @@
+schema=1
+label=TC-05
+suite_version=3.1
+reader=ACS ACR40U ICC Reader
+profile=nexgen
+atr=3bd7970081b1fe451f878031c153511b201a
+twic_chain_le=00
+unix_time=1796756121
+physical_label=CSC / UNTRUSTED
+identification=operator-confirmed
+chuid_cms=signature and detached content verified; signer issuer SC QTL Test CA4; trust not evaluated

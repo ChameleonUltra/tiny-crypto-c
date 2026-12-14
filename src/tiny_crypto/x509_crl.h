@@ -15,16 +15,18 @@
 extern "C" {
 #endif
 
+/** Revocation dates and reason for a matched serial number. Check found before use. */
 typedef struct {
   TC_X509_time revoked_at, invalidity_date;
   unsigned reason;
   int found, has_invalidity_date;
 } TC_X509_crl_match;
+/** Issuer and certificate information used to locate revocation evidence. */
 typedef struct {
   TC_bytes serial, issuer;
 } TC_X509_crl_target;
 
-/* Library-managed source results. Targets, matches and digest stay unchanged
+/** Library-managed source results. Targets, matches and digest stay unchanged
  * while the prepared CRL is used. A lookup covers an exact serial/issuer pair.
  * The revocation resolver applies signature, trust, scope and freshness checks. */
 typedef struct {
@@ -35,6 +37,7 @@ typedef struct {
   TC_hash_algorithm hash;
 } TC_X509_crl_prepared;
 
+/** Parsed CRL fields. Retain the signed encoding for issuer and signature checks. */
 typedef struct {
   TC_bytes encoded, tbs, issuer, signature, revoked, extensions;
   TC_DER_algorithm signature_algorithm;
@@ -46,6 +49,7 @@ typedef struct {
   const TC_X509_crl_prepared* prepared;
 } TC_X509_crl;
 
+/** Distribution point and scope used to decide whether a CRL covers a target. */
 typedef struct {
   TC_X509_distribution_name name;
   uint16_t reasons;
@@ -57,6 +61,7 @@ typedef struct {
 #define TC_X509_CRL_EXT_DISTRIBUTION (1u << 3)
 #define TC_X509_CRL_EXT_FRESHEST (1u << 4)
 #define TC_X509_CRL_EXT_ISSUER_ALT (1u << 5)
+/** Decoded CRL extensions with their presence and criticality information. */
 typedef struct {
   TC_bytes number, base_number, distribution_encoded, freshest, issuer_alt;
   TC_bytes unknown_critical_oid;
@@ -65,12 +70,13 @@ typedef struct {
   unsigned present, critical;
 } TC_X509_crl_extensions;
 
-/* Library-managed index storage. policy describes extension support only. */
+/** Library-managed index storage. policy describes extension support only. */
 typedef struct {
   TC_X509_crl crl;
   TC_X509_crl_extensions extensions;
   TC_TLV_result policy;
 } TC_X509_crl_record;
+/** Lookup state for locating records in a prepared revocation list. */
 typedef struct {
   const TC_X509_crl_record* records;
   size_t count;
@@ -79,7 +85,7 @@ typedef struct {
 } TC_X509_crl_index;
 
 #if TC_ENABLE_X509_CRL_READ || TC_ENABLE_X509_REVOCATION
-/* Read a DER CertificateList and check every revoked entry (RFC 5280
+/** Read a DER CertificateList and check every revoked entry (RFC 5280
  * sections 5.1 and 5.3). Spans borrow the unchanged input. revoked and
  * extensions keep their SEQUENCE wrappers. Read CRL extensions with
  * TC_X509_crl_extensions_read. Signature, freshness and trust checks are
@@ -90,16 +96,16 @@ typedef struct {
  * entry passes.
  * Returns OK with out written. ARGUMENT for NULL limits, work or out, or
  * overlap, with all state unchanged. LIMIT for exhausted limits, frames or
- * work. INVALID for schema failures, including an empty revokedCertificates
- * field and entry extensions outside the CRL version. UNSUPPORTED for an
- * unsupported feature in the encoding. out changes only on OK. Frames and
- * work are provisional on failure. */
+ * work. MORE for a truncated outer SEQUENCE. INVALID for schema failures,
+ * including an empty revokedCertificates field and entry extensions outside
+ * the CRL version. UNSUPPORTED for an unsupported feature in the encoding.
+ * out changes only on OK. Frames and work are provisional on failure. */
 TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
                                size_t* work, TC_X509_crl* out);
 #endif
 
 #if TC_ENABLE_X509_CRL_EXTENSIONS || TC_ENABLE_X509_REVOCATION
-/* Read crl.extensions, or {NULL, 0} when absent (RFC 5280 section 5.2).
+/** Read crl.extensions, or {NULL, 0} when absent (RFC 5280 section 5.2).
  * present and critical use the TC_X509_CRL_EXT masks. Number spans hold
  * INTEGER contents. An unknown critical OID is reported in
  * unknown_critical_oid. All spans borrow the unchanged input. This checks
@@ -120,7 +126,7 @@ TC_TLV_result TC_X509_crl_extensions_read(TC_bytes encoded, const TC_TLV_limits*
 #endif
 
 #if TC_X509_NEEDS_CRL_INDEX
-/* Read count DER CRLs once into caller-owned records and publish them as an
+/** Read count DER CRLs once into caller-owned records and publish them as an
  * index. Each record holds the parsed CRL, its extensions and its extension
  * policy (RFC 5280 section 5.2). A CRL whose policy is INVALID or UNSUPPORTED
  * is indexed with that policy, and the revocation check skips it. limits

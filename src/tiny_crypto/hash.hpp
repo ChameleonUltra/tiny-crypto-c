@@ -92,18 +92,20 @@ struct tc_no_hmac_mac {};
 template <class Traits> struct tc_hmac_mac {
   static const size_t tag_size = Traits::digest_size;
 
-  /* out.capacity is TC_HMAC_MIN_TAG_LEN_FOR(tag_size)..tag_size. A shorter
+  /** out.capacity is TC_HMAC_MIN_TAG_LEN_FOR(tag_size)..tag_size. A shorter
    * capacity keeps the leading bytes of the full tag. */
   TC_CPP_NODISCARD static TC_status mac(bytes key, bytes data, buffer out) noexcept
   {
     return Traits::digest(key, data, out);
   }
+  /** Compute the authentication tag with the selected HMAC key and message. */
   TC_CPP_NODISCARD static TC_status mac(bytes key, bytes data,
                                         uint8_t (&out)[Traits::digest_size]) noexcept
   {
     return mac(key, data, buffer{out, tag_size});
   }
 
+  /** Compute a truncated HMAC tag using the explicit short-tag policy. */
   TC_CPP_NODISCARD static TC_status mac_short_tag(bytes key, bytes data, buffer out) noexcept
   {
     return Traits::digest_short_tag(key, data, out);
@@ -128,12 +130,14 @@ template <class Mac, class Verifier> struct tc_hmac_oneshot : public Mac, public
   };                                                                                               \
   using name = tc_hmac_mac<name##_traits>;
 
-/* Keep the generic wrapper usable with custom combined traits. */
+/** Keep the generic wrapper usable with custom combined traits. */
 template <class Traits> struct tc_hmac_verify {
+  /** Recompute the HMAC and compare the expected tag. Accept the message only on TC_OK. */
   TC_CPP_NODISCARD static TC_status verify(bytes key, bytes data, bytes tag) noexcept
   {
     return Traits::verify(key, data, tag);
   }
+  /** Check a truncated HMAC under the short-tag policy. Fix its length in the protocol. */
   TC_CPP_NODISCARD static TC_status verify_short_tag(bytes key, bytes data, bytes tag) noexcept
   {
     return Traits::verify_short_tag(key, data, tag);
@@ -209,11 +213,13 @@ TINY_CRYPTO_HASH_TRAITS(tc_sha512_traits, TC_SHA512_DIGESTLEN,
 TINY_CRYPTO_HMAC_STREAM_TRAITS(tc_hmac_sha1_traits, SHA1, TC_HMAC_SHA1_ctx, TC_SHA1_DIGESTLEN)
 #endif
 #if TC_HMAC_CAN_GENERATE_ONESHOT(SHA1)
+/** Generate an HMAC. The requested output length selects the number of leading bytes. */
 TINY_CRYPTO_HMAC_ONESHOT(tc_hmac_sha1_mac, SHA1, TC_SHA1_DIGESTLEN)
 #else
 using tc_hmac_sha1_mac = tc_no_hmac_mac;
 #endif
 #if TC_HMAC_CAN_VERIFY(SHA1)
+/** Check an HMAC tag. Use verify_short_tag only for protocols with a fixed short tag. */
 TINY_CRYPTO_HMAC_VERIFY(tc_hmac_sha1_verifier, SHA1, TC_SHA1_DIGESTLEN)
 #else
 using tc_hmac_sha1_verifier = tc_no_hmac_verify;
@@ -223,11 +229,13 @@ TINY_CRYPTO_HMAC_STREAM_TRAITS(tc_hmac_sha224_traits, SHA224, TC_HMAC_SHA224_ctx
                                TC_SHA224_DIGESTLEN)
 #endif
 #if TC_HMAC_CAN_GENERATE_ONESHOT(SHA224)
+/** Generate an HMAC. The requested output length selects the number of leading bytes. */
 TINY_CRYPTO_HMAC_ONESHOT(tc_hmac_sha224_mac, SHA224, TC_SHA224_DIGESTLEN)
 #else
 using tc_hmac_sha224_mac = tc_no_hmac_mac;
 #endif
 #if TC_HMAC_CAN_VERIFY(SHA224)
+/** Check an HMAC tag. Use verify_short_tag only for protocols with a fixed short tag. */
 TINY_CRYPTO_HMAC_VERIFY(tc_hmac_sha224_verifier, SHA224, TC_SHA224_DIGESTLEN)
 #else
 using tc_hmac_sha224_verifier = tc_no_hmac_verify;
@@ -237,11 +245,13 @@ TINY_CRYPTO_HMAC_STREAM_TRAITS(tc_hmac_sha256_traits, SHA256, TC_HMAC_SHA256_ctx
                                TC_SHA256_DIGESTLEN)
 #endif
 #if TC_HMAC_CAN_GENERATE_ONESHOT(SHA256)
+/** Generate an HMAC. The requested output length selects the number of leading bytes. */
 TINY_CRYPTO_HMAC_ONESHOT(tc_hmac_sha256_mac, SHA256, TC_SHA256_DIGESTLEN)
 #else
 using tc_hmac_sha256_mac = tc_no_hmac_mac;
 #endif
 #if TC_HMAC_CAN_VERIFY(SHA256)
+/** Check an HMAC tag. Use verify_short_tag only for protocols with a fixed short tag. */
 TINY_CRYPTO_HMAC_VERIFY(tc_hmac_sha256_verifier, SHA256, TC_SHA256_DIGESTLEN)
 #else
 using tc_hmac_sha256_verifier = tc_no_hmac_verify;
@@ -251,11 +261,13 @@ TINY_CRYPTO_HMAC_STREAM_TRAITS(tc_hmac_sha384_traits, SHA384, TC_HMAC_SHA384_ctx
                                TC_SHA384_DIGESTLEN)
 #endif
 #if TC_HMAC_CAN_GENERATE_ONESHOT(SHA384)
+/** Generate an HMAC. The requested output length selects the number of leading bytes. */
 TINY_CRYPTO_HMAC_ONESHOT(tc_hmac_sha384_mac, SHA384, TC_SHA384_DIGESTLEN)
 #else
 using tc_hmac_sha384_mac = tc_no_hmac_mac;
 #endif
 #if TC_HMAC_CAN_VERIFY(SHA384)
+/** Check an HMAC tag. Use verify_short_tag only for protocols with a fixed short tag. */
 TINY_CRYPTO_HMAC_VERIFY(tc_hmac_sha384_verifier, SHA384, TC_SHA384_DIGESTLEN)
 #else
 using tc_hmac_sha384_verifier = tc_no_hmac_verify;
@@ -265,11 +277,13 @@ TINY_CRYPTO_HMAC_STREAM_TRAITS(tc_hmac_sha512_traits, SHA512, TC_HMAC_SHA512_ctx
                                TC_SHA512_DIGESTLEN)
 #endif
 #if TC_HMAC_CAN_GENERATE_ONESHOT(SHA512)
+/** Generate an HMAC. The requested output length selects the number of leading bytes. */
 TINY_CRYPTO_HMAC_ONESHOT(tc_hmac_sha512_mac, SHA512, TC_SHA512_DIGESTLEN)
 #else
 using tc_hmac_sha512_mac = tc_no_hmac_mac;
 #endif
 #if TC_HMAC_CAN_VERIFY(SHA512)
+/** Check an HMAC tag. Use verify_short_tag only for protocols with a fixed short tag. */
 TINY_CRYPTO_HMAC_VERIFY(tc_hmac_sha512_verifier, SHA512, TC_SHA512_DIGESTLEN)
 #else
 using tc_hmac_sha512_verifier = tc_no_hmac_verify;
@@ -298,7 +312,7 @@ using tc_hmac_sha512_verifier = tc_no_hmac_verify;
     return digest(bytes{data, N}, buffer{out, digest_size});                                       \
   }
 
-/* Streaming hash over its concrete C context. Inputs are borrowed byte spans
+/** Streaming hash over its concrete C context. Inputs are borrowed byte spans
  * and C arrays. The constructor starts a message. finish writes the digest and
  * starts the next message, so one object hashes many messages. The destructor
  * clears the context. A digest buffer must hold exactly digest_size bytes, and
@@ -320,34 +334,40 @@ public:
   basic_hash(basic_hash&&) = delete;
   basic_hash& operator=(basic_hash&&) = delete;
 
+  /** Start a fresh digest, discarding any partial message. */
   TC_CPP_NODISCARD TC_status reset() noexcept
   {
     return Traits::init(&ctx_);
   }
 
+  /** Append another message fragment in order. Keep input separate from the active context. */
   TC_CPP_NODISCARD TC_status update(bytes data) noexcept
   {
     return Traits::update(&ctx_, data);
   }
+  /** Append another message fragment in order. Keep input separate from the active context. */
   template <size_t N> TC_CPP_NODISCARD TC_status update(const uint8_t (&data)[N]) noexcept
   {
     return update(bytes{data, N});
   }
 
+  /** Write the complete digest into an output buffer of the selected length. */
   TC_CPP_NODISCARD TC_status finish(buffer out) noexcept
   {
     if (out.capacity != digest_size)
       return TC_ERROR;
-    TC_status status = Traits::final(&ctx_, out.data);
-    if (status == TC_OK)
-      status = Traits::init(&ctx_);
-    return status;
+    TC_status rc = Traits::final(&ctx_, out.data);
+    if (rc == TC_OK)
+      rc = Traits::init(&ctx_);
+    return rc;
   }
+  /** Write the complete digest into an output buffer of the selected length. */
   TC_CPP_NODISCARD TC_status finish(uint8_t (&out)[Traits::digest_size]) noexcept
   {
     return finish(buffer{out, digest_size});
   }
 
+  /** Compute the digest in one call. The output must hold exactly digest_size bytes. */
   TINY_CRYPTO_HASH_DIGEST_METHODS
 
 private:
@@ -356,7 +376,7 @@ private:
 
 namespace detail {
 
-/* Preserve the combined type and expose only the streaming members here. */
+/** Preserve the combined type and expose only the streaming members here. */
 template <class Traits> class tc_hash_stream_only : private basic_hash<Traits> {
   using base = basic_hash<Traits>;
 
@@ -371,6 +391,7 @@ template <class Traits> class tc_hash_oneshot_only {
 public:
   static const size_t digest_size = Traits::digest_size;
   tc_hash_oneshot_only() = delete;
+  /** Compute the digest in one call. The output must hold exactly digest_size bytes. */
   TINY_CRYPTO_HASH_DIGEST_METHODS
 };
 
@@ -378,7 +399,7 @@ public:
 
 #undef TINY_CRYPTO_HASH_DIGEST_METHODS
 
-/* Streaming HMAC over its concrete C context. The C context records whether
+/** Streaming HMAC over its concrete C context. The C context records whether
  * a key is loaded. A default-constructed object, a failed init and a
  * completed finish all leave it unkeyed, and update and finish then return
  * TC_ERROR until the next successful init. The destructor clears the context.
@@ -397,6 +418,7 @@ public:
   {
     (void)Traits::init(&ctx_, key);
   }
+  /** Begin a keyed message using all N bytes, including any trailing zero. */
   template <size_t N> explicit basic_hmac(const uint8_t (&key)[N]) noexcept
   {
     (void)Traits::init(&ctx_, bytes{key, N});
@@ -409,31 +431,36 @@ public:
   basic_hmac(const basic_hmac&) = delete;
   basic_hmac& operator=(const basic_hmac&) = delete;
 
+  /** Begin an HMAC message with this key. Check TC_OK before supplying message fragments. */
   TC_CPP_NODISCARD TC_status init(bytes key) noexcept
   {
     return Traits::init(&ctx_, key);
   }
+  /** Begin an HMAC message with this key. Check TC_OK before supplying message fragments. */
   template <size_t N> TC_CPP_NODISCARD TC_status init(const uint8_t (&key)[N]) noexcept
   {
     return init(bytes{key, N});
   }
 
+  /** Append another message fragment in order. Keep input separate from the active context. */
   TC_CPP_NODISCARD TC_status update(bytes data) noexcept
   {
     return Traits::update(&ctx_, data);
   }
+  /** Append another message fragment in order. Keep input separate from the active context. */
   template <size_t N> TC_CPP_NODISCARD TC_status update(const uint8_t (&data)[N]) noexcept
   {
     return update(bytes{data, N});
   }
 
-  /* out.capacity must equal tag_size. finish consumes the key. */
+  /** out.capacity must equal tag_size. finish consumes the key. */
   TC_CPP_NODISCARD TC_status finish(buffer out) noexcept
   {
     if (out.capacity != tag_size)
       return TC_ERROR;
     return Traits::final(&ctx_, out.data);
   }
+  /** Write the complete authentication tag into an output buffer of the selected length. */
   TC_CPP_NODISCARD TC_status finish(uint8_t (&out)[Traits::digest_size]) noexcept
   {
     return finish(buffer{out, tag_size});

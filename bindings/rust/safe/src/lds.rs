@@ -70,7 +70,9 @@ impl GroupNumber {
 /// The security object version and its optional version strings.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Version<'input> {
+    /// LDS Security Object without version information.
     V0,
+    /// LDS Security Object carrying version information.
     V1 {
         /// The four decimal digits of the LDS version.
         lds: &'input str,
@@ -113,7 +115,7 @@ impl<'input> SecurityObject<'input> {
         work: &mut WorkBudget,
     ) -> Result<Self, Error> {
         let mut raw = MaybeUninit::uninit();
-        // Exclusive scratch and output borrows keep the native inputs disjoint.
+        // SAFETY: Exclusive scratch and output borrows keep the native inputs disjoint.
         let native = unsafe {
             status(ffi::TC_LDS_read_content(
                 span(octets),
@@ -143,6 +145,7 @@ impl<'input> SecurityObject<'input> {
         self.encoded
     }
 
+    /// Version number encoded in the LDS Security Object.
     pub const fn version(&self) -> Version<'input> {
         self.version
     }
@@ -171,7 +174,7 @@ impl<'input> SecurityObject<'input> {
         work: &mut WorkBudget,
     ) -> Result<Option<&'input [u8]>, Error> {
         let mut digest = MaybeUninit::uninit();
-        // The lookup borrows the validated object and writes the digest span on success.
+        // SAFETY: The lookup borrows the validated object and writes the digest span on success.
         let result = unsafe {
             ffi::TC_LDS_hash_find(
                 &self.native,
@@ -186,6 +189,7 @@ impl<'input> SecurityObject<'input> {
             return Ok(None);
         }
         status(result)?;
+        // SAFETY: Only a successful lookup initializes the span. Check its range before slicing.
         borrowed_span(self.encoded, unsafe { digest.assume_init() }).map(Some)
     }
 
@@ -201,7 +205,7 @@ impl<'input> SecurityObject<'input> {
         work: &mut WorkBudget,
     ) -> Result<Option<bool>, Error> {
         let mut matched = 0;
-        // The part descriptors keep their immutable byte slices alive for this call.
+        // SAFETY: The part descriptors keep their immutable byte slices alive for this call.
         let result = unsafe {
             ffi::TC_LDS_hash_check(
                 &self.native,
@@ -240,7 +244,7 @@ impl<'input> SecurityObject<'input> {
         ) -> ffi::TC_TLV_result,
     ) -> Result<Self, Error> {
         let mut output = MaybeUninit::uninit();
-        // The decoder initializes the object on success and retains no scratch pointer.
+        // SAFETY: The decoder initializes the object on success and retains no scratch pointer.
         let native = unsafe {
             status(parse(
                 span(input),

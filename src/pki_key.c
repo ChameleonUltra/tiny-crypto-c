@@ -82,7 +82,7 @@ TC_TLV_result tc_pki_pss_read_profile(TC_bytes encoded, TC_TLV_profile profile,
   parsed.mgf_hash = parsed.hash;
   parsed.salt_length = (TC_bytes){&default_salt, 1};
   if (tree)
-    result = tc_pki_tree_open(encoded, 0x30, profile, bounds, tree, &reader);
+    result = tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, profile, bounds, tree, &reader);
   else {
     result = tc_der_sequence(encoded, &contents);
     if (result == TC_TLV_OK)

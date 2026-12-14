@@ -57,7 +57,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="tiny-crypto-rfc6979-") as td:
         fixture = Path(td) / "rfc6979.txt"
         fixture.write_text("\n".join(lines) + "\n", encoding="ascii")
-        run_reader([args.reader, "--rfc6979-vectors", fixture, "/ec/rfc6979/vectors"])
+        run_reader([args.reader, "--rfc6979-vectors", fixture], expected_records=len(lines))
     print(f"Checked all {len(lines)} RFC 6979 Appendix A P-192/P-256/P-384/P-521 vectors")
 
 

@@ -61,6 +61,7 @@ fn cmac_tag_length(length: usize, min: usize, max: usize, short: bool) -> Result
 macro_rules! cmac_width {
     ($name:ident, $bytes:literal, $tag_bytes:literal, $oneshot:literal, $stream:literal, $verify:literal) => {
         #[cfg(any(tc_capability = $oneshot, tc_capability = $stream, tc_capability = $verify))]
+        /// Key for computing and verifying message authentication codes.
         pub type $name = Key<$bytes>;
 
         #[cfg(any(tc_capability = $oneshot, tc_capability = $stream, tc_capability = $verify))]

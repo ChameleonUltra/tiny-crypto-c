@@ -26,18 +26,29 @@ namespace tiny_crypto {
   }
 
 #if TC_SSKDF_PUBLIC(SHA1)
+/** SP 800-56C Rev. 2 section 4.1 one-step KDF with H(x) = hash(x) (Option 1). Block i is
+ * hash([i]_32 || Z || FixedInfo) for i = 1..n, and the output is the leftmost
+ * output.capacity bytes of the concatenated blocks. */
 TINY_CRYPTO_SSKDF_FAMILY(sskdf_sha1, SHA1)
 #endif
 #if TC_SSKDF_PUBLIC(SHA224)
+/** Derive output.capacity bytes with SHA224 from the shared secret and count ordered
+ * information spans. Keep output disjoint from inputs. */
 TINY_CRYPTO_SSKDF_FAMILY(sskdf_sha224, SHA224)
 #endif
 #if TC_SSKDF_PUBLIC(SHA256)
+/** Derive output.capacity bytes with SHA256 from the shared secret and count ordered
+ * information spans. Keep output disjoint from inputs. */
 TINY_CRYPTO_SSKDF_FAMILY(sskdf_sha256, SHA256)
 #endif
 #if TC_SSKDF_PUBLIC(SHA384)
+/** Derive output.capacity bytes with SHA384 from the shared secret and count ordered
+ * information spans. Keep output disjoint from inputs. */
 TINY_CRYPTO_SSKDF_FAMILY(sskdf_sha384, SHA384)
 #endif
 #if TC_SSKDF_PUBLIC(SHA512)
+/** Derive output.capacity bytes with SHA512 from the shared secret and count ordered
+ * information spans. Keep output disjoint from inputs. */
 TINY_CRYPTO_SSKDF_FAMILY(sskdf_sha512, SHA512)
 #endif
 

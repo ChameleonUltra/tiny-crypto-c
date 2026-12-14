@@ -6,10 +6,18 @@ for a macro is TINY_CRYPTO_ followed by the macro name without TC_, so tools
 map macros to options with option_name() and need no lookup table.
 """
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "cmake" / "features.json"
+
+
+def config_text():
+    """Read rule sections in config.h order for source and documentation checks."""
+    public = ROOT / "src" / "tiny_crypto"
+    return re.sub(r'^#include "(config_\w+\.h)"$', lambda m: (public / m[1]).read_text(),
+                  (public / "config.h").read_text(), flags=re.M)
 
 
 def load():
@@ -39,7 +47,11 @@ def is_switch(feature):
 def cmake_definition(macro, value):
     """Return the -D argument that selects a resolved macro value."""
     feature = features()[macro]
-    if is_switch(feature):
+    if feature.get("value_set") == "byte_count":
+        if not re.fullmatch(r"0|[1-9][0-9]*", value) or int(value) > 0xffffffff:
+            raise ValueError(f"{macro} expects a decimal byte count")
+        choice = value
+    elif is_switch(feature):
         if value not in ("0", "1"):
             raise ValueError("%s must be 0 or 1, not %s" % (macro, value))
         choice = "ON" if value == "1" else "OFF"

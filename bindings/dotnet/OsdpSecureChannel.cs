@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
 
-namespace OpenPhysical.TinyCrypto;
+namespace OpenPhysical.TinyCryptoNet;
 
 /// <summary>Selects the base key for an OSDP Secure Channel.</summary>
 public enum OsdpKeySource : uint

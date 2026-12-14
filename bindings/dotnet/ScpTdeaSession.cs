@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
 
-namespace OpenPhysical.TinyCrypto;
+namespace OpenPhysical.TinyCryptoNet;
 
 /// <summary>Selects a GlobalPlatform secure channel protocol using two-key TDEA.</summary>
 public enum ScpTdeaProtocol : uint
@@ -108,6 +108,69 @@ public sealed class ScpTdeaException : InvalidOperationException
     public int Status { get; }
 }
 
+/// <summary>Identifies the sender of a secure channel authentication proof.</summary>
+public enum ScpProof : uint
+{
+    /// <summary>The host generated the proof.</summary>
+    Host = 1,
+    /// <summary>The card generated the proof.</summary>
+    Card = 2,
+}
+
+/// <summary>Owns standalone SCP01 or SCP02 session keys. Dispose after checking the proofs.</summary>
+public sealed class ScpTdeaKeys : IDisposable
+{
+    private readonly object gate = new();
+    private readonly NativeWorkspaceStorage storage;
+
+    private ScpTdeaKeys(NativeWorkspaceStorage storage) => this.storage = storage;
+
+    /// <summary>Derives SCP01 keys from the challenges or SCP02 keys from the counter.</summary>
+    /// <param name="configuration">Protocol, implementation and static keys.</param>
+    /// <param name="challenges">Challenge and counter data from the same exchange.</param>
+    /// <returns>Derived session keys. Dispose after the final proof check.</returns>
+    public static ScpTdeaKeys Derive(ScpTdeaConfiguration configuration, ScpTdeaChallenges challenges) =>
+        new(NativeScpTdea.Initialize(configuration, challenges, card: false, keysOnly: true));
+
+    /// <summary>Returns the eight-byte authentication proof for the given sender.</summary>
+    /// <param name="sender">Host or card whose cryptogram is being computed or checked.</param>
+    /// <param name="challenges">Challenge and counter data from the same exchange.</param>
+    /// <returns>Eight-byte proof for the selected party.</returns>
+    /// <exception cref="ObjectDisposedException">The session keys have been disposed.</exception>
+    public byte[] Cryptogram(ScpProof sender, ScpTdeaChallenges challenges)
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(storage.IsClosed, this);
+            byte[] result = new byte[8];
+            NativeScpTdea.Proof(storage, sender, challenges, default, result);
+            return result;
+        }
+    }
+
+    /// <summary>Checks the sender's proof. A mismatch raises ScpTdeaException.</summary>
+    /// <param name="sender">Host or card whose cryptogram is being computed or checked.</param>
+    /// <param name="challenges">Challenge and counter data from the same exchange.</param>
+    /// <param name="proof">Cryptogram received from the indicated sender.</param>
+    /// <exception cref="ScpTdeaException">The peer proof does not match the supplied challenges.</exception>
+    /// <exception cref="ObjectDisposedException">The session keys have been disposed.</exception>
+    public void Verify(ScpProof sender, ScpTdeaChallenges challenges, ReadOnlySpan<byte> proof)
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(storage.IsClosed, this);
+            NativeScpTdea.Proof(storage, sender, challenges, proof, default);
+        }
+    }
+
+    /// <summary>Wipes the keys and releases their storage.</summary>
+    public void Dispose()
+    {
+        lock (gate)
+            storage.Dispose();
+    }
+}
+
 /// <summary>Owns an SCP01 or SCP02 session. Dispose it when the secure channel ends.</summary>
 /// <remarks>Calls are serialized per session. Keep each input and output span disjoint.</remarks>
 public sealed class ScpTdeaSession : IDisposable
@@ -121,6 +184,13 @@ public sealed class ScpTdeaSession : IDisposable
     /// <param name="protocol">The secure channel protocol to query.</param>
     /// <returns>Whether storage is available for the protocol.</returns>
     public static bool Supports(ScpTdeaProtocol protocol) => NativeScpTdea.Supports(protocol);
+
+    /// <summary>Check the card's implementation byte for this protocol.</summary>
+    /// <param name="protocol">SCP01 or SCP02 as selected by the card.</param>
+    /// <param name="implementation">Card’s implementation option byte.</param>
+    /// <returns>True if the installed library supports this implementation option.</returns>
+    public static bool SupportsImplementation(ScpTdeaProtocol protocol, byte implementation) =>
+        NativeScpTdea.SupportsImplementation(protocol, implementation);
 
     /// <summary>Derives the card challenge for an SCP02 implementation that uses pseudorandom challenges.</summary>
     /// <param name="commandMacKey">The 16-byte command MAC key for the challenge.</param>
@@ -302,6 +372,13 @@ public sealed class ScpTdeaSession : IDisposable
     {
         lock (gate)
             NativeScpTdea.FinishResponseMac(Storage(), command, statusWord, received);
+    }
+
+    /// <summary>Wipes session keys and rejects further messages.</summary>
+    public void Abort()
+    {
+        lock (gate)
+            NativeScpTdea.Abort(Storage());
     }
 
     /// <summary>Wipes the session keys and scratch storage and releases the allocation.</summary>

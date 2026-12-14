@@ -116,7 +116,7 @@ TC_TLV_result tc_pki_tree_algorithm(TC_bytes input, TC_TLV_profile profile,
   TC_TLV_result result;
   if (!out)
     return TC_TLV_ARGUMENT;
-  result = tc_pki_tree_oid_value(input, 0x30, profile, limits, workspace, &parsed);
+  result = tc_pki_tree_oid_value(input, TC_ASN1_SEQUENCE, profile, limits, workspace, &parsed);
   if (result != TC_TLV_OK)
     return result;
   *out = (TC_DER_algorithm){parsed.oid, parsed.value};

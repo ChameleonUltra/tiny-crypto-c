@@ -4,17 +4,22 @@
 use crate::optional_borrowed_span;
 use crate::tlv::{Frames, Limits};
 use crate::x509::{AlgorithmIdentifier, UtcTime};
-use crate::{borrowed_span, span, status, Error};
+use crate::{borrowed_span, read_status, span, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 /// An OCSP responder's protocol error code. It carries no certificate status.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ResponseError {
+    /// The responder rejected the request syntax.
     MalformedRequest,
+    /// The responder encountered an internal error.
     InternalError,
+    /// The responder asked the caller to try again later.
     TryLater,
+    /// The responder requires a signed request.
     SignatureRequired,
+    /// The responder refused to answer the request.
     Unauthorized,
 }
 
@@ -34,11 +39,15 @@ pub struct BasicResponse<'der> {
     pub signed_bytes: &'der [u8],
     /// Byte-aligned signature payload.
     pub signature: &'der [u8],
+    /// Algorithm identifier for the signature, including any parameters.
     pub signature_algorithm: AlgorithmIdentifier<'der>,
+    /// Identifier used to locate the responder's signing key.
     pub responder: ResponderId<'der>,
+    /// Time the responder signed the OCSP response.
     pub produced_at: UtcTime,
     /// Complete SEQUENCE of SingleResponse records.
     pub responses: &'der [u8],
+    /// Number of SingleResponse records in the OCSP response.
     pub response_count: usize,
     /// Complete SEQUENCE of embedded certificates, if supplied.
     pub certificates: Option<&'der [u8]>,
@@ -49,7 +58,9 @@ pub struct BasicResponse<'der> {
 /// Outer OCSP response. Success indicates the presence of signed data.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Response<'der> {
+    /// Parsed BasicOCSPResponse. Verify the signature and freshness before use.
     Basic(BasicResponse<'der>),
+    /// Responder reported an error instead of returning a signed answer.
     Unsuccessful(ResponseError),
 }
 
@@ -59,6 +70,7 @@ pub enum Response<'der> {
 /// level. The result borrows `encoded`. You can reuse `frames` after the
 /// call. Verify the signature and responder authorization, match the
 /// certificate, and check freshness before relying on a response.
+/// A truncated outer sequence returns [Error::Truncated].
 ///
 /// ```
 /// use tiny_crypto_rust::{tlv::{Frames, Limits}, x509::ocsp::{read_response, Response, ResponseError}};
@@ -76,8 +88,8 @@ pub fn read_response<'der, const DEPTH: usize>(
     work: &mut usize,
 ) -> Result<Response<'der>, Error> {
     let mut output = MaybeUninit::uninit();
-    // Frames, work, and output each have exclusive storage for this call.
-    status(unsafe {
+    // SAFETY: Frames, work, and output each have exclusive storage for this call.
+    read_status(unsafe {
         sys::TC_X509_ocsp_response_read(
             span(encoded),
             &limits.into(),
@@ -87,6 +99,7 @@ pub fn read_response<'der, const DEPTH: usize>(
             output.as_mut_ptr(),
         )
     })?;
+    // SAFETY: Successful parsing filled the response descriptor and its status code.
     let native = unsafe { output.assume_init() };
     let error = match native.code {
         sys::TC_X509_ocsp_response_code_TC_X509_OCSP_SUCCESSFUL => {

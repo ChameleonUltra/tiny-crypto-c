@@ -5,10 +5,10 @@
  * certificate a card check may query for revocation (RFC 5280 section
  * 5.3.3). */
 #include <tiny_crypto/piv_card_check.h>
-#if TC_ENABLE_PIV_CARD_CHECK
+#if TC_PIV_NEEDS_CARD_CRL_TARGETS
 #include "pki_internal.h"
 #include "internal.h"
-#include "piv_card_check_internal.h"
+#include "piv_card_objects_internal.h"
 #include "piv_certificate_internal.h"
 #include "piv_cbeff_internal.h"
 #include "piv_security_internal.h"
@@ -17,7 +17,6 @@
 #include <tiny_crypto/cms.h>
 #include <tiny_crypto/piv_chuid.h>
 #include <tiny_crypto/piv_cms.h>
-#include <string.h>
 
 enum { CERTIFICATE_TAG = 0x30 };
 
@@ -31,11 +30,6 @@ typedef struct {
   size_t certificate_used;
   TC_PIV_result result;
 } target_list;
-
-static int span_equal(TC_bytes a, TC_bytes b)
-{
-  return a.length == b.length && (!a.length || !memcmp(a.data, b.data, a.length));
-}
 
 static int charge(target_list* list, size_t units)
 {
@@ -67,8 +61,8 @@ static void certificate_add(target_list* list, TC_bytes encoded)
     return;
   const TC_X509_crl_target target = {certificate.serial, certificate.issuer};
   for (size_t i = 0; i < list->count; ++i)
-    if (span_equal(list->targets[i].serial, target.serial) &&
-        span_equal(list->targets[i].issuer, target.issuer))
+    if (tc_pki_equal(list->targets[i].serial, target.serial) &&
+        tc_pki_equal(list->targets[i].issuer, target.issuer))
       return;
   if (list->count == list->capacity) {
     list->result = TC_PIV_LIMIT;

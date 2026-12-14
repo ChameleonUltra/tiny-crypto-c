@@ -7,7 +7,7 @@
 #ifndef TINY_CRYPTO_SNAPSHOT_H_
 #define TINY_CRYPTO_SNAPSHOT_H_
 
-/* Lifecycle of one store slot. Store functions change the state while the
+/** Lifecycle of one store slot. Store functions change the state while the
  * caller holds the application's lock.
  *
  * FREE      Unused. prepare copies a payload in and moves to PREPARED.

@@ -14,6 +14,25 @@ import benchmark_report as report
 
 
 class ResourceTests(unittest.TestCase):
+    def test_cortex_m4_costs_cover_every_mode(self):
+        import sbox_benchmark
+        counts = {cipher: {mode: 100 for mode in modes}
+                  for cipher, modes in sbox_benchmark.MODES.items()}
+        rows = sbox_benchmark.rows(counts)
+        self.assertEqual(len(rows), 7)
+        for cipher, modes in sbox_benchmark.MODES.items():
+            for mode in modes:
+                option = f"`-DTINY_CRYPTO_{cipher}_SBOX_MODE={mode}`"
+                self.assertEqual(sum(option in row for row in rows), 1, option)
+        self.assertIn("## Speed by S-box mode", report.render(self.fixture()))
+        for invalid in (0, -1, True, 1.5, 100.0, None, 1 << 64):
+            counts["AES"]["runtime-words"] = invalid
+            with self.assertRaises(ValueError):
+                sbox_benchmark.rows(counts)
+        del counts["AES"]["runtime-words"]
+        with self.assertRaises(ValueError):
+            sbox_benchmark.rows(counts)
+
     def test_stack_frame_bounds(self):
         self.assertEqual(report.stack_frame_size("x.c:1:1:f\t32\tstatic"), 32)
         self.assertEqual(report.stack_frame_size("x.c:1:1:f\t48\tdynamic,bounded"), 48)

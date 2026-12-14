@@ -56,9 +56,9 @@ static inline int tc_rsa_exponent_fips(const uint8_t* exponent, size_t length)
 }
 
 /* Check the two-prime component equations and the FIPS 186-5 A.1.1 key
- * criteria: n = p q with distinct odd p, q of half the modulus width;
- * sqrt(2) 2^(k-1) <= p, q for k = nlen/2; |p - q| > 2^(k-100);
- * 2^k < d < LCM(p-1, q-1); and e d = 1 mod LCM(p-1, q-1). exponent_policy
+ * criteria for n = p q with distinct odd p and q of width k = nlen/2.
+ * Require sqrt(2) 2^(k-1) <= p, q and |p - q| > 2^(k-100). Also check
+ * 2^k < d < LCM(p-1, q-1) and e d = 1 mod LCM(p-1, q-1). exponent_policy
  * selects the e range. Primality testing is separate. The key passed its
  * entry checks, and its magnitudes fit length bytes. All ranges and work are
  * disjoint. Scratch has 12n limbs and is wiped after use. Arithmetic on

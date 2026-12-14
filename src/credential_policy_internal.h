@@ -29,10 +29,10 @@ TC_TLV_result tc_credential_signer_read(TC_bytes certificate, const TC_TLV_limit
 /* Configure policy for a parsed content signer in one extension pass. When
  * policy->purpose is empty, or the card is TWIC, the first content-signing EKU
  * in the signer becomes the purpose. purpose_oids selects the content-signing
- * OIDs matched. PIV cards require id-fpki-common-piv-contentSigning; PIV-I
+ * OIDs matched. PIV cards require id-fpki-common-piv-contentSigning. PIV-I
  * cards require id-fpki-certpcy-pivi-contentSigning or
  * id-fpki-common-pivi-contentSigning unless policy->initial_policies is already
- * supplied; PIV, PIV-I, and CIV reject signers that expire before
+ * supplied. PIV, PIV-I, and CIV reject signers that expire before
  * card_expiration when it is non-NULL. Every profile requires digitalSignature
  * keyUsage and a present EKU with anyExtendedKeyUsage inhibited.
  *

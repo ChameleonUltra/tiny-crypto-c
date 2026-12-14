@@ -355,7 +355,7 @@ static TC_TLV_result certificate_policies(const TC_X509_extension_summary* exten
     const TC_bytes value = extensions->values[TC_X509_SUMMARY_POLICY_MAPPINGS];
     TC_TLV_reader mappings;
     TC_X509_policy_mapping mapping;
-    /* Reject critical policyMappings on non-CA targets; a CA certificate
+    /* Reject critical policyMappings on non-CA targets. A CA certificate
      * validated as a CRL signer may legitimately mark policyMappings critical
      * (RFC 5280 section 4.2.1.5). */
     if (target && tc_x509_summary_critical(extensions, TC_X509_SUMMARY_POLICY_MAPPINGS) &&
@@ -566,8 +566,7 @@ static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, 
     result = tc_x509_basic_constraints_read(value, limits, &basic);
     if (result != TC_TLV_OK)
       return result;
-    if (basic.has_path_length &&
-        (!anchor->has_path_len || (trust_anchor_info && anchor->path_len > basic.path_length)))
+    if (basic.has_path_length && (!anchor->has_path_len || anchor->path_len > basic.path_length))
       *applied = 0;
     return TC_TLV_OK;
   }

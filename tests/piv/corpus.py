@@ -83,6 +83,39 @@ def message_digest(cms):
     return value[4:4 + value[3]]
 
 
+# Both BLACKLIST filenames are CMS envelopes. Their embedded content types
+# distinguish the defect list and blacklist. Check framing and fixture identity.
+EID_LISTS = {
+    "MASTERLIST_ECARD_CSCA_1.DER": ("678108010102", "MASTERLIST"),
+    "BLACKLIST_ECARD_DS_1.DER": ("04007f0007030105", "DEFECTLIST"),
+    "BLACKLIST_ECARD_EIDCARDS_TERM_1_X.DER": ("04007f0007030202", "BLACKLIST"),
+}
+
+
+def check_eid_list(path, parsed):
+    oid, kind = EID_LISTS[path.name]
+    signer = path.parent / f"CERT_ECARD_CSCA_1_{kind}_SIGNER.DER"
+    if (parsed["content_type"] != oid or int(parsed["signers"]) <= 2 or
+            fields_of(bytes.fromhex(parsed["certificate_set"])) != {0xa0: signer.read_bytes()}):
+        raise AssertionError(f"{path}: unexpected CMS list type or certificate set")
+    content = fields_of(bytes.fromhex(parsed["content"]))[0x04]
+    sequence = fields_of(content)[0x30]
+    if kind == "MASTERLIST":
+        csca = path.parent / "CERT_ECARD_CSCA_1.DER"
+        if fields_of(sequence) != {0x02: b"\x00", 0x31: csca.read_bytes()}:
+            raise AssertionError(f"{path}: unexpected master list version or CSCA certificate")
+
+
+def read_bundle(reader, path, raw, directory):
+    match = re.search(rb"-----BEGIN PKCS7-----\s*(.*?)\s*-----END PKCS7-----", raw, re.S)
+    target = path
+    if match:
+        target = Path(directory) / (path.name + ".der")
+        target.write_bytes(base64.b64decode(re.sub(rb"\s", b"", match.group(1)), validate=True))
+    output = subprocess.check_output([str(reader), "cms-bundle", str(target)], text=True)
+    return dict(line.split("=", 1) for line in output.splitlines())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", required=True, type=Path)
@@ -103,7 +136,7 @@ def main():
                     raise AssertionError(f"{path}: {name}")
             answers += 1
         count += 1
-    if count < 10 or answers < 9:
+    if (count, answers) != (19, 9):
         raise AssertionError(f"Incomplete CVC corpus: {count} files, {answers} answers")
     print(f"Checked {count} CVCs, {answers} field answers, and every truncated prefix")
     count = rejected = digests = buffer_lengths = strict = 0
@@ -141,15 +174,18 @@ def main():
         if bytes.fromhex(fields["signed_content_0"] + fields["signed_content_1"]) != signed:
             raise AssertionError(f"{path}: signed_content")
         digest = message_digest(expected[0x3e])
-        if digest and any(hashlib.new(name, signed).digest() == digest
-                          for name in ("sha256", "sha384")):
+        matches = any(hashlib.new(name, signed).digest() == digest for name in ("sha256", "sha384"))
+        tampered = path.relative_to(args.corpus).as_posix() == "icam_cards/04_Tampered_CHUID/8_CHUID_Object.bin"
+        if digest is None or matches == tampered:
+            raise AssertionError(f"{path}: CHUID messageDigest match={matches}")
+        if matches:
             digests += 1
             buffer_lengths += 0xee in expected
         count += 1
-    if count < 50:
-        raise AssertionError(f"Incomplete CHUID corpus: {count} objects")
-    if digests < 50 or buffer_lengths < 2:
-        raise AssertionError(f"Too few CHUID digest matches: {digests}, {buffer_lengths} with EE")
+    if (count, strict, rejected) != (70, 11, 0):
+        raise AssertionError(f"CHUID counts changed: {count} objects, {strict} strict, {rejected} rejected")
+    if (digests, buffer_lengths) != (69, 2):
+        raise AssertionError(f"CHUID digest matches changed: {digests}, {buffer_lengths} with EE")
     print(f"Checked {count} CHUIDs: {count - rejected} SP 800-73-4 objects with every truncated prefix, "
           f"{strict} SP 800-73-5 PIV objects, "
           f"{rejected} rejected for field layout or empty signatures, "
@@ -177,34 +213,41 @@ def main():
                 raise AssertionError(f"{rel}: discovery returned {result.returncode}: {result.stderr!r}")
             discovery_rejected += result.returncode == SCHEMA_REJECTED
             discovery_count += 1
-    if printed_count < 65 or ccc_count < 55 or discovery_count < 56 or discovery_rejected != 2:
+    if (printed_count, ccc_count, discovery_count, discovery_rejected) != (65, 55, 56, 2):
         raise AssertionError(
             f"Incomplete PIV object corpus: printed={printed_count} ccc={ccc_count} "
             f"discovery={discovery_count} rejected={discovery_rejected}")
     print(f"Checked {printed_count} Printed Information, {ccc_count} CCC, and "
           f"{discovery_count} Discovery objects ({discovery_rejected} expected rejections)")
 
-    # Exercise real-world CMS SignedData certificate bundles (DoD .p7b, FPKI .p7c, eID CSCA MasterList).
+    # Exercise certificate bags, empty SignedData objects and the eID lists.
     x509_root = args.corpus.parent / "x509"
     cms_bundles = sorted(
         list((x509_root / "dod").glob("*.p7b")) +
         list((x509_root / "fpki").glob("*.p7c")) +
-        [x509_root / "eid_testbeds/csca/MASTERLIST_ECARD_CSCA_1.DER"])
-    if len(cms_bundles) < 11:
+        list((x509_root / "icam/ca").rglob("*.p7[bc]")) +
+        list((args.corpus / "twic_ca").glob("*.p7c")) +
+        [x509_root / "eid_testbeds/csca" / name for name in EID_LISTS])
+    # Eight ICAM distribution points publish the same empty certificate bag.
+    empty_bag = bytes.fromhex("302306092a864886f70d010702a01630140201013100300b06092a864886f70d0107013100")
+    empty_count = 0
+    if len(cms_bundles) != 98 + len(EID_LISTS):
         raise AssertionError(f"Incomplete CMS bundle corpus: {len(cms_bundles)}")
     with tempfile.TemporaryDirectory(prefix="tiny-crypto-cms-bundles-") as td:
         for path in cms_bundles:
             raw = path.read_bytes()
-            match = re.search(rb"-----BEGIN PKCS7-----\s*(.*?)\s*-----END PKCS7-----", raw, re.S)
-            target = path
-            if match:
-                target = Path(td) / (path.name + ".der")
-                target.write_bytes(base64.b64decode(re.sub(rb"\s", b"", match.group(1)), validate=True))
-            output = subprocess.check_output([str(args.reader), "cms-bundle", str(target)], text=True)
-            parsed = dict(line.split("=", 1) for line in output.splitlines())
-            if int(parsed["certificates"]) == 0:
+            parsed = read_bundle(args.reader, path, raw, td)
+            if path.name in EID_LISTS:
+                check_eid_list(path, parsed)
+            elif raw == empty_bag:
+                if parsed != {"certificates": "0", "signers": "2"}:
+                    raise AssertionError(f"{path}: expected absent certificates and empty signer SET")
+                empty_count += 1
+            elif int(parsed["certificates"]) == 0:
                 raise AssertionError(f"{path}: expected non-empty certificates set")
-    print(f"Checked {len(cms_bundles)} real-world CMS SignedData bundles")
+    if empty_count != 8:
+        raise AssertionError(f"Expected eight empty ICAM bundles, got {empty_count}")
+    print(f"Checked {len(cms_bundles)} CMS SignedData bundles including {empty_count} empty bags")
 
 
 if __name__ == "__main__":

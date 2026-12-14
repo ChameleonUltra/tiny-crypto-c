@@ -2,7 +2,7 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# ESP32-P4 and PIV targets
+# ESP-IDF components, signed updates and ESP32-P4 builds
 
 The ESP-IDF port builds the library as a component. Select an [application target](targets.md)
 such as `piv` or `twic` with `TINY_CRYPTO_TARGET`, and any resource profile.

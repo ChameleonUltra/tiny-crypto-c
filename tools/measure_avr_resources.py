@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -463,6 +464,20 @@ def unit_flash(directory, elf, units):
     return total
 
 
+def check_sbox_tables(profile, linked):
+    # The two DES probes exercise both backends. Other probes use the defaults.
+    fast = {f"SP{i}" for i in range(1, 9)}
+    algebraic = {"des_sbox_anf", "des_sbox_output_masks"}
+    forbidden = {"sbox", "rsbox", "sbox_ready", "TC_AES_init_sbox"}
+    forbidden.update(algebraic if profile == "des_fast" else fast)
+    required = {"des_fast": fast, "des_constant_time": algebraic}.get(profile, set())
+    unexpected = linked & forbidden
+    missing = required - linked
+    if unexpected or missing:
+        raise RuntimeError(f"{profile} S-box symbols: unexpected {sorted(unexpected)}, "
+                           f"missing {sorted(missing)}")
+
+
 def measure(directory, definitions, body, entry, mcu, types=None, units=None, example=None):
     flags = BASE + ["-mmcu=" + mcu] + ["-D" + item for item in definitions]
     frames, edges, objects, unknown_indirect = {}, {}, [], []
@@ -530,6 +545,7 @@ def measure(directory, definitions, body, entry, mcu, types=None, units=None, ex
     # A descriptor call reaches only callbacks that survive --gc-sections.
     linked = {normalize(line.split()[-1]) for line in run([NM, str(elf)]).splitlines()
               if line.strip()}
+    check_sbox_tables(directory.name, linked)
     block_targets = block_cipher_callbacks() & all_address_taken & linked
     hash_targets = hash_descriptor_callbacks() & set(frames)
     security_targets = piv_security_callbacks(linked)
@@ -671,6 +687,8 @@ def write_budgets(report, budgets):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--elf-dir", type=Path,
+                        help="save each measured ELF as PROFILE.elf for disassembly")
     parser.add_argument("--check", type=Path)
     parser.add_argument("--allow-compiler-mismatch", action="store_true",
                         help="check against budgets from another avr-gcc major")
@@ -680,6 +698,8 @@ def main():
     banner = run([CC, "--version"]).splitlines()[0]
     report = {"compiler": banner, "avr_gcc_version": compiler_version(banner),
               "stack_scope": __doc__, "profiles": {}}
+    if args.elf_dir:
+        args.elf_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temporary:
         for name, (definitions, body, entry) in PROFILES.items():
             directory = Path(temporary) / name
@@ -688,6 +708,8 @@ def main():
                                                PROFILE_MCU.get(name, DEFAULT_MCU),
                                                TYPE_SIZES.get(name), UNIT_FLASH.get(name),
                                                EXAMPLE_SOURCES.get(name))
+            if args.elf_dir:
+                shutil.copyfile(directory / "profile.elf", args.elf_dir / f"{name}.elf")
     if args.check:
         check_budgets(report, json.loads(args.check.read_text()),
                       allow_mismatch=args.allow_compiler_mismatch)

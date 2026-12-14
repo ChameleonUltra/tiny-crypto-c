@@ -24,7 +24,7 @@ extern "C" {
   (TC_RSA_VERIFY_V15_MASK | TC_RSA_PSS_VERIFY_MASK |                                               \
    (TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0))
 
-/* Scratch and work reservation for the native provider. ec and rsa are
+/** Scratch and work reservation for the native provider. ec and rsa are
  * caller-owned. Either may be NULL when its algorithm is unused. Size rsa
  * with TC_RSA_VERIFY_WORKSPACE_WORDS for the largest accepted modulus.
  * signature_work is charged from the shared size_t budget for each crypto
@@ -37,7 +37,7 @@ typedef struct {
 } TC_X509_native_workspace;
 
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
-/* Return a provider for TC_X509_signature_verify, the message and digest
+/** Return a provider for TC_X509_signature_verify, the message and digest
  * verifiers and path validation. It verifies ECDSA with DER ECDSA-Sig-Value
  * signatures (RFC 5758 section 3.2, FIPS 186-5 section 6.4.2) and RSA PKCS #1
  * v1.5 and PSS (RFC 8017 sections 8.2.2 and 8.1.2, RFC 4055 section 3). The

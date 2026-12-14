@@ -16,6 +16,10 @@ CRATE = json.dumps(str(ROOT / "bindings/rust/safe"))
 
 def package(root, name, dependencies, source, binary=False):
     root.mkdir()
+    if binary:
+        # Start each offline app with the registry versions fetched by CI.
+        # Cargo adds the temporary path packages on its first invocation.
+        (root / "Cargo.lock").write_bytes((ROOT / "Cargo.lock").read_bytes())
     (root / "Cargo.toml").write_text(
         f'[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2021"\n'
         f'[dependencies]\n{dependencies}\n',
@@ -25,31 +29,92 @@ def package(root, name, dependencies, source, binary=False):
     (directory / ("main.rs" if binary else "lib.rs")).write_text(source)
 
 
+def check_piv_cite_test_oids(root):
+    app = root / "piv-policy"
+    package(
+        app, "piv-policy", f'tiny-crypto-rust = {{ path = {CRATE} }}',
+        """use tiny_crypto_rust::{piv::certificate_profile::{OidRole, Profile}, BUILD_REPORT};
+fn main() {
+    let production = [0x60, 0x86, 0x48, 1, 0x65, 3, 2, 1, 3, 39];
+    let cite = [0x60, 0x86, 0x48, 1, 0x65, 3, 2, 1, 48, 86];
+    let (accepted, rejected) = if std::env::args().nth(1).unwrap() == "cite" {
+        (cite, production)
+    } else {
+        (production, cite)
+    };
+    assert_eq!(Profile::Piv.identify_oid(&accepted), Some(OidRole::ContentSigningPolicy));
+    assert_eq!(Profile::Piv.identify_oid(&rejected), None);
+    print!("{}", BUILD_REPORT);
+}
+""", binary=True,
+    )
+    profile = root / "piv-policy.toml"
+    environment = dict(os.environ, TINY_CRYPTO_CONFIG=str(profile))
+    command = ["cargo", "run", "--offline", "--quiet", "--manifest-path", str(app / "Cargo.toml")]
+
+    def run(cite=None):
+        settings = 'schema = 1\nselect = ["piv-certificate-profile"]\n'
+        if cite is not None:
+            settings += f"piv_cite_test_oids = {json.dumps(cite)}\n"
+        profile.write_text(settings)
+        mode = "cite" if cite else "production"
+        report = json.loads(subprocess.check_output([*command, "--", mode], env=environment, text=True))
+        assert report["piv_cite_test_oids"] is bool(cite), report
+        return report
+
+    production = run(False)
+    test = run(True)
+    assert production["configuration_sha256"] != test["configuration_sha256"]
+    # Reuse the native build directory after enabling the test namespace.
+    assert run() == production
+
+
 def check_tuning(root):
     app = root / "tuning"
     package(
         app, "tuning", f'tiny-crypto-rust = {{ path = {CRATE} }}',
-        'fn main() { print!("{}", tiny_crypto_rust::BUILD_REPORT); }', binary=True,
+        """use tiny_crypto_rust::{des::Des, BUILD_REPORT};
+fn main() {
+    let key = Des::new(&0x0123456789abcdef_u64.to_be_bytes()).unwrap();
+    let mut block = *b"DES test";
+    key.encrypt_block(&mut block).unwrap();
+    assert_eq!(block, 0xb0c0454b0a5025ce_u64.to_be_bytes());
+    println!("{}", Des::SCHEDULE_BYTES);
+    print!("{}", BUILD_REPORT);
+}
+""", binary=True,
     )
     profile = root / "tuning.toml"
     environment = dict(os.environ, TINY_CRYPTO_CONFIG=str(profile))
     command = ["cargo", "run", "--offline", "--quiet", "--manifest-path", str(app / "Cargo.toml")]
-    operations = ["aes128-gcm-seal-stream", "p256-ecdsa-verify-prehashed"]
+    operations = ["aes128-gcm-seal-stream", "des-block-encrypt", "p256-ecdsa-verify-prehashed"]
     default = f"schema = 1\nselect = {json.dumps(operations)}\nallow = {json.dumps(operations)}\n"
 
     def run(configuration):
         profile.write_text(configuration)
-        return json.loads(subprocess.check_output(command, env=environment, text=True))
+        output = subprocess.check_output(command, env=environment, text=True)
+        schedule_bytes, report = output.split("\n", 1)
+        return int(schedule_bytes), json.loads(report)
 
-    baseline = run(default)
+    baseline_bytes, baseline = run(default)
     assert baseline["native_tuning"] == {
-        "aes_sbox": "constant-time", "gcm_ghash": "bitwise", "ec_limb_bits": 32,
+        "aes_sbox": "constant-time", "des_sbox": "constant-time",
+        "gcm_ghash": "bitwise", "ec_limb_bits": 32,
     }, baseline
 
-    tuned = run(default + '[tuning]\naes_sbox = "packed"\ngcm_ghash = "fast-table"\nec_limbs = "byte"\n')
+    explicit_bytes, explicit = run(default + '[tuning]\ndes_sbox = "constant-time"\n')
+    assert explicit_bytes == baseline_bytes
+    assert explicit["native_tuning"] == baseline["native_tuning"], explicit
+
+    tuned_bytes, tuned = run(
+        default + '[tuning]\naes_sbox = "packed"\ndes_sbox = "fast"\n'
+        'gcm_ghash = "fast-table"\nec_limbs = "byte"\n'
+    )
     assert tuned["native_tuning"] == {
-        "aes_sbox": "packed", "gcm_ghash": "fast-table", "ec_limb_bits": 8,
+        "aes_sbox": "packed", "des_sbox": "fast", "gcm_ghash": "fast-table", "ec_limb_bits": 8,
     }, tuned
+    # Each DES key stores sixteen round keys, a width byte and any alignment padding.
+    assert baseline_bytes == 16 * 6 + 1 and tuned_bytes == 16 * 8 + 4
     assert tuned["capabilities"] == baseline["capabilities"] == sorted(operations), tuned
     assert tuned["native_switches"] == baseline["native_switches"], tuned
     assert tuned["configuration_sha256"] != baseline["configuration_sha256"], tuned
@@ -57,10 +122,12 @@ def check_tuning(root):
     assert tuned["native_layouts"]["TC_AES_GCM_ctx"]["size"] == baseline_size + 256, tuned
 
     # The same Cargo target directory must drop its previous CMake options.
-    assert run(default) == baseline
+    assert run(default) == (baseline_bytes, baseline)
 
     invalid = [
         ('[tuning]\naes_sbox = "packed"\n', "tuning.aes_sbox requires AES"),
+        ('[tuning]\ndes_sbox = "fast"\n', "tuning.des_sbox requires DES"),
+        ('[tuning]\ndes_sbox = "packed"\n', "unknown variant `packed`"),
         ('[tuning]\ngcm_ghash = "wide"\n', "tuning.gcm_ghash requires AES-GCM"),
         ('[tuning]\nec_limbs = "byte"\n', "tuning.ec_limbs requires elliptic curves"),
         ('[tuning]\ngcm_ghash = "hardware"\n', "tuning.gcm_ghash requires AES-GCM"),
@@ -360,6 +427,7 @@ def main():
         config.write_text('schema = 1\nselect = ["disabled"]\n')
         unknown = subprocess.run(command, env=environment, capture_output=True, text=True)
         assert unknown.returncode and "unknown capability disabled" in unknown.stderr, unknown
+        check_piv_cite_test_oids(root)
         check_tuning(root)
         check_aes_backends(root)
     print("Cargo union, application allowlist and manifest tuning passed")

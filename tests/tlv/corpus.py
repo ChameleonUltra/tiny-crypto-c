@@ -43,6 +43,56 @@ class Reader:
             raise RuntimeError("Corpus adapter failed")
 
 
+# RFC 7468 illustrates PEM labels that carry objects other than certificates.
+# Pin the outer fields and the signature or content type in the native DER walk.
+RFC_CONTAINERS = {
+    "x509/rfc/rfc7468_09.ac.pem": (["30", "30", "03"], 2, "2a864886f70d010105"),
+    "x509/rfc/rfc7468_13.chain.pem": (["06", "a0"], 1, "2a864886f70d0109100117"),
+}
+
+
+def der_blocks(path):
+    data = path.read_bytes()
+    if b"-----BEGIN" not in data:
+        return [data]
+    return [base64.b64decode(re.sub(rb"\s", b"", body), validate=True)
+            for body in re.findall(rb"-----BEGIN [^-]+-----\s*(.*?)-----END [^-]+-----", data, re.S)]
+
+
+def cases(corpus):
+    """Yield DER objects and ISO 7816 objects with their expected field values."""
+    der_count = 0
+    cvc_answers = 0
+    # These source collections contain encoded objects, including certificates
+    # with deliberately bad signatures/policies. Those are still valid TLVs.
+    for directory in (corpus / "x509/nist/pkits", corpus / "x509/icam",
+                      corpus / "piv/vci_trust_anchors"):
+        if not directory.is_dir():
+            raise ValueError("Missing corpus directory: " + str(directory))
+        for path in sorted(directory.rglob("*")):
+            if path.suffix.lower() not in (".der", ".crt", ".cer", ".crl", ".cp", ".pem"):
+                continue
+            for block in der_blocks(path):
+                yield path.relative_to(corpus).as_posix(), block, None
+                der_count += 1
+
+    for name in RFC_CONTAINERS:
+        block, = der_blocks(corpus / name)
+        yield name, block, None
+        der_count += 1
+
+    for path in sorted((corpus / "piv/cvc").glob("sd33_*.bin")):
+        expected = json.loads(path.with_suffix(".json").read_text())
+        fields = [(key, depth, tag, expected[key].upper()) for key, depth, tag in (
+            ("profile", 1, "5f29"), ("iin", 1, "42"), ("guid", 1, "5f20"),
+            ("role", 1, "5f4c"), ("signature", 1, "5f37"),
+            ("public_key_oid", 2, "06"), ("public_key_raw_hex", 2, "86"))]
+        yield path.relative_to(corpus).as_posix(), path.read_bytes(), fields
+        cvc_answers += 1
+    if (der_count, cvc_answers) != (1547, 9):
+        raise ValueError(f"TLV corpus changed: {der_count} objects, {cvc_answers} CVC answers")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", required=True)
@@ -52,7 +102,7 @@ def main():
     args = parser.parse_args()
     reader = Reader(args.reader)
     failures = []
-    certificates = 0
+    der_count = 0
     cvc_answers = 0
     try:
         if args.mbedtls_suite:
@@ -61,48 +111,31 @@ def main():
             if not args.mbedtls_suite:
                 raise ValueError("Select --corpus or --mbedtls-suite")
             return
-        # These source collections contain encoded objects, including certificates
-        # with deliberately bad signatures/policies. Those are still valid TLVs.
-        for directory in (args.corpus / "x509/nist/pkits", args.corpus / "x509/icam",
-                          args.corpus / "piv/vci_trust_anchors"):
-            if not directory.is_dir():
-                raise ValueError("Missing corpus directory: " + str(directory))
-            for path in sorted(directory.rglob("*")):
-                if path.suffix.lower() not in (".der", ".crt", ".cer", ".crl", ".cp", ".pem"):
-                    continue
-                data = path.read_bytes()
-                if b"-----BEGIN" in data:
-                    blocks = [base64.b64decode(b, validate=True) for b in
-                              (re.sub(rb"\s", b"", b) for b in re.findall(
-                                  rb"-----BEGIN [^-]+-----\s*(.*?)-----END [^-]+-----", data, re.S))]
-                else:
-                    blocks = [data]
-                for block in blocks:
-                    result, _ = reader.read(block)
-                    certificates += 1
-                    if result != 0:
-                        failures.append(f"{path}: DER framing result {result}")
-
-        for path in sorted((args.corpus / "piv/cvc").glob("sd33_*.bin")):
-            expected = json.loads(path.with_suffix(".json").read_text())
-            data = path.read_bytes()
+        for name, data, expected in cases(args.corpus):
+            if expected is None:
+                result, nodes = reader.read(data)
+                der_count += 1
+                if result:
+                    failures.append(f"{name}: DER framing result {result}")
+                elif name in RFC_CONTAINERS:
+                    expected_tags, level, expected_oid = RFC_CONTAINERS[name]
+                    tags = [tag for depth, tag, _ in nodes if depth == 1]
+                    oids = [value.hex() for depth, tag, value in nodes if depth == level and tag == "06"]
+                    if tags != expected_tags or oids != [expected_oid]:
+                        failures.append(f"{name}: unexpected DER fields {tags}, OIDs {oids}")
+                continue
             result, nodes = reader.read(data, 1)
             if result:
-                failures.append(f"{path}: ISO 7816 framing result {result}")
+                failures.append(f"{name}: ISO 7816 framing result {result}")
                 continue
             fields = {(depth, tag): value.hex().upper() for depth, tag, value in nodes}
-            for key, address in (("profile", (1, "5f29")), ("iin", (1, "42")),
-                                 ("guid", (1, "5f20")), ("role", (1, "5f4c")),
-                                 ("signature", (1, "5f37")), ("public_key_oid", (2, "06")),
-                                 ("public_key_raw_hex", (2, "86"))):
-                if fields.get(address) != expected[key].upper():
-                    failures.append(f"{path}: wrong {key}")
+            for key, depth, tag, value in expected:
+                if fields.get((depth, tag)) != value:
+                    failures.append(f"{name}: wrong {key}")
             cvc_answers += 1
-        if certificates < 100 or cvc_answers < 9:
-            raise ValueError("Corpus is incomplete; refusing a vacuous pass")
     finally:
         reader.close()
-    print(f"Checked {certificates} ASN.1 objects and {cvc_answers} CVC known answers")
+    print(f"Checked {der_count} ASN.1 objects and {cvc_answers} CVC known answers")
     if failures:
         raise SystemExit("\n".join(failures))
 

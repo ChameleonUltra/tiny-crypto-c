@@ -15,6 +15,7 @@ use tiny_crypto_c_sys as sys;
 pub struct RecordSlot(MaybeUninit<sys::TC_X509_crl_record>);
 
 impl RecordSlot {
+    /// Initialize a vacant CRL index entry.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -46,16 +47,18 @@ impl<'storage, 'evidence> Index<'storage, 'evidence> {
         }
     }
 
+    /// Return the number of stored entries.
     pub const fn len(&self) -> usize {
         self.len
     }
 
+    /// Return whether the collection contains no entries.
     pub const fn is_empty(&self) -> bool {
         self.len == 0
     }
 
     #[cfg(tc_capability = "x509-crl-resolve")]
-    pub(super) fn native(&self) -> sys::TC_X509_crl_index {
+    pub(crate) fn native(&self) -> sys::TC_X509_crl_index {
         sys::TC_X509_crl_index {
             records: self.records.as_ptr().cast(),
             count: self.len,
@@ -63,9 +66,10 @@ impl<'storage, 'evidence> Index<'storage, 'evidence> {
         }
     }
 
+    /// Look up a zero-based record in the index.
     pub fn get(&self, index: usize) -> Option<Record<'_>> {
         let slot = self.records[..self.len].get(index)?;
-        // Only successful insertions advance len.
+        // SAFETY: Only successful insertions advance len.
         Some(Record(unsafe { slot.0.assume_init_ref() }))
     }
 
@@ -96,7 +100,7 @@ impl<'storage, 'evidence> Index<'storage, 'evidence> {
     ) -> Result<(), Error> {
         let slot = self.records.get_mut(self.len).ok_or(Error::Limit)?;
         let mut native = MaybeUninit::uninit();
-        // C writes only this unoccupied slot and borrows encoded for its fields.
+        // SAFETY: C writes only this unoccupied slot and borrows encoded for its fields.
         status(unsafe {
             sys::TC_X509_crl_index_init(
                 &span(encoded),
@@ -130,7 +134,7 @@ impl<'storage, 'evidence> Index<'storage, 'evidence> {
     #[cfg(tc_x509_crl_prepare)]
     pub fn push_prepared(&mut self, prepared: &'evidence PreparedCrl<'_>) -> Result<(), Error> {
         let slot = self.records.get_mut(self.len).ok_or(Error::Limit)?;
-        // The prepared record owns no pointees. The evidence lifetime pins its
+        // SAFETY: The prepared record owns no pointees. The evidence lifetime pins its
         // job, metadata and target storage for the index's use of the copy.
         unsafe { core::ptr::copy_nonoverlapping(prepared.native_record(), slot.0.as_mut_ptr(), 1) };
         self.len += 1;
@@ -146,7 +150,7 @@ impl<'a> Record<'a> {
         if field.length == 0 {
             return &[];
         }
-        // Only spans from the indexed CRL or its prepared evidence reach here.
+        // SAFETY: Only spans from the indexed CRL or its prepared evidence reach here.
         unsafe { slice::from_raw_parts(field.data, field.length) }
     }
 
@@ -165,10 +169,12 @@ impl<'a> Record<'a> {
         self.bytes(&self.0.crl.issuer)
     }
 
+    /// Time for which the issuer asserted this status.
     pub fn this_update(&self) -> Result<UtcTime, Error> {
         UtcTime::from_native_ref(&self.0.crl.this_update)
     }
 
+    /// Time a newer status is expected, if supplied.
     pub fn next_update(&self) -> Result<Option<UtcTime>, Error> {
         (self.0.crl.has_next_update != 0)
             .then(|| UtcTime::from_native_ref(&self.0.crl.next_update))
@@ -183,7 +189,7 @@ impl<'a> Record<'a> {
     /// The retained TBSCertList digest for a prepared record.
     #[cfg(tc_x509_crl_prepare)]
     pub fn prepared_digest(&self) -> Result<Option<(DigestAlgorithm, &'a [u8])>, Error> {
-        // DER-backed records have no prepared state. Other records borrow it.
+        // SAFETY: DER-backed records have no prepared state. Other records borrow it.
         let prepared = match unsafe { self.0.crl.prepared.as_ref() } {
             Some(prepared) => prepared,
             None => return Ok(None),

@@ -21,6 +21,7 @@ enum {
   REVOKED = 2,
   CRL_EXTENSIONS = 4,
   ENTRY_EXTENSIONS = 8,
+  EMPTY_REVOKED = 16,
   FIXTURE_CAPACITY = 256,
   WORK_BUDGET = 4096,
   FRAME_CAPACITY = 16
@@ -74,6 +75,10 @@ static fixture make_crl(unsigned version, unsigned flags)
   append(&out, time, sizeof time);
   if (flags & NEXT_UPDATE)
     append(&out, time, sizeof time);
+  if (flags & EMPTY_REVOKED) {
+    out.revoked = out.length;
+    append(&out, (const uint8_t[]){0x30, 0}, 2);
+  }
   if (flags & REVOKED) {
     out.revoked = out.length;
     append(&out, (const uint8_t[]){0x30, 0, 0x30, 0, 2, 1, 1}, 7);
@@ -679,6 +684,32 @@ TC_TEST(source_layout)
       }
     }
   }
+  return MUNIT_OK;
+}
+
+TC_TEST(empty_revoked_sequence)
+{
+  fixture input = make_crl(2, EMPTY_REVOKED);
+  TC_bytes bytes = {input.bytes, input.length};
+  TC_source source = {source_memory_read, &bytes, bytes.length};
+  const TC_TLV_limits limits = {FIXTURE_CAPACITY, FIXTURE_CAPACITY, 128, FRAME_CAPACITY};
+  TC_TLV_frame frames[FRAME_CAPACITY];
+  size_t work = WORK_BUDGET;
+  TC_X509_crl parsed;
+  tc_source_reader reader;
+  tc_x509_crl_layout layout;
+  tc_x509_crl_source_entries entries;
+  uint8_t window[8];
+  munit_assert_int(
+      TC_X509_crl_read(bytes, &limits, (TC_TLV_frames){frames, FRAME_CAPACITY}, &work, &parsed), ==,
+      TC_TLV_INVALID);
+  munit_assert_int(
+      tc_source_reader_init(&reader, &source, (TC_buffer){window, sizeof window}, 4096, 4096), ==,
+      TC_RESULT_OK);
+  munit_assert_int(tc_x509_crl_source_layout(&reader, &layout), ==, TC_TLV_INVALID);
+  munit_assert_int(
+      tc_x509_crl_source_entries_init(&reader, (tc_source_span){input.revoked, 2}, 2, 4, &entries),
+      ==, TC_TLV_INVALID);
   return MUNIT_OK;
 }
 
@@ -2068,6 +2099,14 @@ TC_TEST(extension_scopes)
     }
   }
 
+  /* RFC 5280 sections 4.2.1.6 and 5.2.2 require at least one issuer name. */
+  static const uint8_t empty_names[] = {0x30, 0};
+  fixture empty_issuer_alt;
+  scope_result empty_result;
+  const TC_bytes empty_extension =
+      extension_list(&empty_issuer_alt, 18, 0, (TC_bytes){empty_names, sizeof empty_names}, 1);
+  munit_assert_int(scope_read(SCOPE_CRL, empty_extension, &empty_result), ==, TC_TLV_INVALID);
+
   /* The first unrecognized critical extension is reported. */
   const uint8_t number[] = {2, 1, 9};
   for (int entry = 0; entry < 2; ++entry) {
@@ -2106,7 +2145,8 @@ TC_TEST(extension_policy)
       {TC_X509_CRL_EXT_FRESHEST, 0, TC_TLV_OK},
       {TC_X509_CRL_EXT_FRESHEST, TC_X509_CRL_EXT_FRESHEST, TC_TLV_INVALID},
       {TC_X509_CRL_EXT_ISSUER_ALT, TC_X509_CRL_EXT_ISSUER_ALT, TC_TLV_OK},
-      {TC_X509_CRL_EXT_AUTHORITY, TC_X509_CRL_EXT_AUTHORITY, TC_TLV_OK},
+      {TC_X509_CRL_EXT_AUTHORITY, 0, TC_TLV_OK},
+      {TC_X509_CRL_EXT_AUTHORITY, TC_X509_CRL_EXT_AUTHORITY, TC_TLV_INVALID},
       {TC_X509_CRL_EXT_DELTA | TC_X509_CRL_EXT_FRESHEST, TC_X509_CRL_EXT_DELTA, TC_TLV_INVALID},
       {TC_X509_CRL_EXT_NUMBER | TC_X509_CRL_EXT_DELTA | TC_X509_CRL_EXT_DISTRIBUTION,
        TC_X509_CRL_EXT_DELTA | TC_X509_CRL_EXT_DISTRIBUTION, TC_TLV_OK},
@@ -3277,15 +3317,22 @@ TC_TEST(record_index_failures)
     uint8_t arc;
     int critical;
     TC_TLV_result policy;
-  } cases[] = {{20, 0, TC_TLV_OK}, {20, 1, TC_TLV_INVALID}, {127, 1, TC_TLV_UNSUPPORTED}};
+  } cases[] = {{20, 0, TC_TLV_OK},
+               {20, 1, TC_TLV_INVALID},
+               {35, 0, TC_TLV_OK},
+               {35, 1, TC_TLV_INVALID},
+               {127, 1, TC_TLV_UNSUPPORTED}};
   for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
     fixture original = make_crl(2, 0);
     input = original;
     input.length = original.outer_algorithm;
     const size_t wrapper = input.length;
     append(&input, (const uint8_t[]){0xa0, 0, 0x30, 0}, 4);
+    const uint8_t authority[] = {0x30, 3, 0x80, 1, 9};
+    const uint8_t number[] = {2, 1, 9};
     append_extension(&input, cases[i].arc, cases[i].critical,
-                     (TC_bytes){(const uint8_t[]){2, 1, 9}, 3});
+                     cases[i].arc == 35 ? (TC_bytes){authority, sizeof authority}
+                                        : (TC_bytes){number, sizeof number});
     input.bytes[wrapper + 1] = (uint8_t)(input.length - wrapper - 2);
     input.bytes[wrapper + 3] = (uint8_t)(input.length - wrapper - 4);
     input.bytes[3] = (uint8_t)(input.length - 4);
@@ -3472,6 +3519,7 @@ int main(int argc, char** argv)
       {"/record-index-storage", record_index_storage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed-deltas", indexed_deltas, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/record-index-failures", record_index_failures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/empty-revoked-sequence", empty_revoked_sequence, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/source-layout", source_layout, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/source-entry-failures", source_entry_failures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/source-entry-span", source_entry_span, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

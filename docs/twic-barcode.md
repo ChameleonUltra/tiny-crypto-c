@@ -4,6 +4,9 @@
 
 # TWIC barcodes and privacy keys
 
+The TWIC barcode carries a TWIC Privacy Key (TPK). Its directory locates subfiles by byte
+offset. Preserve the original delimiters when you pass the decoded barcode to the reader.
+
 Enable `TINY_CRYPTO_ENABLE_AAMVA` and `TINY_CRYPTO_ENABLE_TWIC_TPK`, then include
 `<tiny_crypto/aamva.h>` and `<tiny_crypto/twic_tpk.h>`. TPK container parsing also needs
 `TINY_CRYPTO_ENABLE_TLV`. The input is the raw output of the application's PDF417 decoder. The
@@ -20,7 +23,7 @@ base features, `TINY_CRYPTO_ENABLE_AAMVA` and `TINY_CRYPTO_ENABLE_TWIC_TPK`.
 
 Call `TC_AAMVA_subfile_find` with `"ZT"`, then `TC_AAMVA_field_find` with `"ZTA"` on that subfile.
 Both return spans that borrow the barcode buffer. `TC_TLV_END` means the subfile or field is
-absent. A repeated field is invalid.
+absent. A repeated occurrence of the requested field returns `TC_TLV_INVALID`.
 
 The AAMVA reader checks ANSI directory framing and printable-ASCII text fields. It accepts empty
 field values and an optional LF after a subfile designator. Dates, names and jurisdiction-specific

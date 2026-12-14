@@ -22,8 +22,9 @@ impl<'a, F: FnMut(Record) -> Result<(), SinkError>> Stream<'a, F> {
             context: *mut c_void,
             record: *const sys::TC_TWIC_CCL_record,
         ) -> sys::TC_status {
-            // The stream borrows this callback exclusively until it is consumed.
+            // SAFETY: The stream borrows this callback exclusively until it is consumed.
             let callback = unsafe { &mut *context.cast::<F>() };
+            // SAFETY: The parser lends one initialized record for this callback.
             match callback(Record::from_native(unsafe { &*record })) {
                 Ok(()) => sys::TC_result_TC_RESULT_OK,
                 Err(SinkError) => sys::TC_result_TC_RESULT_ERROR,
@@ -31,6 +32,7 @@ impl<'a, F: FnMut(Record) -> Result<(), SinkError>> Stream<'a, F> {
         }
 
         let mut native = MaybeUninit::uninit();
+        // SAFETY: The stream borrows its sink exclusively and stores the matching callback.
         ccl_status(unsafe {
             sys::TC_TWIC_CCL_stream_init(
                 native.as_mut_ptr(),
@@ -41,6 +43,7 @@ impl<'a, F: FnMut(Record) -> Result<(), SinkError>> Stream<'a, F> {
             )
         })?;
         Ok(Self {
+            // SAFETY: The successful initializer installed the callback and its context.
             native: unsafe { native.assume_init() },
             sink: PhantomData,
         })
@@ -49,12 +52,14 @@ impl<'a, F: FnMut(Record) -> Result<(), SinkError>> Stream<'a, F> {
     /// Feed a chunk. Complete records are staged immediately. The first
     /// error is returned again on subsequent calls.
     pub fn update(&mut self, chunk: &[u8]) -> Result<(), CclError> {
+        // SAFETY: The parser consumes this chunk synchronously under an exclusive borrow.
         ccl_status(unsafe { sys::TC_TWIC_CCL_stream_update(&mut self.native, span(chunk)) })
     }
 
     /// Check for a nonempty list ending at a record boundary. Verify the
     /// download's provenance and freshness before publishing staged records.
     pub fn finish(mut self) -> Result<usize, CclError> {
+        // SAFETY: Consuming the stream keeps the borrowed sink live through the last record.
         ccl_status(unsafe { sys::TC_TWIC_CCL_stream_finish(&mut self.native) })?;
         Ok(self.native.records)
     }

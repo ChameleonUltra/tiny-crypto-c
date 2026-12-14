@@ -21,9 +21,9 @@ static TC_GZIP_result dynamic_lengths(tc_inflate_bits* bits, TC_GZIP_workspace* 
   *literal_count += 257;
   ++*distance_count;
   code_count += 4;
-  /* Literal/length codes 286-287 and distance codes 30-31 never occur
-   * (RFC 1951 section 3.2.6). Reject headers that declare them, as zlib does. */
-  if (*literal_count > 286 || *distance_count > 30)
+  /* RFC 1951 sections 3.2.6–3.2.7 allow all 32 distance code lengths in
+   * the table. The decoder rejects a reference using code 30 or 31. */
+  if (*literal_count > 286)
     return TC_GZIP_INVALID;
   if (*bits->work < sizeof order)
     return TC_GZIP_LIMIT;

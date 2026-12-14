@@ -24,8 +24,11 @@ use crate::{
 };
 /// Original 9E certificate and signed CHUID from the TWIC application.
 pub struct Credential<'input> {
+    /// Original DER certificate bytes.
     pub certificate_der: &'input [u8],
+    /// CHUID bytes to check against the signing certificate.
     pub signed_chuid: &'input [u8],
+    /// Framing used by the supplied CHUID bytes.
     pub chuid_encoding: ContainerEncoding,
 }
 
@@ -34,8 +37,11 @@ pub struct Credential<'input> {
 /// Authenticate the list's source and bind its publication metadata to the
 /// packed bytes before publishing the snapshot.
 pub struct Cancellation<'held, 'store, 'slots, 'image> {
+    /// Retained cancellation list used for this check.
     pub snapshot: &'held Snapshot<'store, 'slots, 'image>,
+    /// Maximum permitted age of the cancellation list.
     pub max_age: u64,
+    /// Earliest acceptable publication, to prevent rollback.
     pub minimum_publication: u64,
     /// Maximum index reads for each membership check.
     pub max_reads: usize,
@@ -73,8 +79,11 @@ pub struct Scratch<
     const POLICIES: usize,
     const CANDIDATES: usize,
 > {
+    /// Temporary storage for decoding and checking the certificate.
     pub certificate: &'work mut CertificateWorkspace<FRAMES, OIDS>,
+    /// Scratch space for CMS verification.
     pub cms: CmsScratch<'work, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
+    /// Temporary storage for the key challenge.
     pub proof: &'work mut ProofWorkspace,
     /// Optional OCSP response and descriptor scratch for 9E. The CCL check
     /// still runs independently for the credential's FASC-N.
@@ -82,9 +91,13 @@ pub struct Scratch<
     pub card_ocsp: Option<crate::x509::revocation::LeafOcspEvidence<'work, 'work>>,
 }
 
+/// Caller-supplied entropy and work budgets for a credential authentication.
 pub struct Execution<'a, Random, Clock> {
+    /// Work reserved for checking signatures.
     pub signature_work: &'a mut SignatureBudget,
+    /// Work reserved for verifying possession of the card key.
     pub proof_work: &'a mut WorkBudget,
+    /// Source of fresh random bytes for the operation.
     pub entropy: &'a mut Random,
     /// Supply trusted UTC at the beginning and end of the exchange.
     pub now: Clock,
@@ -93,58 +106,83 @@ pub struct Execution<'a, Random, Clock> {
 /// Step associated with a certificate trust or evidence failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Check {
+    /// Authentication certificate and trust path check.
     CardCertificate,
+    /// Verify the signed CHUID.
     SignedChuid,
     #[cfg(tc_capability = "twic-legacy-authenticate-live")]
+    /// Verify the CHUID read from the PIV application.
     PivChuid,
     #[cfg(any(
         tc_capability = "twic-nexgen-authenticate-live",
         tc_capability = "twic-legacy-authenticate-live"
     ))]
+    /// Check the signature and data group evidence.
     SecurityObject,
     #[cfg(tc_twic_live_biometric)]
+    /// Biometric data and its accompanying signature.
     Biometric(u16),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Stage and underlying reason for a failed credential authentication.
 pub enum AuthenticationError {
+    /// Invalid or unavailable evaluation time.
     Time(Error),
     #[cfg(tc_capability = "twic-legacy-authenticate-live")]
+    /// Selecting the PIV application failed.
     SelectPiv(CardError),
+    /// The credential certificate could not be processed.
     Certificate(Error),
+    /// CHUID authentication failed.
     Chuid(Error),
     #[cfg(any(
         tc_capability = "twic-nexgen-authenticate-live",
         tc_capability = "twic-legacy-authenticate-live"
     ))]
+    /// Reading a required object failed.
     Read {
+        /// Identifier of the object being processed when the operation failed.
         container: u16,
+        /// Underlying failure from this processing step.
         error: CardError,
     },
     #[cfg(any(
         tc_capability = "twic-nexgen-authenticate-live",
         tc_capability = "twic-legacy-authenticate-live"
     ))]
+    /// Security Object processing failed.
     Security(Error),
     #[cfg(any(
         tc_capability = "twic-nexgen-authenticate-live",
         tc_capability = "twic-legacy-authenticate-live"
     ))]
+    /// The object did not satisfy the authenticated digest check.
     Digest {
+        /// Identifier of the object being processed when the operation failed.
         container: u16,
+        /// Underlying failure from this processing step.
         error: Error,
     },
     #[cfg(tc_twic_live_biometric)]
+    /// Biometric evidence could not be verified.
     Biometric {
+        /// Identifier of the object being processed when the operation failed.
         container: u16,
+        /// Underlying failure from this processing step.
         error: Error,
     },
+    /// The cancellation check could not complete.
     Cancellation(CclError),
+    /// The credential appears on the cancellation list.
     Cancelled,
+    /// Verification of private key possession failed.
     Proof(CardError),
     /// The named check rejected the certificate path under its evidence policy.
     Trust {
+        /// Stage that produced this result.
         check: Check,
+        /// Policy reason for rejecting the evidence.
         rejection: Rejection,
     },
 }
@@ -195,14 +233,17 @@ pub struct AuthenticatedCredential<'input> {
 }
 
 impl<'input> AuthenticatedCredential<'input> {
+    /// Return the verified card certificate and identity.
     pub const fn card(&self) -> &CardCertificate<'input> {
         &self.card
     }
 
+    /// Return the authenticated CHUID bound to this credential.
     pub const fn chuid(&self) -> &AuthenticatedChuid<'input> {
         &self.chuid
     }
 
+    /// Publication time attributed to the cancellation list.
     pub const fn publication(&self) -> Publication {
         self.publication
     }

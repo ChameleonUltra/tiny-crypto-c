@@ -74,8 +74,8 @@ void tc_apdu_write(const TC_APDU_command* command, const tc_apdu_form* form, uin
 
 #if TC_APDU_ENABLE_COMMAND
 /* Argument checks shared by size and encode. */
-static TC_APDU_result command_check(const TC_APDU_command* command, TC_APDU_length_format format,
-                                    tc_apdu_form* form, int proprietary)
+TC_APDU_result tc_apdu_command_check(const TC_APDU_command* command, TC_APDU_length_format format,
+                                     tc_apdu_form* form, int proprietary)
 {
   if (!command || !tc_internal_span_valid(command->data.data, command->data.length))
     return TC_APDU_ARGUMENT;
@@ -92,7 +92,7 @@ TC_APDU_result TC_APDU_command_size(const TC_APDU_command* command, TC_APDU_leng
   tc_apdu_form form = {0, 0};
   if (!size)
     return TC_APDU_ARGUMENT;
-  const TC_APDU_result result = command_check(command, format, &form, 0);
+  const TC_APDU_result result = tc_apdu_command_check(command, format, &form, 0);
   if (result == TC_APDU_OK)
     *size = form.size;
   return result;
@@ -104,7 +104,7 @@ static TC_APDU_result command_encode(const TC_APDU_command* command, TC_APDU_len
   tc_apdu_form form = {0, 0};
   if (!written || !tc_internal_span_valid(out.data, out.capacity))
     return TC_APDU_ARGUMENT;
-  TC_APDU_result result = command_check(command, format, &form, proprietary);
+  TC_APDU_result result = tc_apdu_command_check(command, format, &form, proprietary);
   if (result != TC_APDU_OK)
     return result;
   if (!tc_internal_ranges_disjoint(out.data, out.capacity, command->data.data,

@@ -20,22 +20,32 @@ pub enum Profile {
 /// Calendar date printed on the credential.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExpirationDate {
+    /// Calendar year.
     pub year: u16,
+    /// Month number, starting with January as 1.
     pub month: u8,
+    /// Day of the month, starting at 1.
     pub day: u8,
 }
 
 /// Fields of a Printed Information object.
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct PrintedInformation<'a> {
+    /// Printed cardholder name.
     pub name: &'a str,
+    /// Printed affiliation of the cardholder.
     pub employee_affiliation: &'a str,
     /// Original expiration text in the selected profile's format.
     pub expiration_text: &'a str,
+    /// Expiration date as supplied by the issuer.
     pub expiration: ExpirationDate,
+    /// Serial number printed on the card.
     pub card_serial_number: &'a str,
+    /// Printed identification of the issuer.
     pub issuer_identification: &'a str,
+    /// First printed organization line.
     pub organization_1: Option<&'a str>,
+    /// Second printed organization line.
     pub organization_2: Option<&'a str>,
 }
 
@@ -51,6 +61,27 @@ fn optional_text(input: &[u8], value: ffi::TC_bytes) -> Result<Option<&str>, Err
 }
 
 impl<'a> PrintedInformation<'a> {
+    /// Match an authenticated CHUID date (YYYYMMDD) and check the last valid UTC second.
+    /// A well-formed date mismatch or expired card returns `Ok(false)`.
+    #[cfg(all(tc_piv_chuid, tc_capability = "x509-time-compare"))]
+    pub fn check_expiration(
+        &self,
+        chuid_date: &[u8; 8],
+        at: crate::x509::UtcTime,
+    ) -> Result<bool, Error> {
+        // SAFETY: the unused spans are null and empty. Only the calendar date is read.
+        let mut raw: ffi::TC_PIV_printed = unsafe { core::mem::zeroed() };
+        raw.expiration.year = self.expiration.year.into();
+        raw.expiration.month = self.expiration.month;
+        raw.expiration.day = self.expiration.day;
+        let mut valid = 0;
+        // SAFETY: the inputs live through the call and valid is a distinct output.
+        read_status(unsafe {
+            ffi::TC_PIV_printed_expiration_check(&raw, span(chuid_date), &at.native(), &mut valid)
+        })?;
+        Ok(valid == 1)
+    }
+
     /// Check the field order, text and calendar date and borrow the original values.
     ///
     /// Use authenticated card evidence to decide whether to trust the printed fields.

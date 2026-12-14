@@ -54,7 +54,7 @@ static TC_TLV_result key_usage(const TC_X509_certificate* certificate, uint16_t*
   TC_TLV_result result = tc_x509_extensions_init(&reader, certificate->extensions, &limits);
   *usage = 0;
   while (result == TC_TLV_OK && (result = tc_x509_extension_next(&reader, &extension)) == TC_TLV_OK)
-    if (extension.oid.length == sizeof oid && !memcmp(extension.oid.data, oid, sizeof oid))
+    if (tc_pki_equal(extension.oid, (TC_bytes){oid, sizeof oid}))
       result = tc_x509_key_usage_read(extension.value, &limits, usage);
   return result == TC_TLV_END ? TC_TLV_OK : result;
 }
@@ -168,7 +168,7 @@ TC_PIV_result tc_piv_key_parameters_select(const TC_X509_certificate* certificat
   }
   if (result != TC_PIV_OK)
     return result;
-  if (rules->required_algorithm && selected.algorithm != rules->required_algorithm)
+  if (rules->algorithm_mask && !(rules->algorithm_mask & (UINT32_C(1) << selected.algorithm)))
     return TC_PIV_UNSUPPORTED;
   if (!(algorithms & proof_algorithm(&selected)))
     return TC_PIV_UNSUPPORTED;

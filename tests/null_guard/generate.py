@@ -52,14 +52,21 @@ def feature_definitions():
     return definitions
 
 
-def clang_ast(clang):
-    source = "".join(f"#include <tiny_crypto/{path.name}>\n" for path in public_headers())
-    command = [clang, "-x", "c", "-std=c99", "-fsyntax-only", "-Xclang", "-ast-dump=json",
-               f"-I{ROOT / 'src'}", *feature_definitions(), "-"]
+def translation_unit(clang, source, *, cpp=False, definitions=()):
+    language = ["-x", "c++", "-std=c++11"] if cpp else ["-x", "c", "-std=c99"]
+    command = [clang, *language, "-fsyntax-only", "-Xclang", "-ast-dump=json",
+               f"-I{ROOT / 'src'}", f"-I{ROOT / 'ffi'}", *definitions, "-"]
     result = subprocess.run(command, input=source, capture_output=True, text=True, check=False)
     if result.returncode:
         sys.exit(f"clang failed:\n{result.stderr}")
     return json.loads(result.stdout)
+
+
+def clang_ast(clang, *, definitions=None):
+    source = "".join(f"#include <tiny_crypto/{path.name}>\n" for path in public_headers())
+    if definitions is None:
+        definitions = feature_definitions()
+    return translation_unit(clang, source, definitions=definitions)
 
 
 class Types:
@@ -315,6 +322,13 @@ def wrapper(types, name, function_type, params, nullable):
             if (name, label) in nullable:
                 continue
             present = f"{arg} != NULL"
+            if (name, label) == ("TC_X509_general_name_within", "workspace"):
+                # RFC 5280 section 4.2.1.10. Only a directoryName pair
+                # needs attribute preparation. Keep the NULL probe for that case.
+                subject = names[labels.index("name")]
+                tree = names[labels.index("subtree")]
+                present += (f" && {subject} && {tree} && {subject}->type == 4"
+                            f" && {tree}->base.type == 4")
             # An array followed by its count may be NULL when the count is 0.
             if i + 1 < len(quals) and quals[i + 1] in SIZE_TYPES:
                 present += f" && {names[i + 1]} != 0"
@@ -330,6 +344,12 @@ def wrapper(types, name, function_type, params, nullable):
             if (name, case_label) in nullable or (name, label) in nullable:
                 continue
             present = f"{arg}.{member} != NULL" + (f" && {arg}.{length} != 0" if length else "")
+            # One-shot AES AEAD writes exactly the input text length. Spare
+            # output capacity alone does not require a destination pointer.
+            if name.startswith("TC_AES_") and qual == "TC_buffer" and member == "data":
+                source = {"ciphertext": "plaintext", "plaintext": "ciphertext"}.get(label)
+                if source:
+                    present += f" && {names[labels.index(source)]}.length != 0"
             cases.append((case_label, present, member, i, qual))
 
     lines = []
@@ -337,7 +357,7 @@ def wrapper(types, name, function_type, params, nullable):
     if cases:
         lines.append(f"static inline void tc_null_guard_cases_{name}({decl})")
         lines.append("{")
-        lines.append(f"  if (tc_null_guard_enter()) {{")
+        lines.append("  if (tc_null_guard_enter()) {")
         lines.append("    tc_null_guard_snapshot saved;")
         lines.append("    tc_null_guard_snapshot_init(&saved);")
         for save in saves:

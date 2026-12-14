@@ -248,7 +248,7 @@ cms_signer_path_build(const TC_CMS_signer_path_request* request, const TC_X509_s
     return tc_x509_path_status(result);
   /* Reuse the index for identity search and path construction. External records
    * have already been fetched and checked against every writable range. */
-  /* Explicit selection limits the signer search; issuers still use the index. */
+  /* Explicit selection limits the signer search. Issuers still use the index. */
   const TC_X509_store_source selection = {&selected, 1, 0, cms_selected_certificate, NULL};
   const TC_X509_store_source* signers = selected.length ? &selection : &indexed;
   result = tc_cms_candidates_init_profile(
@@ -475,18 +475,7 @@ TC_credential_status tc_cms_path_revocation_check(const TC_X509_search_report* p
                                              revocation->order_policy,
                                              time,
                                              ocsp};
-  const TC_X509_revocation_workspace scratch = {&workspace->path->validation,
-                                                &workspace->path->search,
-                                                workspace->crl_states,
-                                                workspace->crl_capacity,
-                                                workspace->nodes,
-                                                workspace->node_capacity,
-                                                workspace->scopes,
-                                                workspace->scope_capacity,
-                                                workspace->signer_path,
-                                                workspace->signer_path_capacity,
-                                                workspace->signer_policies,
-                                                workspace->signer_policy_capacity};
+  const TC_X509_revocation_workspace scratch = tc_cms_revocation_workspace(workspace);
   TC_X509_revocation_report checked;
   TC_TLV_result result = tc_x509_path_revocation_coverage(workspace->held_path, path->count,
                                                           &policy, &scratch, work, &checked);

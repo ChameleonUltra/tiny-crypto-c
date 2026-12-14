@@ -7,11 +7,13 @@
 
 const tc_piv_key_profile_rules* tc_twic_key_profile_rules(TC_PIV_card_profile profile)
 {
-  /* Legacy readers may accept RSA-1024 by explicit policy (Appendix H). The
-   * NEXGEN card authentication key is 9E07 (4.5 and 5.3). Neither profile
-   * has the SP 800-78-5 RSA-2048 end date. */
+  /* Legacy readers may accept RSA-1024 by explicit policy (Appendix H).
+   * NEXGEN V8 and V10 use RSA-2048 (07) or ECC P-384 (14) for 9E. Neither
+   * profile has the SP 800-78-5 RSA-2048 end date. */
   static const tc_piv_key_profile_rules legacy = {1, 0, 0},
-                                        nexgen = {0, 0, TC_PIV_ALGORITHM_RSA_2048};
+                                        nexgen = {0, 0,
+                                                  (UINT32_C(1) << TC_PIV_ALGORITHM_RSA_2048) |
+                                                      (UINT32_C(1) << TC_PIV_ALGORITHM_ECC_P384)};
   if (profile == TC_TWIC_LEGACY_CARD)
     return &legacy;
   if (profile == TC_TWIC_NEXGEN_CARD)

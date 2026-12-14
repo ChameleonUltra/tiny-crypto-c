@@ -64,6 +64,9 @@ TC_PIV_result tc_piv_select_finish(TC_PIV_link* link, TC_PIV_application_id appl
 #endif
 
 #endif
+/* Decode a complete GET DATA response for live reads and offline inventories. */
+TC_TLV_result tc_piv_object_frame(TC_PIV_application_id application, TC_bytes data, uint16_t sw,
+                                  TC_bytes tag, TC_PIV_data_object* out);
 TC_PIV_result tc_piv_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
                               TC_PIV_data_object* out);
 TC_PIV_result tc_piv_verify_status(TC_PIV_link* link, uint8_t reference,

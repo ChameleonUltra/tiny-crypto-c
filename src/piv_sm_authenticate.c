@@ -4,7 +4,7 @@
 #include "credential_status_internal.h"
 #include <tiny_crypto/piv_sm_authenticate.h>
 
-#if TC_ENABLE_PIV_SM && TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
+#if TC_PIV_SM_NEEDS_AUTHENTICATE
 TC_credential_status TC_PIV_SM_authenticate_response(TC_PIV_SM* session,
                                                      const TC_PIV_SM_authentication* authentication,
                                                      size_t* work,

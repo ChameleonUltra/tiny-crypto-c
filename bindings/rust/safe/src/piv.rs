@@ -11,12 +11,18 @@ mod application;
 pub use application::*;
 #[cfg(tc_piv_biometric_authentication)]
 pub mod biometric_authentication;
+#[cfg(tc_capability = "piv-card-certificate-validation")]
+pub mod card_certificate_validation;
+#[cfg(tc_piv_card_report)]
+pub mod card_report;
 #[cfg(tc_piv_catalog)]
 pub mod catalog;
 #[cfg(tc_piv_certificate_identity)]
 pub mod certificate_profile;
 #[cfg(tc_capability = "piv-chuid-authenticate")]
 pub mod chuid_authentication;
+#[cfg(tc_capability = "piv-credential-validation")]
+pub mod credential_validation;
 #[cfg(any(tc_capability = "piv-cvc-read", tc_piv_cvc_verify))]
 pub mod cvc;
 #[cfg(tc_piv_link)]
@@ -42,7 +48,9 @@ pub use status_word::*;
 #[cfg(any(tc_piv_verify, tc_piv_discovery_pin))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PinReference {
+    /// Use the application-specific PIN reference.
     Application,
+    /// Use the card-wide PIN reference.
     Global,
 }
 
@@ -63,8 +71,11 @@ use tiny_crypto_c_sys as sys;
 #[cfg(any(tc_piv_application, tc_capability = "piv-link-state", tc_piv_key_proof))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CardProfile {
+    /// Federal Personal Identity Verification (PIV) profile.
     Piv,
+    /// Legacy TWIC profile.
     TwicLegacy,
+    /// NEXGEN TWIC profile.
     TwicNexgen,
 }
 

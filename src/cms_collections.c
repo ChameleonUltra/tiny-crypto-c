@@ -295,7 +295,7 @@ tc_pki_store_candidates tc_cms_store_cursor(const tc_cms_candidates* source)
                                    source->collection.bytes_left};
 }
 
-/* Each search owns its cursor; certificate bytes remain borrowed from the source. */
+/* Each search owns its cursor. Certificate bytes remain borrowed from the source. */
 tc_pki_candidate_next tc_cms_candidate_cursor_init(const tc_cms_candidates* source,
                                                    tc_cms_candidate_cursor* storage, void** cursor)
 {

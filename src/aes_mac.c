@@ -4,6 +4,7 @@
  * Shared AES MAC primitives: the counter-mode keystream used by EAX and SIV,
  * and CMAC subkey derivation (NIST SP 800-38B). */
 #include "aes_mac_core_internal.h"
+#include "counter_internal.h"
 
 #if TC_AES_MAC_NEEDS_CTR
 /* CCM, EAX, EAX' and SIV share this keystream loop. It stays separate from the
@@ -51,6 +52,6 @@ TC_status tc_aes_cmac_generate_subkey(const uint8_t* round_key, uint8_t rounds,
 {
   const tc_aes_block_key key = {round_key, rounds};
   const tc_block_cipher cipher = tc_aes_block_cipher(&key);
-  return tc_mac_derive_subkeys(&cipher, 0x87, 0, k1, NULL);
+  return tc_mac_derive_subkeys(&cipher, TC_CMAC_RB_128, 0, k1, NULL);
 }
 #endif

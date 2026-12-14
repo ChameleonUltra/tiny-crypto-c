@@ -66,13 +66,17 @@ CRYPTOGRAPHY_HASHES = {"sha1": hashes.SHA1, "sha224": hashes.SHA224, "sha256": h
 
 # --- independent reference implementation ---------------------------------
 
+def tdea_key(key):
+    """Spell a two-key TDEA key as K1, K2, K1 for the cryptography backend."""
+    return key + key[:8] if len(key) == 16 else key
+
 def prf(name, key, data):
     if name in HASHES:
         return hmac.new(key, data, HASHES[name]).digest()
     if name.startswith("CMAC_AES"):
         algorithm = algorithms.AES(key)
     else:
-        algorithm = TripleDES(key)  # 16-byte keys are 2-key TDEA (K1, K2, K1)
+        algorithm = TripleDES(tdea_key(key))
     mac = cmac.CMAC(algorithm)
     mac.update(data)
     return mac.finalize()
@@ -148,6 +152,7 @@ def cryptography_counter(name, key, before, after, rlen, out_len):
         kdf = KBKDFCMAC(algorithms.AES, **common)
     else:
         kdf = KBKDFCMAC(TripleDES, **common)
+        key = tdea_key(key)
     return kdf.derive(key)
 
 

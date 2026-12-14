@@ -22,7 +22,7 @@ static int der_sequence(TC_bytes certificate)
   static const TC_TLV_limits limits = {SIZE_MAX, SIZE_MAX, 1, 1};
   TC_TLV_element element;
   return tc_tlv_read_definite(certificate, TC_TLV_DER, &limits, &element) == TC_TLV_OK &&
-         tc_tlv_tag_is(&element, 0x30) && element.header.constructed &&
+         tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE) && element.header.constructed &&
          element.encoded.length == certificate.length;
 }
 
@@ -90,7 +90,7 @@ TC_TLV_result TC_PIV_certificate_decode(TC_bytes container, TC_PIV_certificate_p
 }
 #endif
 
-#if TC_ENABLE_PIV_CARD_CHECK
+#if TC_PIV_NEEDS_CARD_CRL_TARGETS
 TC_TLV_result tc_piv_certificate_decode(TC_bytes container, TC_PIV_certificate_profile profile,
                                         size_t max_certificate_bytes, TC_GZIP_workspace* gzip,
                                         size_t* work, TC_buffer der, TC_PIV_certificate* out)
