@@ -17,6 +17,8 @@ public sealed unsafe class IncrementalMac : IDisposable
     private readonly IncrementalState state;
 
     /// <summary>Return the full streaming tag length in bytes, or zero when unavailable.</summary>
+    /// <param name="algorithm">MAC construction to use for the whole message.</param>
+    /// <returns>Full tag size in bytes, or zero for an unavailable algorithm.</returns>
     public static int GetSize(MacAlgorithm algorithm)
     {
         NativeAbi.CheckAbi();
@@ -30,6 +32,8 @@ public sealed unsafe class IncrementalMac : IDisposable
     /// Begin a new message. The constructor borrows the key only during initialization.
     /// HMAC accepts an empty key. CMAC requires an enabled key width for its cipher.
     /// </summary>
+    /// <param name="algorithm">MAC construction to use for the whole message.</param>
+    /// <param name="key">Secret key borrowed during setup.</param>
     /// <exception cref="NotSupportedException">The selected streaming algorithm is unavailable.</exception>
     public IncrementalMac(MacAlgorithm algorithm, ReadOnlySpan<byte> key)
     {
@@ -42,6 +46,9 @@ public sealed unsafe class IncrementalMac : IDisposable
     /// Begin an ISO 9797-1 message. The constructor borrows the key only during initialization.
     /// No padding requires at least one complete block and a length divisible by eight.
     /// </summary>
+    /// <param name="algorithm">MAC construction to use for the whole message.</param>
+    /// <param name="padding">Padding applied to the final block.</param>
+    /// <param name="key">Secret key borrowed during setup.</param>
     /// <exception cref="NotSupportedException">The algorithm, padding or key width is unavailable.</exception>
     public IncrementalMac(Iso9797Algorithm algorithm, Iso9797Padding padding, ReadOnlySpan<byte> key)
     {
@@ -62,6 +69,7 @@ public sealed unsafe class IncrementalMac : IDisposable
     /// For chained CMAC, use a block derived from trusted local state and a dedicated MAC key.
     /// Rejection preserves the current stream.
     /// </summary>
+    /// <param name="iv">One block of trusted chaining state, before any message bytes.</param>
     /// <exception cref="NotSupportedException">Only AesCmac and DesCmac accept a chaining block.</exception>
     /// <exception cref="ArgumentException">CMAC needs 16 bytes for AES or 8 bytes for DES or TDEA.</exception>
     /// <exception cref="InvalidOperationException">The stream has already absorbed data.</exception>
@@ -70,11 +78,14 @@ public sealed unsafe class IncrementalMac : IDisposable
         state.Process(iv, NativeCrypto.TC_FFI_mac_stream_set_iv);
 
     /// <summary>Append a chunk, which may be empty. The input is borrowed for this call.</summary>
+    /// <param name="input">Next message bytes in order. Empty input is permitted.</param>
     /// <exception cref="ObjectDisposedException">This instance has finished or been disposed.</exception>
     public void AppendData(ReadOnlySpan<byte> input) =>
         state.Process(input, NativeCrypto.TC_FFI_mac_stream_update);
 
     /// <summary>Write the full tag, release the workspace and return the number of bytes written.</summary>
+    /// <param name="destination">Space for the complete MAC.</param>
+    /// <returns>Length of the MAC in bytes.</returns>
     /// <exception cref="ArgumentException">The destination is too short. Retry with a larger span.</exception>
     /// <exception cref="InvalidOperationException">An ISO 9797 padding failure consumes the stream.</exception>
     /// <exception cref="ObjectDisposedException">This instance has finished or been disposed.</exception>
@@ -84,6 +95,9 @@ public sealed unsafe class IncrementalMac : IDisposable
     /// Write the full tag and release the workspace. A short destination returns false with zero
     /// bytes written, preserving both the destination and the pending message for a retry.
     /// </summary>
+    /// <param name="destination">Space for the complete MAC.</param>
+    /// <param name="bytesWritten">Bytes written on success, or zero for a short destination.</param>
+    /// <returns>True when the MAC was written. False if more space is required.</returns>
     /// <exception cref="InvalidOperationException">An ISO 9797 padding failure consumes the stream.</exception>
     /// <exception cref="ObjectDisposedException">This instance has finished or been disposed.</exception>
     public bool TryFinish(Span<byte> destination, out int bytesWritten) =>

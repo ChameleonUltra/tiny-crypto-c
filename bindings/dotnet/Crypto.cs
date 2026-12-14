@@ -124,6 +124,9 @@ public static unsafe partial class Ecdsa
 public static unsafe class Crc
 {
     /// <summary>Return the updated raw 16-bit register.</summary>
+    /// <param name="crc">Raw register from the preceding chunk or the protocol’s initial value.</param>
+    /// <param name="data">Next bytes in transmission order.</param>
+    /// <returns>Updated register to pass to the next chunk, before finalization.</returns>
     public static ushort Update16(ushort crc, ReadOnlySpan<byte> data)
     {
         NativeAbi.CheckAbi();
@@ -133,6 +136,9 @@ public static unsafe class Crc
     }
 
     /// <summary>Return the updated raw 32-bit register.</summary>
+    /// <param name="crc">Raw register from the preceding chunk or the protocol’s initial value.</param>
+    /// <param name="data">Next bytes in transmission order.</param>
+    /// <returns>Updated register to pass to the next chunk, before finalization.</returns>
     public static uint Update32(uint crc, ReadOnlySpan<byte> data)
     {
         NativeAbi.CheckAbi();

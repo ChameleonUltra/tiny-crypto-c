@@ -32,15 +32,21 @@ public enum PivObjectState : uint
 [Flags]
 public enum PivProofKeys : uint
 {
-    /// <summary>9C.</summary>
+    /// <summary>Request proof of possession of the digital signature key in slot 9C.</summary>
     DigitalSignature = NativeConstants.PivCardProveDigitalSignature,
-    /// <summary>9A.</summary>
+    /// <summary>Request proof of possession of the PIV authentication key in slot 9A.</summary>
     PivAuthentication = NativeConstants.PivCardProvePivAuthentication,
-    /// <summary>9E.</summary>
+    /// <summary>Request proof of possession of the card authentication key in slot 9E.</summary>
     CardAuthentication = NativeConstants.PivCardProveCardAuthentication
 }
 
 /// <summary>Object views expire when the inventory is disposed.</summary>
+/// <param name="Container">Container identifier from the selected catalog.</param>
+/// <param name="State">Read outcome for this object.</param>
+/// <param name="Status">Card status from the read.</param>
+/// <param name="Secured">Whether secure messaging protected the response.</param>
+/// <param name="Encoded">Encoded object in the inventory pool.</param>
+/// <param name="Value">Object value borrowed from that pool.</param>
 public readonly record struct PivInventoryEntry(ushort Container, PivObjectState State, ushort Status,
     bool Secured, ReadOnlyMemory<byte> Encoded, ReadOnlyMemory<byte> Value);
 
@@ -63,6 +69,7 @@ public sealed class PivInventory : IDisposable
             throw new InvalidOperationException("Invalid inventory size.");
         RemainingWork = row[1];
         Used = row[2];
+        // A missing view uses SIZE_MAX as its offset. A present, empty value has a valid offset.
         ReadOnlyMemory<byte> View(int index) => row[index] == nuint.MaxValue
             ? default : pool.AsMemory(0, checked((int)Used)).Slice(checked((int)row[index]), checked((int)row[index + 1]));
         var entries = new PivInventoryEntry[(int)row[0]];
@@ -76,6 +83,8 @@ public sealed class PivInventory : IDisposable
     }
 
     /// <summary>Find an entry by container ID.</summary>
+    /// <param name="container">Catalog container identifier.</param>
+    /// <returns>Matching entry, or null if the inventory lacks it.</returns>
     public PivInventoryEntry? Find(ushort container)
     {
         foreach (var item in Entries)
@@ -91,6 +100,14 @@ public sealed class PivInventory : IDisposable
 public sealed unsafe partial class PivLink
 {
     /// <summary>Read the selected application. Dispose the returned inventory after use.</summary>
+    /// <param name="poolBytes">Bytes reserved for the combined inventory.</param>
+    /// <param name="maxObjectBytes">Maximum bytes allowed for one object.</param>
+    /// <param name="includePairingCode">Request the restricted pairing code object when enabled.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <returns>An owned inventory. Dispose it to erase the response pool.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The inventory pool must have positive capacity.
+    /// </exception>
     public PivInventory ReadInventory(int poolBytes = NativeConstants.PivInventoryPoolBytes,
         nuint maxObjectBytes = 0, bool includePairingCode = false, nuint work = 200_000_000)
     {
@@ -122,7 +139,23 @@ public sealed unsafe partial class PivLink
         }
     }
 
-    /// <summary>Read, validate and prove the requested keys on this link. Inspect Accepted.</summary>
+    /// <summary>Read and validate the inventory, then check key possession over the same card link.</summary>
+    /// <param name="keys">Slots whose private key possession must be demonstrated.</param>
+    /// <param name="policy">Key selection rules and evaluation time.</param>
+    /// <param name="required">Checks that must pass for acceptance, in report order.</param>
+    /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
+    /// <param name="pivLegacy">Select legacy PIV handling for this card.</param>
+    /// <param name="poolBytes">Bytes reserved for the combined inventory.</param>
+    /// <param name="revocation">Revocation evidence required by the caller.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="proofWork">Work budget for the key proofs.</param>
+    /// <param name="entropy">
+    /// Source that fills each requested span. Null selects the system random source.
+    /// </param>
+    /// <param name="compatibility">
+    /// Explicit encoding and validation allowances. The default selects strict checks.
+    /// </param>
+    /// <returns>Report containing the policy decision and individual checks. Require Accepted.</returns>
     public PivCardReport ProveKeys(PivProofKeys keys, PivKeyPolicy policy,
         ReadOnlySpan<PivRequirementCheck> required, ValidationTrust trust, bool pivLegacy = false,
         int poolBytes = NativeConstants.PivInventoryPoolBytes, RevocationPolicy revocation = RevocationPolicy.Required,

@@ -190,7 +190,9 @@ public readonly ref struct X509Rdns
 
     /// <summary>Number of relative distinguished names.</summary>
     public int Count => rows.Count;
-    /// <summary>Borrow the SET contents at a zero-based position.</summary>
+    /// <summary>Borrow the SET contents of a relative distinguished name in encoded order.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public ReadOnlySpan<byte> this[int index] => ParsedFields.Field(rows.Input, rows[index], 0);
 }
 
@@ -202,7 +204,9 @@ public readonly ref struct X509Attributes
 
     /// <summary>Number of attributes of a single relative distinguished name.</summary>
     public int Count => rows.Count;
-    /// <summary>Read the item at a zero-based position.</summary>
+    /// <summary>Borrow an attribute from this relative distinguished name.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public X509NameAttribute this[int index] => new(rows.Input, rows[index]);
 }
 
@@ -214,7 +218,9 @@ public readonly ref struct X509Extensions
 
     /// <summary>Number of extensions.</summary>
     public int Count => rows.Count;
-    /// <summary>Read the item at a zero-based position.</summary>
+    /// <summary>Borrow a certificate extension in encoded order.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public X509ExtensionValue this[int index] => new(rows.Input, rows[index]);
 }
 
@@ -226,7 +232,9 @@ public readonly ref struct X509Policies
 
     /// <summary>Number of certificate policies.</summary>
     public int Count => rows.Count;
-    /// <summary>Read the item at a zero-based position.</summary>
+    /// <summary>Borrow a policy and its qualifiers in encoded order.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public X509Policy this[int index] => new(rows.Input, rows[index]);
 }
 
@@ -238,7 +246,9 @@ public readonly ref struct X509PolicyQualifiers
 
     /// <summary>Number of policy qualifiers.</summary>
     public int Count => rows.Count;
-    /// <summary>Read the item at a zero-based position.</summary>
+    /// <summary>Borrow a qualifier attached to this certificate policy.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public X509PolicyQualifier this[int index] => new(rows.Input, rows[index]);
 }
 
@@ -250,7 +260,9 @@ public readonly ref struct X509PolicyMappings
 
     /// <summary>Number of policy mappings.</summary>
     public int Count => rows.Count;
-    /// <summary>Read the item at a zero-based position.</summary>
+    /// <summary>Borrow the mapping between issuer and subject policy identifiers.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public X509PolicyMapping this[int index] => new(rows.Input, rows[index]);
 }
 
@@ -262,7 +274,9 @@ public readonly ref struct X509GeneralNames
 
     /// <summary>Number of general names.</summary>
     public int Count => rows.Count;
-    /// <summary>Read the item at a zero-based position.</summary>
+    /// <summary>Borrow a name and its GeneralName choice in encoded order.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public X509GeneralName this[int index] => new(rows.Input, rows[index]);
 }
 
@@ -274,7 +288,9 @@ public readonly ref struct X509Subtrees
 
     /// <summary>Number of general subtrees.</summary>
     public int Count => rows.Count;
-    /// <summary>Read the item at a zero-based position.</summary>
+    /// <summary>Borrow a subtree from the supplied name constraints.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public X509Subtree this[int index] => new(rows.Input, rows[index]);
 }
 
@@ -314,46 +330,82 @@ public static unsafe partial class X509
     }
 
     /// <summary>Read the complete DER Name. Each result holds the contents of one SET.</summary>
+    /// <param name="encoded">Complete DER Name.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxItems">Maximum number of entries to index in the returned view.</param>
+    /// <returns>Relative distinguished names in encoded order.</returns>
     public static X509Rdns ReadRdns(ReadOnlySpan<byte> encoded, ParseLimits limits,
         int maxItems = int.MaxValue)
         => new(new X509Rows(encoded, ReadRows(encoded, limits, maxItems, X509List.Rdns)));
 
     /// <summary>Read one RDN's SET contents, returned by ReadRdns.</summary>
+    /// <param name="encoded">SET contents of one relative distinguished name.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxItems">Maximum number of entries to index in the returned view.</param>
+    /// <returns>Indexed attribute OIDs and values.</returns>
     public static X509Attributes ReadAttributes(ReadOnlySpan<byte> encoded, ParseLimits limits,
         int maxItems = int.MaxValue)
         => new(new X509Rows(encoded, ReadRows(encoded, limits, maxItems, X509List.Attributes)));
 
     /// <summary>Read the entire Extensions SEQUENCE. An empty input denotes absence.</summary>
+    /// <param name="encoded">DER Extensions SEQUENCE or empty input for absence.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxItems">Maximum number of entries to index in the returned view.</param>
+    /// <returns>Extension views including criticality and value bytes.</returns>
     public static X509Extensions ReadExtensions(ReadOnlySpan<byte> encoded, ParseLimits limits,
         int maxItems = int.MaxValue)
         => new(new X509Rows(encoded, ReadRows(encoded, limits, maxItems, X509List.Extensions)));
 
     /// <summary>Read the CertificatePolicies extension value. Duplicate policy identifiers are invalid.</summary>
+    /// <param name="encoded">DER CertificatePolicies value.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxItems">Maximum number of entries to index in the returned view.</param>
+    /// <returns>Policy identifiers and their optional qualifier sequences.</returns>
     public static X509Policies ReadPolicies(ReadOnlySpan<byte> encoded, ParseLimits limits,
         int maxItems = int.MaxValue)
         => new(new X509Rows(encoded, ReadRows(encoded, limits, maxItems, X509List.Policies)));
 
     /// <summary>Read the complete qualifiers SEQUENCE from a policy. An empty input denotes absence.</summary>
+    /// <param name="encoded">Complete qualifiers SEQUENCE or empty input for absence.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxItems">Maximum number of entries to index in the returned view.</param>
+    /// <returns>Borrowed qualifier identifiers and values.</returns>
     public static X509PolicyQualifiers ReadPolicyQualifiers(ReadOnlySpan<byte> encoded, ParseLimits limits,
         int maxItems = int.MaxValue)
         => new(new X509Rows(encoded, ReadRows(encoded, limits, maxItems, X509List.Qualifiers)));
 
     /// <summary>Read the PolicyMappings extension value in issuer-to-subject order.</summary>
+    /// <param name="encoded">DER PolicyMappings value.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxItems">Maximum number of entries to index in the returned view.</param>
+    /// <returns>Issuer-to-subject policy pairs in encoded order.</returns>
     public static X509PolicyMappings ReadPolicyMappings(ReadOnlySpan<byte> encoded, ParseLimits limits,
         int maxItems = int.MaxValue)
         => new(new X509Rows(encoded, ReadRows(encoded, limits, maxItems, X509List.Mappings)));
 
     /// <summary>Read a complete GeneralNames SEQUENCE, including its tag and length.</summary>
+    /// <param name="encoded">Complete GeneralNames SEQUENCE.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxItems">Maximum number of entries to index in the returned view.</param>
+    /// <returns>Tagged names in original order.</returns>
     public static X509GeneralNames ReadGeneralNames(ReadOnlySpan<byte> encoded, ParseLimits limits,
         int maxItems = int.MaxValue)
         => new(new X509Rows(encoded, ReadRows(encoded, limits, maxItems, X509List.GeneralNames)));
 
     /// <summary>Read GeneralNames contents, for example the Issuer field of an authority key identifier.</summary>
+    /// <param name="encoded">GeneralNames contents without the SEQUENCE tag or length.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxItems">Maximum number of entries to index in the returned view.</param>
+    /// <returns>Tagged names borrowed from the input.</returns>
     public static X509GeneralNames ReadGeneralNamesContents(ReadOnlySpan<byte> encoded, ParseLimits limits,
         int maxItems = int.MaxValue)
         => new(new X509Rows(encoded, ReadRows(encoded, limits, maxItems, X509List.GeneralNamesContents)));
 
     /// <summary>Read permitted or excluded subtree contents from ReadNameConstraints.</summary>
+    /// <param name="encoded">Contents of one permitted or excluded subtree list.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxItems">Maximum number of entries to index in the returned view.</param>
+    /// <returns>Borrowed subtree definitions.</returns>
     public static X509Subtrees ReadSubtrees(ReadOnlySpan<byte> encoded, ParseLimits limits,
         int maxItems = int.MaxValue)
         => new(new X509Rows(encoded, ReadRows(encoded, limits, maxItems, X509List.Subtrees)));

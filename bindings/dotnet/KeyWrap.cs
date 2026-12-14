@@ -19,6 +19,9 @@ public enum KeyWrapMode : uint
 public static unsafe class KeyWrap
 {
     /// <summary>Check encryption support for a key encryption key length.</summary>
+    /// <param name="mode">KW for whole key blocks or KWP for padded key data.</param>
+    /// <param name="kekLength">AES key encryption key length in bytes.</param>
+    /// <returns>True when this operation is enabled for the supplied parameters.</returns>
     public static bool CanWrap(KeyWrapMode mode, int kekLength)
     {
         NativeAbi.CheckAbi();
@@ -26,27 +29,47 @@ public static unsafe class KeyWrap
     }
 
     /// <summary>Check decryption support for a key encryption key length.</summary>
+    /// <param name="mode">KW for whole key blocks or KWP for padded key data.</param>
+    /// <param name="kekLength">AES key encryption key length in bytes.</param>
+    /// <returns>True when this operation is enabled for the supplied parameters.</returns>
     public static bool CanUnwrap(KeyWrapMode mode, int kekLength)
     {
         NativeAbi.CheckAbi();
         return kekLength > 0 && NativeCrypto.TC_FFI_key_can_unwrap(mode, (nuint)kekLength) != 0;
     }
 
-    /// <summary>Return the wrapped size, or zero for an invalid length or unavailable module.</summary>
+    /// <summary>Measure the wrapped key before allocating its destination.</summary>
+    /// <param name="mode">KW for whole key blocks or KWP for padded key data.</param>
+    /// <param name="length">Unwrapped key data length in bytes.</param>
+    /// <returns>Required ciphertext bytes, or zero for invalid or unsupported input.</returns>
     public static int GetWrappedSize(KeyWrapMode mode, int length)
     {
         NativeAbi.CheckAbi();
         return length > 0 ? checked((int)NativeCrypto.TC_FFI_key_wrap_size(mode, (nuint)length)) : 0;
     }
 
-    /// <summary>Return the working area including padding, or zero for an invalid size or unavailable module.</summary>
+    /// <summary>Size the workspace for <see cref="TryUnwrap"/> before decrypting.</summary>
+    /// <param name="mode">KW for whole key blocks or KWP for padded key data.</param>
+    /// <param name="length">Wrapped key length in bytes.</param>
+    /// <returns>
+    /// Required workspace bytes including any padding. Zero indicates invalid or unsupported input.
+    /// </returns>
     public static int GetUnwrappedCapacity(KeyWrapMode mode, int length)
     {
         NativeAbi.CheckAbi();
         return length > 0 ? checked((int)NativeCrypto.TC_FFI_key_unwrap_size(mode, (nuint)length)) : 0;
     }
 
-    /// <summary>Wrap key data and return the number of bytes written.</summary>
+    /// <summary>Wrap and authenticate key material under an AES key encryption key.</summary>
+    /// <param name="mode">KW for whole key blocks or KWP for padded key data.</param>
+    /// <param name="kek">AES key encryption key.</param>
+    /// <param name="data">Key material to protect.</param>
+    /// <param name="output">Destination sized by <see cref="GetWrappedSize"/>.</param>
+    /// <returns>Number of bytes written.</returns>
+    /// <exception cref="ArgumentException">
+    /// A key or message length is invalid, buffers overlap or the output is too short.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public static int Wrap(KeyWrapMode mode, ReadOnlySpan<byte> kek, ReadOnlySpan<byte> data,
         Span<byte> output)
     {
@@ -59,7 +82,19 @@ public static unsafe class KeyWrap
         return size;
     }
 
-    /// <summary>Keep the working area private until return. A mismatch clears it and returns false.</summary>
+    /// <summary>Check integrity before using recovered key data. A mismatch clears the workspace.</summary>
+    /// <param name="mode">KW for whole key blocks or KWP for padded key data.</param>
+    /// <param name="kek">AES key encryption key.</param>
+    /// <param name="data">Complete wrapped key.</param>
+    /// <param name="output">
+    /// Private workspace sized by <see cref="GetUnwrappedCapacity"/>. Clear after using the recovered key.
+    /// </param>
+    /// <param name="written">Actual key length in bytes on success, excluding padding.</param>
+    /// <returns>True if integrity and padding checks pass. Use only the first written bytes.</returns>
+    /// <exception cref="ArgumentException">
+    /// A key or message length is invalid, buffers overlap or the output is too short.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public static bool TryUnwrap(KeyWrapMode mode, ReadOnlySpan<byte> kek, ReadOnlySpan<byte> data,
         Span<byte> output, out int written)
     {

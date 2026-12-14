@@ -8,13 +8,28 @@ using System.Runtime.InteropServices;
 namespace OpenPhysical.TinyCryptoNet;
 
 /// <summary>Write the complete card response including SW1 and SW2. Return the byte count.</summary>
+/// <param name="command">Encoded command for this exchange.</param>
+/// <param name="response">Destination for response data followed by the two status bytes.</param>
+/// <returns>Bytes written, including SW1 and SW2.</returns>
 public delegate int PivTransmit(ReadOnlySpan<byte> command, Span<byte> response);
 
 /// <summary>Current application, security state and last card status word.</summary>
+/// <param name="Contactless">True when the link uses the contactless interface.</param>
+/// <param name="Application">Application selected on the card.</param>
+/// <param name="Profile">Credential profile used to interpret the card data.</param>
+/// <param name="Secured">Whether messages are protected.</param>
+/// <param name="Lost">Whether the current link can no longer continue.</param>
+/// <param name="Vci">Virtual contact interface state.</param>
+/// <param name="PinVerified">Whether the PIN was verified on this link.</param>
+/// <param name="Suite">Selected secure messaging suite.</param>
+/// <param name="Status">Most recent card status word.</param>
 public readonly record struct PivLinkInfo(bool Contactless, PivApplication Application,
     CardProfile Profile, bool Secured, bool Lost, bool Vci, bool PinVerified, byte Suite, ushort Status);
 
 /// <summary>Verification state. Retries is null when the card omitted the count.</summary>
+/// <param name="Verified">Whether the reference is verified.</param>
+/// <param name="Submitted">Whether verification data was sent.</param>
+/// <param name="Retries">Attempts remaining, or null when unavailable.</param>
 public readonly record struct PivReference(bool Verified, bool Submitted, int? Retries);
 
 /// <summary>One synchronous PIV or TWIC transport. Dispose before releasing the reader.</summary>
@@ -26,6 +41,16 @@ public sealed unsafe partial class PivLink : IDisposable
     private bool busy;
 
     /// <summary>Limit exchanges across the link lifetime. Zero byte limits use the card defaults.</summary>
+    /// <param name="transmit">Synchronous card transport retained for the link lifetime.</param>
+    /// <param name="exchanges">Maximum number of command and response exchanges on this channel.</param>
+    /// <param name="contactless">True when using a contactless reader.</param>
+    /// <param name="format">Permitted APDU length encoding.</param>
+    /// <param name="plainCla">Use a plain class byte for GET RESPONSE.</param>
+    /// <param name="commandMax">Maximum command bytes. Zero selects the default.</param>
+    /// <param name="responseMax">Maximum response bytes. Zero selects the default.</param>
+    /// <param name="ne">Expected response payload length for card requests.</param>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
+    /// <exception cref="ArgumentNullException">The card transport callback is null.</exception>
     public PivLink(PivTransmit transmit, nuint exchanges, bool contactless = false,
         ApduFormat format = ApduFormat.Short, bool plainCla = false, nuint commandMax = 0,
         nuint responseMax = 0, uint ne = 0)
@@ -110,6 +135,14 @@ public sealed unsafe partial class PivLink : IDisposable
     }
 
     /// <summary>Select an application. Returned fields borrow the response buffer.</summary>
+    /// <param name="application">Application selected on the card.</param>
+    /// <param name="response">
+    /// Caller-owned response buffer. Keep unchanged while using the returned fields.
+    /// </param>
+    /// <param name="allowTwicSubversion">
+    /// Allow Legacy handling of an unknown TWIC version 01 subversion.
+    /// </param>
+    /// <returns>Application information borrowed from response.</returns>
     public PivApplicationInfo Select(PivApplication application, Span<byte> response,
         bool allowTwicSubversion = false)
     {
@@ -131,6 +164,9 @@ public sealed unsafe partial class PivLink : IDisposable
     }
 
     /// <summary>Read a complete data object. The return value includes tag and length.</summary>
+    /// <param name="tag">Encoded object identifier tag for GET DATA.</param>
+    /// <param name="response">Space for the complete encoded object.</param>
+    /// <returns>Bytes written including the tag and length.</returns>
     public int GetData(ReadOnlySpan<byte> tag, Span<byte> response)
     {
         lock (storage)
@@ -149,9 +185,15 @@ public sealed unsafe partial class PivLink : IDisposable
     }
 
     /// <summary>Query a reference without submitting a PIN.</summary>
+    /// <param name="reference">Card reference identifying the verification method.</param>
+    /// <returns>Verification outcome and the remaining attempts reported by the card.</returns>
     public PivReference VerifyStatus(byte reference) => Reference(reference, false, [], 0);
 
     /// <summary>Request a single verification subject to the native retry floor.</summary>
+    /// <param name="reference">Card reference identifying the verification method.</param>
+    /// <param name="pin">Caller-owned verification bytes. Clear after use.</param>
+    /// <param name="minimumRetries">Retry threshold checked before submission.</param>
+    /// <returns>Verification outcome and the remaining attempts reported by the card.</returns>
     public PivReference VerifyPin(byte reference, ReadOnlySpan<byte> pin, uint minimumRetries)
         => Reference(reference, true, pin, minimumRetries);
 

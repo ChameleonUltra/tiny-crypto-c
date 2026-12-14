@@ -87,6 +87,10 @@ public sealed unsafe class Scp03Keys : IDisposable
         new() { Data = data, Capacity = (nuint)length };
 
     /// <summary>Derives the keys and retains the challenges for proof checks. Dispose after use.</summary>
+    /// <param name="options">SCP03 configuration and static keys for this exchange.</param>
+    /// <param name="hostChallenge">Host challenge sent for this exchange.</param>
+    /// <param name="cardChallenge">Card challenge returned in the same exchange.</param>
+    /// <returns>Disposable session keys bound to the supplied challenges.</returns>
     public static Scp03Keys Derive(Scp03Configuration options, ReadOnlySpan<byte> hostChallenge,
         ReadOnlySpan<byte> cardChallenge)
     {
@@ -122,6 +126,13 @@ public sealed unsafe class Scp03Keys : IDisposable
 
     /// <summary>Derives an 8 or 16 byte card challenge from the static encryption key,
     /// three-byte sequence counter and selected Security Domain AID.</summary>
+    /// <param name="encryption">Static SCP03 encryption key.</param>
+    /// <param name="counter">Three-byte sequence counter from the card.</param>
+    /// <param name="aid">AID of the selected Security Domain.</param>
+    /// <param name="length">Requested challenge length, 8 or 16 bytes.</param>
+    /// <returns>Derived card challenge in a new array.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The challenge length must be 8 or 16 bytes.</exception>
+    /// <exception cref="Scp03Exception">The card challenge could not be derived.</exception>
     public static byte[] DeriveCardChallenge(ReadOnlySpan<byte> encryption, ReadOnlySpan<byte> counter,
         ReadOnlySpan<byte> aid, int length)
     {
@@ -141,6 +152,8 @@ public sealed unsafe class Scp03Keys : IDisposable
     }
 
     /// <summary>Generates the sender's authentication proof from the retained challenges.</summary>
+    /// <param name="sender">Host or card whose cryptogram is being computed or checked.</param>
+    /// <returns>Authentication cryptogram for the selected party.</returns>
     public byte[] Cryptogram(ScpProof sender)
     {
         lock (state)
@@ -155,6 +168,9 @@ public sealed unsafe class Scp03Keys : IDisposable
     }
 
     /// <summary>Checks the sender's proof. A mismatch raises Scp03Exception.</summary>
+    /// <param name="sender">Host or card whose cryptogram is being computed or checked.</param>
+    /// <param name="proof">Cryptogram received from the indicated sender.</param>
+    /// <exception cref="Scp03Exception">The cryptogram does not match the session challenges.</exception>
     public void Verify(ScpProof sender, ReadOnlySpan<byte> proof)
     {
         lock (state)
@@ -168,6 +184,10 @@ public sealed unsafe class Scp03Keys : IDisposable
 
     /// <summary>Computes the command tag and next 16-byte chain. Include the encrypted
     /// body when command encryption is active. Supply an all-zero chain for EXTERNAL AUTHENTICATE.</summary>
+    /// <param name="chain">Previous 16-byte chaining value. Use zeros for EXTERNAL AUTHENTICATE.</param>
+    /// <param name="header">Command header as required by SCP03.</param>
+    /// <param name="data">Command body after any encryption, excluding the MAC.</param>
+    /// <returns>Transmitted tag and the full chaining value to retain for the next operation.</returns>
     public (byte[] Tag, byte[] NextChain) CommandMac(ReadOnlySpan<byte> chain, ApduCommandHeader header,
         ReadOnlySpan<byte> data)
     {
@@ -187,6 +207,10 @@ public sealed unsafe class Scp03Keys : IDisposable
 
     /// <summary>Computes the response tag from the corresponding command's next chain,
     /// the response body before its tag and the two-byte status word.</summary>
+    /// <param name="chain">NextChain from the corresponding command.</param>
+    /// <param name="data">Response body before the tag.</param>
+    /// <param name="statusWord">Response status with SW1 in the high byte.</param>
+    /// <returns>Response authentication tag for this command chain.</returns>
     public byte[] ResponseMac(ReadOnlySpan<byte> chain, ReadOnlySpan<byte> data, ushort statusWord)
     {
         lock (state)
@@ -202,6 +226,10 @@ public sealed unsafe class Scp03Keys : IDisposable
 
     /// <summary>Encrypts a host command or card response with a nonzero command counter.
     /// The result contains just the ciphertext. Compute the MAC separately.</summary>
+    /// <param name="sender">Host for a command or card for a response.</param>
+    /// <param name="counter">Nonzero command counter for this exchange.</param>
+    /// <param name="plaintext">Clear message body without padding.</param>
+    /// <returns>Ciphertext only. Authenticate it separately.</returns>
     public byte[] Encrypt(ScpProof sender, uint counter, ReadOnlySpan<byte> plaintext)
     {
         lock (state)
@@ -219,6 +247,12 @@ public sealed unsafe class Scp03Keys : IDisposable
 
     /// <summary>Decrypts authenticated ciphertext in place and returns the plaintext length.
     /// Verify the MAC first. Discard the buffer on failure.</summary>
+    /// <param name="sender">Host for a command or card for a response.</param>
+    /// <param name="counter">Nonzero command counter for this exchange.</param>
+    /// <param name="ciphertext">
+    /// Previously authenticated ciphertext. The plaintext replaces it in place.
+    /// </param>
+    /// <returns>Valid plaintext length in bytes after unpadding.</returns>
     public int DecryptInPlace(ScpProof sender, uint counter, Span<byte> ciphertext)
     {
         lock (state)

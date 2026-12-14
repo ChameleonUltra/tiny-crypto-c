@@ -21,6 +21,10 @@ public static unsafe class Gzip
     /// The remaining work reflects every attempted member, including a rejected one.
     /// A decode failure clears the entire output. Invalid arguments and disabled builds preserve it.
     /// </summary>
+    /// <param name="encoded">One or more complete gzip members.</param>
+    /// <param name="output">Separate buffer for concatenated uncompressed bytes.</param>
+    /// <param name="remaining">Work units available on entry and left on return.</param>
+    /// <returns>Total uncompressed bytes written across all members.</returns>
     /// <exception cref="ArgumentException">Invalid encoding or overlapping storage.</exception>
     /// <exception cref="OverflowException">The output capacity or work allowance ran out.</exception>
     /// <exception cref="NotSupportedException">The decoder or compression method is unavailable.</exception>

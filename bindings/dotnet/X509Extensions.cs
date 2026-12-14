@@ -65,7 +65,9 @@ public readonly ref struct X509ExtendedKeyUsage
     /// <summary>Number of encoded key purposes, including unfamiliar identifiers.</summary>
     public int Count => offsets.Length / 2;
 
-    /// <summary>Borrow the OID contents at a zero-based position, excluding tag and length.</summary>
+    /// <summary>Borrow the key purpose OID contents, excluding the tag and length.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public ReadOnlySpan<byte> this[int index]
     {
         get
@@ -107,6 +109,9 @@ public static unsafe partial class X509
     }
 
     /// <summary>Decode the CA flag and optional path length from the DER basic constraints value.</summary>
+    /// <param name="encoded">DER BasicConstraints SEQUENCE.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>CA indicator and optional path length.</returns>
     public static X509BasicConstraints ReadBasicConstraints(ReadOnlySpan<byte> encoded, ParseLimits limits)
     {
         var row = ReadExtension(encoded, limits, NativeCrypto.TC_FFI_x509_basic_constraints_read);
@@ -114,6 +119,9 @@ public static unsafe partial class X509
     }
 
     /// <summary>Decode a DER key usage BIT STRING into flags.</summary>
+    /// <param name="encoded">DER KeyUsage BIT STRING.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Key usage flags set in the extension.</returns>
     public static CertificateKeyUsage ReadKeyUsage(ReadOnlySpan<byte> encoded, ParseLimits limits)
     {
         var row = ReadExtension(encoded, limits, NativeCrypto.TC_FFI_x509_key_usage_read);
@@ -121,6 +129,9 @@ public static unsafe partial class X509
     }
 
     /// <summary>Borrow the identifier inside the DER subject key identifier OCTET STRING.</summary>
+    /// <param name="encoded">DER subject key identifier OCTET STRING.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Identifier bytes borrowed from the OCTET STRING.</returns>
     public static ReadOnlySpan<byte> ReadSubjectKeyIdentifier(ReadOnlySpan<byte> encoded, ParseLimits limits)
     {
         var row = ReadExtension(encoded, limits, NativeCrypto.TC_FFI_x509_subject_key_identifier_read);
@@ -128,6 +139,9 @@ public static unsafe partial class X509
     }
 
     /// <summary>Read the identifier and optional issuer and serial from the authority key identifier.</summary>
+    /// <param name="encoded">DER AuthorityKeyIdentifier SEQUENCE.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Key identifier and any certificate issuer and serial fields.</returns>
     public static X509AuthorityKeyIdentifier ReadAuthorityKeyIdentifier(ReadOnlySpan<byte> encoded, ParseLimits limits)
     {
         var row = ReadExtension(encoded, limits, NativeCrypto.TC_FFI_x509_authority_key_identifier_read);
@@ -135,6 +149,9 @@ public static unsafe partial class X509
     }
 
     /// <summary>Decode the optional policy constraints counters, preserving explicit zeroes.</summary>
+    /// <param name="encoded">DER PolicyConstraints SEQUENCE.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Policy counters with absence distinguished from zero.</returns>
     public static X509PolicyConstraints ReadPolicyConstraints(ReadOnlySpan<byte> encoded, ParseLimits limits)
     {
         var row = ReadExtension(encoded, limits, NativeCrypto.TC_FFI_x509_policy_constraints_read);
@@ -142,6 +159,9 @@ public static unsafe partial class X509
     }
 
     /// <summary>Locate the two optional name constraint lists. Path validation applies their rules.</summary>
+    /// <param name="encoded">DER NameConstraints SEQUENCE.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Borrowed permitted and excluded subtree lists.</returns>
     public static X509NameConstraints ReadNameConstraints(ReadOnlySpan<byte> encoded, ParseLimits limits)
     {
         var row = ReadExtension(encoded, limits, NativeCrypto.TC_FFI_x509_name_constraints_read);
@@ -150,6 +170,10 @@ public static unsafe partial class X509
 
     /// <summary>Read all key purpose OIDs. The input length and element limit bound temporary
     /// storage. Set maxPurposes to cap the number of purposes further.</summary>
+    /// <param name="encoded">DER ExtendedKeyUsage SEQUENCE.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxPurposes">Upper bound on the number of key purpose identifiers.</param>
+    /// <returns>Indexed view of key purpose OIDs.</returns>
     /// <exception cref="OverflowException">A parsing limit or the requested purpose cap was exceeded.</exception>
     public static X509ExtendedKeyUsage ReadExtendedKeyUsage(ReadOnlySpan<byte> encoded, ParseLimits limits,
         int maxPurposes = int.MaxValue)

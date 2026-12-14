@@ -221,6 +221,11 @@ public static class Der
     }
 
     /// <summary>Read signed INTEGER contents, including any required sign octet.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Signed contents with any leading sign octet.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static DerInteger ReadInteger(ReadOnlySpan<byte> encoded)
     {
         var row = Read(DerOperation.Integer, encoded);
@@ -228,22 +233,48 @@ public static class Der
     }
 
     /// <summary>Read a strictly positive INTEGER magnitude without its sign octet.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Unsigned magnitude borrowed from the INTEGER.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static ReadOnlySpan<byte> ReadPositiveInteger(ReadOnlySpan<byte> encoded) =>
         Contents(DerOperation.PositiveInteger, encoded);
 
     /// <summary>Check IMPLICIT INTEGER contents without a tag or length.</summary>
+    /// <param name="contents">Value octets only, excluding the implicit tag and length.</param>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static void ValidateIntegerContents(ReadOnlySpan<byte> contents) =>
         Read(DerOperation.IntegerContents, contents);
 
     /// <summary>Read a nonnegative INTEGER fitting in 32 bits.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Integer value in the range of UInt32.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
+    /// <exception cref="OverflowException">The integer exceeds UInt32.MaxValue.</exception>
     public static uint ReadUInt32(ReadOnlySpan<byte> encoded) =>
         checked((uint)Read(DerOperation.UInt32, encoded)[0]);
 
     /// <summary>Read an IMPLICIT nonnegative INTEGER without a tag or length.</summary>
+    /// <param name="contents">Value octets only, excluding the implicit tag and length.</param>
+    /// <returns>Unsigned value of the supplied INTEGER contents.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
+    /// <exception cref="OverflowException">The integer exceeds UInt32.MaxValue.</exception>
     public static uint ReadUInt32Contents(ReadOnlySpan<byte> contents) =>
         checked((uint)Read(DerOperation.UInt32Contents, contents)[0]);
 
     /// <summary>Read a BIT STRING with zero padding in the unused bits.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Borrowed data and the number of unused bits in the final byte.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static DerBitString ReadBitString(ReadOnlySpan<byte> encoded)
     {
         var row = Read(DerOperation.BitString, encoded);
@@ -251,29 +282,62 @@ public static class Der
     }
 
     /// <summary>Borrow the encoded OBJECT IDENTIFIER contents.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>OID contents borrowed from the input.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static ReadOnlySpan<byte> ReadOid(ReadOnlySpan<byte> encoded) =>
         Contents(DerOperation.Oid, encoded);
 
     /// <summary>Check IMPLICIT OBJECT IDENTIFIER contents without a tag or length.</summary>
+    /// <param name="contents">Value octets only, excluding the implicit tag and length.</param>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static void ValidateOidContents(ReadOnlySpan<byte> contents) =>
         Read(DerOperation.OidContents, contents);
 
-    /// <summary>Read a canonical BOOLEAN.</summary>
+    /// <summary>Decode a canonical DER BOOLEAN.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>True for FF or false for 00.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static bool ReadBoolean(ReadOnlySpan<byte> encoded) =>
         Read(DerOperation.Boolean, encoded)[0] != 0;
 
     /// <summary>Require exactly one empty NULL.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static void ValidateNull(ReadOnlySpan<byte> encoded) => Read(DerOperation.Null, encoded);
 
     /// <summary>Borrow SEQUENCE contents. Validate members separately.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Borrowed encoding of the sequence members.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static ReadOnlySpan<byte> ReadSequence(ReadOnlySpan<byte> encoded) =>
         Contents(DerOperation.Sequence, encoded);
 
     /// <summary>Borrow SET contents. Validate members and ordering separately.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Borrowed encoding of the set members.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static ReadOnlySpan<byte> ReadSet(ReadOnlySpan<byte> encoded) =>
         Contents(DerOperation.Set, encoded);
 
     /// <summary>Read an AlgorithmIdentifier and preserve encoded parameters.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>OID and parameters, retaining the distinction between absent and explicit NULL.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static DerAlgorithmIdentifier ReadAlgorithmIdentifier(ReadOnlySpan<byte> encoded)
     {
         var row = Read(DerOperation.AlgorithmIdentifier, encoded);
@@ -281,6 +345,11 @@ public static class Der
     }
 
     /// <summary>Read a SubjectPublicKeyInfo structure.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Algorithm and key bits borrowed from the input.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static DerSubjectPublicKey ReadSubjectPublicKey(ReadOnlySpan<byte> encoded)
     {
         var row = Read(DerOperation.SubjectPublicKey, encoded);
@@ -288,6 +357,11 @@ public static class Der
     }
 
     /// <summary>Read a PKCS #8 PrivateKeyInfo or RFC 5958 OneAsymmetricKey structure.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Algorithm and private key data borrowed from the input.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static DerPrivateKeyInfo ReadPrivateKeyInfo(ReadOnlySpan<byte> encoded)
     {
         var row = Read(DerOperation.PrivateKeyInfo, encoded);
@@ -295,6 +369,11 @@ public static class Der
     }
 
     /// <summary>Read a PKCS #1 RSAPublicKey structure.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Borrowed RSA modulus and public exponent.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static DerRsaPublicKey ReadRsaPublic(ReadOnlySpan<byte> encoded)
     {
         var row = Read(DerOperation.RsaPublic, encoded);
@@ -302,6 +381,11 @@ public static class Der
     }
 
     /// <summary>Read a two-prime PKCS #1 RSAPrivateKey structure.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Borrowed RSA and CRT components before mathematical validation.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static DerRsaPrivateKey ReadRsaPrivate(ReadOnlySpan<byte> encoded)
     {
         var row = Read(DerOperation.RsaPrivate, encoded);
@@ -309,6 +393,11 @@ public static class Der
     }
 
     /// <summary>Borrow the PKCS #8 RSA components and identify PSS-only keys.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Borrowed RSA key components and their signature restrictions.</returns>
+    /// <exception cref="ArgumentException">
+    /// The encoding is incomplete, malformed or outside the expected DER type.
+    /// </exception>
     public static DerRsaPrivateKey ReadRsaPkcs8(ReadOnlySpan<byte> encoded)
     {
         var row = Read(DerOperation.RsaPkcs8, encoded);
@@ -316,6 +405,10 @@ public static class Der
     }
 
     /// <summary>Check PKCS #8 restrictions. Supply the MGF hash and salt length for PSS.</summary>
+    /// <param name="encoded">DER PKCS #8 RSA key with any algorithm restrictions.</param>
+    /// <param name="hash">Message hash requested by the signature scheme.</param>
+    /// <param name="mgfHash">MGF1 hash for PSS. Null selects PKCS #1 v1.5.</param>
+    /// <param name="saltLength">PSS salt size in bytes.</param>
     public static unsafe void CheckRsaSignatureScheme(ReadOnlySpan<byte> encoded,
         DigestAlgorithm hash, DigestAlgorithm? mgfHash = null, uint saltLength = 0)
     {
@@ -327,6 +420,8 @@ public static class Der
     }
 
     /// <summary>Read ECDSA-Sig-Value. Check the group order and verify separately.</summary>
+    /// <param name="encoded">One complete DER value, including its tag and length.</param>
+    /// <returns>Unsigned r and s magnitudes borrowed from the signature.</returns>
     public static DerEcdsaSignature ReadEcdsaSignature(ReadOnlySpan<byte> encoded)
     {
         var row = Read(DerOperation.EcdsaSignature, encoded);

@@ -18,6 +18,13 @@ internal enum X509Match : uint
 public static unsafe partial class X509
 {
     /// <summary>Compare two DER distinguished names using the native name matching rules.</summary>
+    /// <param name="left">First DER distinguished name.</param>
+    /// <param name="right">Second DER distinguished name.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="remaining">Unused work units after this check.</param>
+    /// <param name="scalarCapacity">Workspace capacity in Unicode scalar values for name matching.</param>
+    /// <param name="attributeCapacity">Workspace capacity in distinguished name attributes.</param>
+    /// <returns>True when the names compare equal after applying the name matching rules.</returns>
     /// <remarks>Capacity is in Unicode scalars per string and scratch bytes for attributes.
     /// The call reports unspent work in remaining. Limit exhaustion throws OverflowException.</remarks>
     public static bool NamesEqual(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right,
@@ -25,6 +32,13 @@ public static unsafe partial class X509
         => MatchName(X509Match.Equal, left, right, limits, out remaining, scalarCapacity, attributeCapacity);
 
     /// <summary>Check whether the first DER Name starts with the RDN sequence of the second.</summary>
+    /// <param name="name">Complete DER distinguished name to test.</param>
+    /// <param name="subtree">DER Name encoding the required sequence of leading RDNs.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="remaining">Unused work units after this check.</param>
+    /// <param name="scalarCapacity">Workspace capacity in Unicode scalar values for name matching.</param>
+    /// <param name="attributeCapacity">Workspace capacity in distinguished name attributes.</param>
+    /// <returns>True when the name lies within the supplied subtree.</returns>
     /// <remarks>Capacity is in Unicode scalars per string and scratch bytes for attributes.
     /// The call reports unspent work in remaining. Limit exhaustion throws OverflowException.</remarks>
     public static bool IsNameWithin(ReadOnlySpan<byte> name, ReadOnlySpan<byte> subtree,
@@ -32,13 +46,27 @@ public static unsafe partial class X509
         => MatchName(X509Match.Within, name, subtree, limits, out remaining, scalarCapacity, attributeCapacity);
 
     /// <summary>Check one tagged GeneralName against one complete GeneralSubtree SEQUENCE.</summary>
+    /// <param name="name">One complete GeneralName including the choice tag.</param>
+    /// <param name="subtree">One complete DER GeneralSubtree SEQUENCE.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="remaining">Unused work units after this check.</param>
+    /// <param name="scalarCapacity">Workspace capacity in Unicode scalar values for name matching.</param>
+    /// <param name="attributeCapacity">Workspace capacity in distinguished name attributes.</param>
+    /// <returns>True when the name falls within this subtree.</returns>
     /// <remarks>Capacity is in Unicode scalars per string and scratch bytes for attributes.
     /// The call reports unspent work in remaining. Limit exhaustion throws OverflowException.</remarks>
     public static bool IsGeneralNameWithin(ReadOnlySpan<byte> name, ReadOnlySpan<byte> subtree,
         ParseLimits limits, out nuint remaining, int scalarCapacity = 256, int attributeCapacity = 32)
         => MatchName(X509Match.GeneralWithin, name, subtree, limits, out remaining, scalarCapacity, attributeCapacity);
 
-    /// <summary>Apply a complete NameConstraints SEQUENCE to one tagged GeneralName.</summary>
+    /// <summary>Check a single tagged GeneralName against permitted and excluded subtrees.</summary>
+    /// <param name="name">One complete GeneralName including the choice tag.</param>
+    /// <param name="constraints">Complete DER NameConstraints SEQUENCE.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="remaining">Unused work units after this check.</param>
+    /// <param name="scalarCapacity">Workspace capacity in Unicode scalar values for name matching.</param>
+    /// <param name="attributeCapacity">Workspace capacity in distinguished name attributes.</param>
+    /// <returns>True when the constraints permit this name.</returns>
     /// <remarks>Capacity is in Unicode scalars per string and scratch bytes for attributes.
     /// The call reports unspent work in remaining. Limit exhaustion throws OverflowException.</remarks>
     public static bool IsGeneralNamePermitted(ReadOnlySpan<byte> name, ReadOnlySpan<byte> constraints,
@@ -46,6 +74,13 @@ public static unsafe partial class X509
         => MatchName(X509Match.Constraints, name, constraints, limits, out remaining, scalarCapacity, attributeCapacity);
 
     /// <summary>Apply a complete NameConstraints SEQUENCE to the names in a DER certificate.</summary>
+    /// <param name="certificate">Complete DER certificate.</param>
+    /// <param name="constraints">Complete DER NameConstraints SEQUENCE.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="remaining">Unused work units after this check.</param>
+    /// <param name="scalarCapacity">Workspace capacity in Unicode scalar values for name matching.</param>
+    /// <param name="attributeCapacity">Workspace capacity in distinguished name attributes.</param>
+    /// <returns>True when the supplied constraints permit the names in the certificate.</returns>
     /// <remarks>Capacity is in Unicode scalars per string and scratch bytes for attributes.
     /// The call reports unspent work in remaining. Limit exhaustion throws OverflowException.</remarks>
     public static bool IsCertificatePermitted(ReadOnlySpan<byte> certificate, ReadOnlySpan<byte> constraints,
@@ -99,6 +134,9 @@ public static unsafe partial class X509
     }
 
     /// <summary>Compare whole-second instants in UTC. Returns -1 for earlier, 0 for equal and 1 for later.</summary>
+    /// <param name="left">First whole-second instant.</param>
+    /// <param name="right">Second whole-second instant.</param>
+    /// <returns>−1, 0 or 1 when left is earlier than, equal to or later than right.</returns>
     public static int CompareTime(DateTimeOffset left, DateTimeOffset right)
     {
         NativeAbi.CheckAbi();
@@ -111,6 +149,8 @@ public static unsafe partial class X509
     }
 
     /// <summary>Convert a whole-second instant to signed seconds since 1970-01-01 00:00:00 UTC.</summary>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <returns>Signed seconds relative to the Unix epoch.</returns>
     public static long ToUnixSeconds(DateTimeOffset at)
     {
         NativeAbi.CheckAbi();
@@ -123,6 +163,11 @@ public static unsafe partial class X509
 
     /// <summary>Check the inclusive validity interval of a DER certificate at a whole-second instant.
     /// Returns unspent work in remaining. Use Validation.ValidateCertificate for a trust decision.</summary>
+    /// <param name="certificate">Complete DER certificate.</param>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="remaining">Unused work units after this check.</param>
+    /// <returns>True if the instant falls between notBefore and notAfter, including both endpoints.</returns>
     public static bool IsValidAt(ReadOnlySpan<byte> certificate, DateTimeOffset at,
         ParseLimits limits, out nuint remaining)
     {

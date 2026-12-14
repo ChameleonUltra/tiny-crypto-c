@@ -50,6 +50,12 @@ public enum ApduStatusClass : uint
 public static unsafe class Apdu
 {
     /// <summary>Return the exact command size with the shortest permitted length fields.</summary>
+    /// <param name="header">Command class, instruction and parameters.</param>
+    /// <param name="data">Command data without the length fields.</param>
+    /// <param name="ne">Requested response payload size in bytes. Zero omits Le.</param>
+    /// <param name="format">Permitted APDU length encoding.</param>
+    /// <param name="kind">Command coding rules for the class byte.</param>
+    /// <returns>Bytes required by EncodeCommand, including the header and length fields.</returns>
     public static int CommandSize(ApduCommandHeader header, ReadOnlySpan<byte> data, uint ne = 0,
         ApduFormat format = ApduFormat.Short, ApduKind kind = ApduKind.Standard)
     {
@@ -64,6 +70,13 @@ public static unsafe class Apdu
     }
 
     /// <summary>Write one command to a disjoint destination and return the byte count.</summary>
+    /// <param name="header">Command class, instruction and parameters.</param>
+    /// <param name="data">Command data without the length fields.</param>
+    /// <param name="output">Separate buffer sized with CommandSize.</param>
+    /// <param name="ne">Requested response payload size in bytes. Zero omits Le.</param>
+    /// <param name="format">Permitted APDU length encoding.</param>
+    /// <param name="kind">Command coding rules for the class byte.</param>
+    /// <returns>Number of bytes written.</returns>
     public static int EncodeCommand(ApduCommandHeader header, ReadOnlySpan<byte> data, Span<byte> output,
         uint ne = 0, ApduFormat format = ApduFormat.Short, ApduKind kind = ApduKind.Standard)
     {
@@ -80,7 +93,10 @@ public static unsafe class Apdu
         }
     }
 
-    /// <summary>Borrow the response payload and return the decoded status word separately.</summary>
+    /// <summary>Separate a response payload from its two-byte status word.</summary>
+    /// <param name="encoded">Complete response, including SW1 and SW2.</param>
+    /// <param name="statusWord">Decoded status, with SW1 in the high byte.</param>
+    /// <returns>Borrowed payload preceding the two status bytes.</returns>
     public static ReadOnlySpan<byte> ReadResponse(ReadOnlySpan<byte> encoded, out ushort statusWord)
     {
         NativeAbi.CheckAbi();
@@ -95,6 +111,8 @@ public static unsafe class Apdu
     }
 
     /// <summary>Classify a raw word, including invalid status values.</summary>
+    /// <param name="statusWord">SW1 in the high byte and SW2 in the low byte.</param>
+    /// <returns>Status category for the supplied word.</returns>
     public static ApduStatusClass ClassifyStatus(ushort statusWord)
     {
         NativeAbi.CheckAbi();
@@ -127,6 +145,9 @@ internal static unsafe partial class NativeCrypto
 }
 
 /// <summary>A command to send, or the final response payload and status word.</summary>
+/// <param name="Bytes">Owned copy of the outgoing command or final response data.</param>
+/// <param name="Capacity">Maximum response size including SW1 and SW2.</param>
+/// <param name="StatusWord">Final card status, with SW1 in the high byte.</param>
 /// <remarks>Capacity includes SW1 SW2. Each step owns its copy of Bytes.</remarks>
 public readonly record struct ApduStep(byte[] Bytes, int Capacity, ushort StatusWord)
 {
@@ -135,6 +156,9 @@ public readonly record struct ApduStep(byte[] Bytes, int Capacity, ushort Status
 }
 
 /// <summary>Send one command and return the complete response including SW1 SW2.</summary>
+/// <param name="command">Encoded APDU for one transport call.</param>
+/// <param name="capacity">Maximum number of response bytes, including status.</param>
+/// <returns>Complete response including SW1 and SW2.</returns>
 public delegate byte[] ApduTransmit(ReadOnlySpan<byte> command, int capacity);
 
 /// <summary>Bounded APDU transport with command chaining and GET RESPONSE.</summary>
@@ -143,6 +167,12 @@ public sealed unsafe class ApduChannel : IDisposable
     private readonly NativeWorkspaceStorage storage;
 
     /// <summary>Reserve command data and a combined response buffer including SW1 SW2.</summary>
+    /// <param name="exchanges">Maximum number of command and response exchanges on this channel.</param>
+    /// <param name="format">Permitted APDU length encoding.</param>
+    /// <param name="maxData">Maximum command payload in bytes.</param>
+    /// <param name="responseBytes">Capacity in bytes for the combined response including status.</param>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A buffer length is negative.</exception>
     public ApduChannel(nuint exchanges, ApduFormat format = ApduFormat.Short,
         int maxData = 255, int responseBytes = 258)
     {
@@ -190,6 +220,9 @@ public sealed unsafe class ApduChannel : IDisposable
     }
 
     /// <summary>Tighten card limits and choose whether GET RESPONSE uses a plain CLA.</summary>
+    /// <param name="maxCommandBytes">New upper bound on encoded command size in bytes.</param>
+    /// <param name="maxResponseBytes">New upper bound on response size including the status word.</param>
+    /// <param name="plainCla">Use a plain class byte for GET RESPONSE.</param>
     public void Restrict(nuint maxCommandBytes = 0, nuint maxResponseBytes = 0, bool plainCla = false)
     {
         using var operation = new StreamOperation(storage);
@@ -215,6 +248,11 @@ public sealed unsafe class ApduChannel : IDisposable
     }
 
     /// <summary>Begin manual transport. Call Abort if delivery becomes uncertain.</summary>
+    /// <param name="header">Command class, instruction and parameters.</param>
+    /// <param name="data">Command data without the length fields.</param>
+    /// <param name="ne">Requested response payload size in bytes. Zero omits Le.</param>
+    /// <param name="kind">Command coding rules for the class byte.</param>
+    /// <returns>First command and the allowed response capacity.</returns>
     public ApduStep Begin(ApduCommandHeader header, ReadOnlySpan<byte> data, uint ne = 0,
         ApduKind kind = ApduKind.Standard)
     {
@@ -234,6 +272,10 @@ public sealed unsafe class ApduChannel : IDisposable
     }
 
     /// <summary>Supply the complete wire response including both status bytes.</summary>
+    /// <param name="answer">
+    /// Complete card response to the previous command, including both status bytes.
+    /// </param>
+    /// <returns>Next command or final response. Check Complete before interpreting the bytes.</returns>
     public ApduStep Resume(ReadOnlySpan<byte> answer)
     {
         using var operation = new StreamOperation(storage);
@@ -241,6 +283,13 @@ public sealed unsafe class ApduChannel : IDisposable
     }
 
     /// <summary>Drive one exchange through the transport, stopping on transport failure.</summary>
+    /// <param name="header">Command class, instruction and parameters.</param>
+    /// <param name="data">Command data without the length fields.</param>
+    /// <param name="transmit">Synchronous callback for each command, including follow-up requests.</param>
+    /// <param name="ne">Requested response payload size in bytes. Zero omits Le.</param>
+    /// <param name="kind">Command coding rules for the class byte.</param>
+    /// <returns>Combined response data and final card status.</returns>
+    /// <exception cref="ArgumentNullException">The transport callback is null.</exception>
     public ApduStep Transceive(ApduCommandHeader header, ReadOnlySpan<byte> data, ApduTransmit transmit,
         uint ne = 0, ApduKind kind = ApduKind.Standard)
     {

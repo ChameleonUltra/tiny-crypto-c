@@ -177,6 +177,8 @@ public sealed unsafe class Scp03Session : IDisposable
     }
 
     /// <summary>Check the card's implementation byte against the enabled SCP03 modes.</summary>
+    /// <param name="implementation">Card’s implementation option byte.</param>
+    /// <returns>True if the installed library supports this implementation option.</returns>
     public static bool SupportsImplementation(byte implementation)
     {
         Scp03Native.CheckAbi();
@@ -340,6 +342,8 @@ public sealed unsafe class Scp03Session : IDisposable
 
     /// <summary>After protecting a command, get the short APDU response limit including protection.
     /// Check the clear limit separately after verifying the response.</summary>
+    /// <param name="clearNe">Maximum clear response data requested in bytes.</param>
+    /// <returns>Short APDU response limit after adding protection.</returns>
     public int ResponseNe(int clearNe) => state.ResponseNe(clearNe, Scp03Native.TC_FFI_scp03_session_response_ne);
 
     /// <summary>Wipe the native session buffer and release its storage.</summary>

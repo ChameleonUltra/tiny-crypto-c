@@ -28,9 +28,15 @@ public sealed unsafe class StreamCipher : IDisposable
     }
 
     /// <summary>Check whether the installed library supports the algorithm.</summary>
+    /// <param name="algorithm">Stream cipher and nonce layout.</param>
+    /// <returns>True when this operation is enabled for the supplied parameters.</returns>
     public static bool IsAvailable(StreamCipherAlgorithm algorithm) => WorkspaceSize(algorithm) != 0;
 
     /// <summary>Borrow a 32-byte key and nonce to start at the requested block counter.</summary>
+    /// <param name="algorithm">Stream cipher and nonce layout.</param>
+    /// <param name="key">32-byte key borrowed during initialization.</param>
+    /// <param name="nonce">Unique nonce per key, 12 bytes for ChaCha20 or 8 for Salsa20.</param>
+    /// <param name="counter">Initial block counter, 32 bits for ChaCha20 or 64 for Salsa20.</param>
     /// <exception cref="ArgumentException">Invalid key, nonce or counter width.</exception>
     /// <exception cref="NotSupportedException">The algorithm is unavailable.</exception>
     public StreamCipher(StreamCipherAlgorithm algorithm, ReadOnlySpan<byte> key,
@@ -47,6 +53,7 @@ public sealed unsafe class StreamCipher : IDisposable
     }
 
     /// <summary>XOR in place, retaining unused keystream across calls.</summary>
+    /// <param name="data">Next message bytes. The result replaces the input in place.</param>
     /// <exception cref="OverflowException">
     /// The request exceeds the final counter. The data and stream remain unchanged.
     /// </exception>

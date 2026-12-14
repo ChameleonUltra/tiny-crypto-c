@@ -58,6 +58,9 @@ public enum KbkdfCounterLocation : uint
 public static unsafe class Kbkdf
 {
     /// <summary>Return whether the native build supports this MAC and derivation mode.</summary>
+    /// <param name="algorithm">MAC used as the derivation function.</param>
+    /// <param name="mode">Counter, feedback or double-pipeline construction.</param>
+    /// <returns>True when this operation is enabled for the supplied parameters.</returns>
     public static bool IsAvailable(MacAlgorithm algorithm, KbkdfMode mode)
     {
         NativeAbi.CheckAbi();
@@ -65,6 +68,10 @@ public static unsafe class Kbkdf
     }
 
     /// <summary>Return the required encoded size for label and context lengths in bytes.</summary>
+    /// <param name="labelLength">Label length in bytes before the separator.</param>
+    /// <param name="contextLength">Context length in bytes.</param>
+    /// <returns>Bytes required by WriteFixedInput, including separator and length field.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The label or context length is negative.</exception>
     public static int GetFixedInputSize(int labelLength, int contextLength)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(labelLength);
@@ -77,6 +84,12 @@ public static unsafe class Kbkdf
     /// Label must contain no zero bytes. Pass the intended derived length in bytes (1 to 536870911).
     /// The encoding stores L in bits, big-endian.
     /// </summary>
+    /// <param name="label">Purpose of the derived key, without zero bytes.</param>
+    /// <param name="context">Protocol-specific context bytes.</param>
+    /// <param name="derivedBytes">Requested key material in bytes, converted to bits in the encoding.</param>
+    /// <param name="destination">Separate output sized by GetFixedInputSize.</param>
+    /// <returns>Number of bytes written.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The requested number of bytes is negative.</exception>
     public static int WriteFixedInput(ReadOnlySpan<byte> label, ReadOnlySpan<byte> context,
         int derivedBytes, Span<byte> destination)
     {
@@ -95,6 +108,12 @@ public static unsafe class Kbkdf
     /// Derive using a counter between two fixed input spans. Either span may be empty.
     /// Select a width of 8, 16, 24 or 32 bits.
     /// </summary>
+    /// <param name="algorithm">MAC used as the derivation function.</param>
+    /// <param name="key">Input key for the selected MAC.</param>
+    /// <param name="beforeCounter">Fixed bytes preceding the counter, possibly empty.</param>
+    /// <param name="afterCounter">Fixed bytes following the counter, possibly empty.</param>
+    /// <param name="output">Separate destination. Its length sets the number of bytes to derive.</param>
+    /// <param name="counterWidth">Width of the encoded counter in bits.</param>
     public static void DeriveCounter(MacAlgorithm algorithm, ReadOnlySpan<byte> key,
         ReadOnlySpan<byte> beforeCounter, ReadOnlySpan<byte> afterCounter, Span<byte> output,
         KbkdfCounterWidth counterWidth = KbkdfCounterWidth.Bits32) =>
@@ -105,6 +124,13 @@ public static unsafe class Kbkdf
     /// Derive with feedback from an optionally empty IV. To include a counter, specify both
     /// its width and location.
     /// </summary>
+    /// <param name="algorithm">MAC used as the derivation function.</param>
+    /// <param name="key">Input key for the selected MAC.</param>
+    /// <param name="iv">Initial feedback value. An empty span omits it.</param>
+    /// <param name="fixedInput">Fixed derivation data, typically encoded by WriteFixedInput.</param>
+    /// <param name="output">Separate destination. Its length sets the number of bytes to derive.</param>
+    /// <param name="counterWidth">Width of the encoded counter in bits.</param>
+    /// <param name="counterLocation">Position of the optional counter relative to the other inputs.</param>
     public static void DeriveFeedback(MacAlgorithm algorithm, ReadOnlySpan<byte> key,
         ReadOnlySpan<byte> iv, ReadOnlySpan<byte> fixedInput, Span<byte> output,
         KbkdfCounterWidth counterWidth = KbkdfCounterWidth.None,
@@ -115,6 +141,12 @@ public static unsafe class Kbkdf
     /// <summary>
     /// Derive in double-pipeline mode. To include a counter, specify both its width and location.
     /// </summary>
+    /// <param name="algorithm">MAC used as the derivation function.</param>
+    /// <param name="key">Input key for the selected MAC.</param>
+    /// <param name="fixedInput">Fixed derivation data, typically encoded by WriteFixedInput.</param>
+    /// <param name="output">Separate destination. Its length sets the number of bytes to derive.</param>
+    /// <param name="counterWidth">Width of the encoded counter in bits.</param>
+    /// <param name="counterLocation">Position of the optional counter relative to the other inputs.</param>
     public static void DerivePipeline(MacAlgorithm algorithm, ReadOnlySpan<byte> key,
         ReadOnlySpan<byte> fixedInput, Span<byte> output,
         KbkdfCounterWidth counterWidth = KbkdfCounterWidth.None,

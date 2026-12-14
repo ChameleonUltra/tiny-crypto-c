@@ -28,6 +28,10 @@ public static unsafe class TwicPrivacy
     public const int KeySize = 16;
 
     /// <summary>Write the decoded key to a disjoint destination and return the byte count.</summary>
+    /// <param name="encoding">Format used to store the privacy key.</param>
+    /// <param name="input">Encoded key material to decode.</param>
+    /// <param name="key">Separate destination for the decoded key. Clear after use.</param>
+    /// <returns>Number of bytes written.</returns>
     /// <exception cref="ArgumentException">Malformed input, short destination or overlap.</exception>
     /// <exception cref="OverflowException">The binary container exceeds the parser limit.</exception>
     /// <exception cref="NotSupportedException">The encoding, algorithm or key length is unavailable.</exception>
@@ -49,6 +53,10 @@ public static unsafe class TwicPrivacy
     /// Encrypt the first plaintextLength bytes and return the padded byte count.
     /// Reserve up to 16 extra bytes. Aligned and empty inputs gain a full block.
     /// </summary>
+    /// <param name="key">Decoded TWIC privacy key.</param>
+    /// <param name="buffer">Writable plaintext followed by room for up to 16 padding bytes.</param>
+    /// <param name="plaintextLength">Number of input bytes before padding.</param>
+    /// <returns>Ciphertext length in bytes including encrypted padding.</returns>
     /// <exception cref="ArgumentException">Invalid key or length, short destination or overlap.</exception>
     /// <exception cref="InvalidOperationException">Encryption failed and the padded region was cleared.</exception>
     /// <exception cref="NotSupportedException">TWIC object encryption is disabled.</exception>
@@ -71,6 +79,9 @@ public static unsafe class TwicPrivacy
     /// Decrypt the complete BC value, clear the PKCS#7 padding and return the plaintext length.
     /// Pass only the ciphertext bytes. A valid padding check does not authenticate the object.
     /// </summary>
+    /// <param name="key">Decoded TWIC privacy key.</param>
+    /// <param name="ciphertext">Complete encrypted BC value. The clear bytes replace it in place.</param>
+    /// <returns>Unpadded plaintext length in bytes. Authenticate the object separately.</returns>
     /// <exception cref="ArgumentException">Invalid key, empty or unaligned ciphertext, or overlap.</exception>
     /// <exception cref="InvalidOperationException">Decryption or padding failed and the span was cleared.</exception>
     /// <exception cref="NotSupportedException">TWIC object decryption is disabled.</exception>

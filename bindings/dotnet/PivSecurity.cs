@@ -24,6 +24,9 @@ public readonly unsafe ref struct PivSecurity
     }
 
     /// <summary>Parse the 53 container, or its contents when wrapped is false.</summary>
+    /// <param name="encoded">Complete tag 53 object or its value bytes, according to wrapped.</param>
+    /// <param name="wrapped">True for the full outer container. False for its value bytes alone.</param>
+    /// <returns>Borrowed Security Object fields before signature verification.</returns>
     public static PivSecurity Read(ReadOnlySpan<byte> encoded, bool wrapped = true)
     {
         NativeAbi.CheckAbi();
@@ -41,6 +44,10 @@ public readonly unsafe ref struct PivSecurity
     }
 
     /// <summary>Find the group for a container identifier. An absent group returns null.</summary>
+    /// <param name="encoded">Complete tag 53 object or its value bytes, according to wrapped.</param>
+    /// <param name="container">Container identifier to look up.</param>
+    /// <param name="wrapped">True for the full outer container. False for its value bytes alone.</param>
+    /// <returns>Data group number for the container, or null if unlisted.</returns>
     public static byte? FindGroup(ReadOnlySpan<byte> encoded, ushort container, bool wrapped = true)
     {
         NativeAbi.CheckAbi();

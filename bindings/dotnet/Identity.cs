@@ -7,6 +7,15 @@ using System.Runtime.InteropServices;
 namespace OpenPhysical.TinyCryptoNet;
 
 /// <summary>Numeric FASC-N fields in PACS order. Encoding restores decimal widths.</summary>
+/// <param name="Agency">Agency code.</param>
+/// <param name="System">System code within the agency.</param>
+/// <param name="Credential">Credential number assigned by the issuer.</param>
+/// <param name="Series">Credential series digit.</param>
+/// <param name="Issue">Credential issue digit.</param>
+/// <param name="Person">Person identifier.</param>
+/// <param name="Category">Organizational category digit.</param>
+/// <param name="Organization">Organizational identifier.</param>
+/// <param name="Association">Person-to-organization association digit.</param>
 public readonly unsafe record struct Fascn(ushort Agency, ushort System, uint Credential,
     byte Series, byte Issue, ulong Person, byte Category, ushort Organization, byte Association)
 {
@@ -15,6 +24,8 @@ public readonly unsafe record struct Fascn(ushort Agency, ushort System, uint Cr
     private const int FieldCount = 9;
 
     /// <summary>Decode one FASC-N and check delimiters, digits, parity and LRC.</summary>
+    /// <param name="encoded">Complete 25-byte binary FASC-N.</param>
+    /// <returns>Decoded numeric fields with parity and LRC checked.</returns>
     public static Fascn Read(ReadOnlySpan<byte> encoded)
     {
         NativeAbi.CheckAbi();
@@ -30,6 +41,7 @@ public readonly unsafe record struct Fascn(ushort Agency, ushort System, uint Cr
     }
 
     /// <summary>Write 25 bytes. A rejected field or short destination leaves output unchanged.</summary>
+    /// <param name="destination">Space for the 25-byte encoded FASC-N.</param>
     public void Write(Span<byte> destination)
     {
         NativeAbi.CheckAbi();
@@ -40,7 +52,8 @@ public readonly unsafe record struct Fascn(ushort Agency, ushort System, uint Cr
                 fields, FieldCount, output, (nuint)destination.Length));
     }
 
-    /// <summary>Omit identifier fields from the default string representation.</summary>
+    /// <summary>Describe the FASC-N without revealing the identifier fields.</summary>
+    /// <returns>A description that omits the numeric identifiers.</returns>
     public override string ToString() => nameof(Fascn);
 }
 
@@ -95,6 +108,10 @@ public readonly unsafe ref struct Chuid
     }
 
     /// <summary>Read an outer 53 object, or its contents when wrapped is false.</summary>
+    /// <param name="encoded">Encoded CHUID bytes to borrow.</param>
+    /// <param name="profile">PIV or TWIC framing and field requirements.</param>
+    /// <param name="wrapped">True for the full outer container. False for its value bytes alone.</param>
+    /// <returns>CHUID fields borrowed from the input. Verify integrity separately.</returns>
     public static Chuid Read(ReadOnlySpan<byte> encoded, ChuidProfile profile, bool wrapped = true)
     {
         NativeAbi.CheckAbi();

@@ -30,6 +30,13 @@ public readonly unsafe ref struct PivIdentifiers
     }
 
     /// <summary>Read the Card Authentication certificate's GeneralNames value.</summary>
+    /// <param name="names">GeneralNames encoding from the certificate subjectAltName extension.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="twicReaderPolicy">
+    /// Allow the registered PIV and TWIC identifier pairs for a TWIC reader.
+    /// </param>
+    /// <returns>Identifiers carried in the Card Authentication certificate.</returns>
     public static PivIdentifiers ReadCard(ReadOnlySpan<byte> names, CardProfile profile,
         ParseLimits limits, bool twicReaderPolicy = false)
     {
@@ -46,6 +53,13 @@ public readonly unsafe ref struct PivIdentifiers
     }
 
     /// <summary>Use the authenticated CHUID GUID to identify the card UUID in a 9A SAN.</summary>
+    /// <param name="names">GeneralNames encoding from the certificate subjectAltName extension.</param>
+    /// <param name="cardGuid">GUID from the authenticated CHUID.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="twicReaderPolicy">
+    /// Allow the registered PIV and TWIC identifier pairs for a TWIC reader.
+    /// </param>
+    /// <returns>Identifiers selected from the authentication certificate’s subject alternative names.</returns>
     public static PivIdentifiers ReadAuthentication(ReadOnlySpan<byte> names, scoped ReadOnlySpan<byte> cardGuid,
         ParseLimits limits, bool twicReaderPolicy = false)
     {
@@ -63,6 +77,13 @@ public readonly unsafe ref struct PivIdentifiers
     }
 
     /// <summary>Compare parsed identifiers with the FASC-N and GUID from the authenticated CHUID.</summary>
+    /// <param name="fascn">Binary FASC-N from the authenticated CHUID.</param>
+    /// <param name="guid">Card GUID from the same CHUID.</param>
+    /// <param name="work">Work budget for the comparison.</param>
+    /// <param name="twicReaderPolicy">
+    /// Allow the registered PIV and TWIC identifier pairs for a TWIC reader.
+    /// </param>
+    /// <returns>True when the identifiers match under the selected reader policy.</returns>
     public bool Matches(ReadOnlySpan<byte> fascn, ReadOnlySpan<byte> guid, nuint work,
         bool twicReaderPolicy = false)
     {
@@ -103,6 +124,12 @@ public readonly unsafe ref struct PivCertificateIdentity
     }
 
     /// <summary>Read slot identity and check key usage. Supply the CHUID GUID for slot 9A only.</summary>
+    /// <param name="certificate">DER certificate from the selected slot.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <param name="keyReference">PIV key reference for the slot.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="cardGuid">Authenticated CHUID GUID for 9A only.</param>
+    /// <returns>Certificate identity after the slot-specific usage checks.</returns>
     public static PivCertificateIdentity Read(ReadOnlySpan<byte> certificate, CardProfile profile,
         CardKey keyReference, ParseLimits limits, scoped ReadOnlySpan<byte> cardGuid = default)
     {

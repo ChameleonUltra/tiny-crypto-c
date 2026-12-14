@@ -113,6 +113,10 @@ public static unsafe partial class Tlv
     }
 
     /// <summary>Read the leading tag and length. The value need not be present.</summary>
+    /// <param name="profile">Tag and length rules for the encoded data.</param>
+    /// <param name="input">Input bytes. Keep stable while using any returned views.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Decoded header and declared length before checking the value.</returns>
     public static TlvHeader ReadHeader(TlvProfile profile, ReadOnlySpan<byte> input, ParseLimits limits)
     {
         var row = ReadLayout(profile, input, limits, NativeCrypto.TC_FFI_tlv_header_read);
@@ -121,6 +125,10 @@ public static unsafe partial class Tlv
 
     /// <summary>Read one definite-length element without checking nested elements.
     /// For indefinite BER use ReadTree. Following siblings remain unread.</summary>
+    /// <param name="profile">Tag and length rules for the encoded data.</param>
+    /// <param name="input">Input bytes. Keep stable while using any returned views.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>A borrowed view of the first definite-length element.</returns>
     public static TlvElement Read(TlvProfile profile, ReadOnlySpan<byte> input, ParseLimits limits)
     {
         var row = ReadLayout(profile, input, limits, NativeCrypto.TC_FFI_tlv_read);
@@ -129,13 +137,21 @@ public static unsafe partial class Tlv
 
     /// <summary>Check the framing of one complete element and all its descendants under shared
     /// element and depth limits. Accept indefinite constructed BER. Following siblings remain unread.</summary>
+    /// <param name="profile">Tag and length rules for the encoded data.</param>
+    /// <param name="input">Input bytes. Keep stable while using any returned views.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>The first element after checking its complete nested structure.</returns>
     public static TlvElement ReadTree(TlvProfile profile, ReadOnlySpan<byte> input, ParseLimits limits)
     {
         var row = ReadLayout(profile, input, limits, NativeCrypto.TC_FFI_tlv_read_tree);
         return new TlvElement(input, row);
     }
 
-    /// <summary>Return the complete size in bytes for an already encoded tag.</summary>
+    /// <summary>Measure the complete TLV before reserving output space.</summary>
+    /// <param name="profile">Tag and length rules for the encoded data.</param>
+    /// <param name="tag">Encoded tag bytes without the length field.</param>
+    /// <param name="valueLength">Number of content bytes.</param>
+    /// <returns>Size in bytes including the encoded tag and length.</returns>
     /// <exception cref="ArgumentException">Invalid tag, length or profile.</exception>
     /// <exception cref="OverflowException">The length exceeds the profile limit.</exception>
     /// <exception cref="NotSupportedException">The selected encoder is unavailable.</exception>
@@ -156,6 +172,11 @@ public static unsafe partial class Tlv
     /// Write one element and return the byte count. Keep the destination separate from both
     /// inputs. A failed call leaves the destination unchanged.
     /// </summary>
+    /// <param name="profile">Tag and length rules for the encoded data.</param>
+    /// <param name="tag">Encoded tag bytes without the length field.</param>
+    /// <param name="value">Element contents without tag or length.</param>
+    /// <param name="destination">Separate output sized by GetEncodedSize.</param>
+    /// <returns>Number of bytes written.</returns>
     /// <exception cref="ArgumentException">Invalid input or overlap.</exception>
     /// <exception cref="OverflowException">Profile limit exceeded or destination too short.</exception>
     /// <exception cref="NotSupportedException">The selected encoder is unavailable.</exception>

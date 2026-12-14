@@ -8,87 +8,104 @@ namespace OpenPhysical.TinyCryptoNet;
 /// <summary>Check performed on a card or object.</summary>
 public enum PivCheckKind : ushort
 {
-    /// <summary>Mandatory object.</summary>
+    /// <summary>A required object in the selected catalog is present.</summary>
     MandatoryObject = NativeConstants.PivCheckMandatoryObject,
-    /// <summary>Certificate path.</summary>
+    /// <summary>A card certificate decodes and its path validates for the indicated key.</summary>
     CertificatePath = NativeConstants.PivCheckCertificatePath,
-    /// <summary>Revocation.</summary>
+    /// <summary>Current CRL or OCSP evidence covers the certificate or signer path.</summary>
     Revocation = NativeConstants.PivCheckRevocation,
-    /// <summary>Certificate identifiers.</summary>
+    /// <summary>The certificate carries the expected FASC-N and UUIDs.</summary>
     CertificateIdentifiers = NativeConstants.PivCheckCertificateIdentifiers,
-    /// <summary>Chuid.</summary>
+    /// <summary>The cardholder unique identifier passes signature, signer and expiration checks.</summary>
     Chuid = NativeConstants.PivCheckChuid,
-    /// <summary>Security signature.</summary>
+    /// <summary>The Security Object signature and data group map validate.</summary>
     SecuritySignature = NativeConstants.PivCheckSecuritySignature,
-    /// <summary>Security digest.</summary>
+    /// <summary>One container matches its digest in the signed Security Object.</summary>
     SecurityDigest = NativeConstants.PivCheckSecurityDigest,
-    /// <summary>Biometric.</summary>
+    /// <summary>A signed biometric object passes validation.</summary>
     Biometric = NativeConstants.PivCheckBiometric,
-    /// <summary>Printed expiration.</summary>
+    /// <summary>The printed expiration date agrees with the signed card identifier and is current.</summary>
     PrintedExpiration = NativeConstants.PivCheckPrintedExpiration,
-    /// <summary>Discovery consistency.</summary>
+    /// <summary>A nonempty biometric information template group has the on-card comparison flag set.</summary>
     DiscoveryConsistency = NativeConstants.PivCheckDiscoveryConsistency,
-    /// <summary>Sm signer.</summary>
+    /// <summary>The secure messaging signer in container 5FC122 qualifies as a content signer.</summary>
     SmSigner = NativeConstants.PivCheckSmSigner,
-    /// <summary>Sm cvc.</summary>
+    /// <summary>The secure messaging signer validates the session’s card-verifiable certificate.</summary>
     SmCvc = NativeConstants.PivCheckSmCvc,
-    /// <summary>Key proof.</summary>
+    /// <summary>The indicated card key signed a fresh challenge.</summary>
     KeyProof = NativeConstants.PivCheckKeyProof,
-    /// <summary>Copy match.</summary>
+    /// <summary>The plain response matches the inventory copy byte for byte.</summary>
     CopyMatch = NativeConstants.PivCheckCopyMatch,
 }
 
 /// <summary>Result of one check. Only Passed satisfies a requirement.</summary>
 public enum PivCheckOutcome : ushort
 {
-    /// <summary>Passed.</summary>
+    /// <summary>The check satisfies its corresponding requirement.</summary>
     Passed = NativeConstants.PivCheckPassed,
-    /// <summary>Failed.</summary>
+    /// <summary>The check produced a negative result. Inspect <see cref="PivCheck.Status"/> for details.</summary>
     Failed = NativeConstants.PivCheckFailed,
-    /// <summary>Not checkable.</summary>
+    /// <summary>The check could not run to completion. Inspect <see cref="PivCheck.Reason"/>.</summary>
     NotCheckable = NativeConstants.PivCheckNotCheckable,
 }
 
 /// <summary>Reason a check was unavailable or failed.</summary>
 public enum PivCheckReason : ushort
 {
-    /// <summary>None.</summary>
+    /// <summary>No separate reason applies. A validation failure can still appear in <see cref="PivCheck.Status"/>.</summary>
     None = NativeConstants.PivReasonNone,
-    /// <summary>Absent.</summary>
+    /// <summary>The card reported the requested object missing.</summary>
     Absent = NativeConstants.PivReasonAbsent,
-    /// <summary>Empty.</summary>
+    /// <summary>The object was present with a zero-length value.</summary>
     Empty = NativeConstants.PivReasonEmpty,
-    /// <summary>Restricted.</summary>
+    /// <summary>An unmet access or secure messaging requirement prevented the check.</summary>
     Restricted = NativeConstants.PivReasonRestricted,
-    /// <summary>Denied.</summary>
+    /// <summary>The card refused the read. Inspect <see cref="PivCheck.CardStatus"/>.</summary>
     Denied = NativeConstants.PivReasonDenied,
-    /// <summary>No evidence.</summary>
+    /// <summary>A certificate in the path lacks current OCSP or CRL evidence.</summary>
     NoEvidence = NativeConstants.PivReasonNoEvidence,
-    /// <summary>Unsupported.</summary>
+    /// <summary>The installed library cannot check this algorithm, format or object.</summary>
     Unsupported = NativeConstants.PivReasonUnsupported,
-    /// <summary>Dependency.</summary>
+    /// <summary>A prerequisite check did not pass.</summary>
     Dependency = NativeConstants.PivReasonDependency,
-    /// <summary>Not requested.</summary>
+    /// <summary>The caller omitted the input or the inventory plan skipped it.</summary>
     NotRequested = NativeConstants.PivReasonNotRequested,
-    /// <summary>Limit.</summary>
+    /// <summary>A capacity, parsing limit or work budget ran out.</summary>
     Limit = NativeConstants.PivReasonLimit,
-    /// <summary>Card status.</summary>
+    /// <summary>The card returned <see cref="PivCheck.CardStatus"/> in response to a key proof.</summary>
     CardStatus = NativeConstants.PivReasonCardStatus,
-    /// <summary>Oversized.</summary>
+    /// <summary>The object exceeded the remaining inventory pool capacity.</summary>
     Oversized = NativeConstants.PivReasonOversized,
 }
 
 /// <summary>One captured GET DATA result. Data excludes the status word.</summary>
+/// <param name="Container">Catalog identifier of the requested object.</param>
+/// <param name="Data">Response payload without SW1 and SW2.</param>
+/// <param name="Status">Card status word for GET DATA.</param>
 public readonly record struct PivResponse(ushort Container, ReadOnlyMemory<byte> Data, ushort Status = 0x9000);
 
 /// <summary>A zero key or container selects every matching check.</summary>
+/// <param name="Kind">Required validation check.</param>
+/// <param name="KeyReference">Slot to match, or zero for all applicable slots.</param>
+/// <param name="Container">Object to match, or zero for all applicable containers.</param>
 public readonly record struct PivRequirementCheck(PivCheckKind Kind, byte KeyReference = 0, ushort Container = 0);
 
 /// <summary>One check, its outcome and the validation and card statuses behind it.</summary>
+/// <param name="Kind">Check performed by the validator.</param>
+/// <param name="KeyReference">Key slot involved in the check.</param>
+/// <param name="Container">Object checked.</param>
+/// <param name="Outcome">Only Passed satisfies a requirement.</param>
+/// <param name="Reason">Why the check failed or could not run.</param>
+/// <param name="Status">Underlying validation status.</param>
+/// <param name="CardStatus">Status word supplied by the card.</param>
 public readonly record struct PivCheck(PivCheckKind Kind, byte KeyReference, ushort Container,
     PivCheckOutcome Outcome, PivCheckReason Reason, int Status, ushort CardStatus);
 
 /// <summary>FirstMatches follows requirement order. Accepted records the policy decision.</summary>
+/// <param name="Accepted">Whether every required check passed.</param>
+/// <param name="RemainingWork">Unused work units after evaluation.</param>
+/// <param name="Checks">Per-object and per-key outcomes.</param>
+/// <param name="FirstMatches">First matching check for each requirement in caller order.</param>
 public sealed record PivCardReport(bool Accepted, nuint RemainingWork, PivCheck[] Checks, PivCheck?[] FirstMatches);
 
 public static unsafe partial class Validation
@@ -122,6 +139,14 @@ public static unsafe partial class Validation
     }
 
     /// <summary>Collect certificate issuer and serial pairs before validating trust.</summary>
+    /// <param name="application">Application selected on the card.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <param name="records">Captured GET DATA payloads and status words from one card.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="includeRetired">Include retired key management slots in the target list.</param>
+    /// <param name="capacity">Maximum number of targets to return.</param>
+    /// <returns>Issuer and serial pairs to search for in CRLs.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The target capacity is negative.</exception>
     public static CrlTarget[] PivCardCrlTargets(PivApplication application, CardProfile profile,
         ReadOnlySpan<PivResponse> records, ParseLimits limits, bool includeRetired = false, int capacity = 65536)
     {
@@ -147,6 +172,20 @@ public static unsafe partial class Validation
     }
 
     /// <summary>Run offline checks on a captured inventory. Inspect Accepted before relying on the report.</summary>
+    /// <param name="application">Application selected on the card.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <param name="records">Captured GET DATA payloads and status words from one card.</param>
+    /// <param name="required">Checks that must pass for acceptance, in report order.</param>
+    /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <param name="contactless">Whether the capture used a contactless interface.</param>
+    /// <param name="pivLegacy">Select legacy PIV handling for this card.</param>
+    /// <param name="revocation">Revocation evidence required by the caller.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="compatibility">
+    /// Explicit encoding and validation allowances. The default selects strict checks.
+    /// </param>
+    /// <returns>Individual check results and the policy decision in Accepted.</returns>
     public static PivCardReport CheckPivCard(PivApplication application, CardProfile profile,
         ReadOnlySpan<PivResponse> records, ReadOnlySpan<PivRequirementCheck> required,
         ValidationTrust trust, DateTimeOffset at, bool contactless = false, bool pivLegacy = false,

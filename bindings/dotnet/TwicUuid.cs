@@ -13,6 +13,8 @@ public static unsafe class TwicUuid
     public const int EncodedSize = 16;
 
     /// <summary>Read the 14-digit agency, system and credential number from a NEXGEN UUID.</summary>
+    /// <param name="encoded">16-byte NEXGEN UUID.</param>
+    /// <returns>Combined agency, system and credential number. Display as 14 decimal digits.</returns>
     public static ulong Read(ReadOnlySpan<byte> encoded)
     {
         NativeAbi.CheckAbi();
@@ -25,6 +27,8 @@ public static unsafe class TwicUuid
 
     /// <summary>Write 16 bytes for a number in 0..99,999,999,999,999.
     /// An invalid number or short destination leaves output unchanged.</summary>
+    /// <param name="number">Combined agency, system and credential number, at most 14 decimal digits.</param>
+    /// <param name="destination">Space for the 16-byte UUID.</param>
     public static void Write(ulong number, Span<byte> destination)
     {
         NativeAbi.CheckAbi();
@@ -37,6 +41,10 @@ public static unsafe class TwicUuid
 
     /// <summary>Compare the UUID with the agency, system and credential of an encoded FASC-N.
     /// A different number returns false. Malformed encodings raise ArgumentException.</summary>
+    /// <param name="encoded">16-byte NEXGEN UUID.</param>
+    /// <param name="fascn">Complete 25-byte binary FASC-N.</param>
+    /// <returns>True when the agency, system and credential fields all match.</returns>
+    /// <exception cref="ArgumentException">An identifier is malformed.</exception>
     public static bool Matches(ReadOnlySpan<byte> encoded, ReadOnlySpan<byte> fascn)
     {
         NativeAbi.CheckAbi();

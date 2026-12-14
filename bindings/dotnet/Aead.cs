@@ -23,6 +23,9 @@ public enum AeadMode : uint
 public static unsafe class Aead
 {
     /// <summary>Check encryption support for this key length in bytes.</summary>
+    /// <param name="mode">Authenticated encryption mode used by both peers.</param>
+    /// <param name="keyLength">Key length in bytes.</param>
+    /// <returns>True when this operation is enabled for the supplied parameters.</returns>
     public static bool CanSeal(AeadMode mode, int keyLength)
     {
         NativeAbi.CheckAbi();
@@ -30,13 +33,28 @@ public static unsafe class Aead
     }
 
     /// <summary>Check decryption support for this key length in bytes.</summary>
+    /// <param name="mode">Authenticated encryption mode used by both peers.</param>
+    /// <param name="keyLength">Key length in bytes.</param>
+    /// <returns>True when this operation is enabled for the supplied parameters.</returns>
     public static bool CanOpen(AeadMode mode, int keyLength)
     {
         NativeAbi.CheckAbi();
         return keyLength > 0 && NativeCrypto.TC_FFI_aead_can_open(mode, (nuint)keyLength) != 0;
     }
 
-    /// <summary>Write one ciphertext byte per plaintext byte and fill the tag span.</summary>
+    /// <summary>Encrypt one message and produce a separate authentication tag.</summary>
+    /// <param name="mode">Authenticated encryption mode used by both peers.</param>
+    /// <param name="key">AES key for this message.</param>
+    /// <param name="nonce">Nonce unique under this key. EAX Prime uses the C12.22 header.</param>
+    /// <param name="aad">Authenticated but unencrypted bytes. Use an empty span with EAX Prime.</param>
+    /// <param name="plaintext">Message bytes to encrypt.</param>
+    /// <param name="ciphertext">Destination with room for one byte per plaintext byte.</param>
+    /// <param name="tag">Destination for the tag. Its length selects the transmitted tag size.</param>
+    /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
+    /// <exception cref="ArgumentException">
+    /// A key, tag, buffer length or overlap violates the selected mode’s requirements.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public static void Seal(AeadMode mode, ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce,
         ReadOnlySpan<byte> aad, ReadOnlySpan<byte> plaintext, Span<byte> ciphertext,
         Span<byte> tag, bool shortTag = false)
@@ -53,7 +71,24 @@ public static unsafe class Aead
                 p, (nuint)plaintext.Length, c, (nuint)ciphertext.Length, t, (nuint)tag.Length));
     }
 
-    /// <summary>Return false on tag mismatch and clear the affected plaintext bytes.</summary>
+    /// <summary>
+    /// Verify the tag and decrypt the message. A mismatch clears the affected plaintext bytes.
+    /// </summary>
+    /// <param name="mode">Authenticated encryption mode used by both peers.</param>
+    /// <param name="key">AES key for this message.</param>
+    /// <param name="nonce">Nonce unique under this key. EAX Prime uses the C12.22 header.</param>
+    /// <param name="aad">Authenticated but unencrypted bytes. Use an empty span with EAX Prime.</param>
+    /// <param name="ciphertext">Encrypted message without the tag.</param>
+    /// <param name="tag">Tag supplied with the message, with the length required by the protocol.</param>
+    /// <param name="plaintext">
+    /// Destination with room for one byte per ciphertext byte. Consume it only on success.
+    /// </param>
+    /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
+    /// <returns>True on successful authentication. False on tag mismatch.</returns>
+    /// <exception cref="ArgumentException">
+    /// A key, tag, buffer length or overlap violates the selected mode’s requirements.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public static bool TryOpen(AeadMode mode, ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce,
         ReadOnlySpan<byte> aad, ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> tag,
         Span<byte> plaintext, bool shortTag = false)

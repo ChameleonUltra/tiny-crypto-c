@@ -33,6 +33,8 @@ public enum EcPointOperation : uint
 public static unsafe partial class EcPoint
 {
     /// <summary>Return the encoded point length in bytes, or zero if unavailable.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <returns>Uncompressed point length in bytes, or zero if the curve is unavailable.</returns>
     public static int GetSize(EcCurve curve)
     {
         NativeAbi.CheckAbi();
@@ -40,6 +42,9 @@ public static unsafe partial class EcPoint
     }
 
     /// <summary>Return the native work cost for one operation, or zero if unavailable.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="operation">Point operation to budget.</param>
+    /// <returns>Required work units, or zero if the operation is unavailable.</returns>
     public static uint GetWork(EcCurve curve, EcPointOperation operation)
     {
         NativeAbi.CheckAbi();
@@ -49,12 +54,26 @@ public static unsafe partial class EcPoint
     /// <summary>Derive an uncompressed SEC 1 public key from a fixed-width, big-endian
     /// private scalar. The destination needs GetSize(curve) bytes. Returns false for
     /// an invalid scalar. Clear the caller-owned scalar after its last use.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="privateKey">Fixed-width big-endian private scalar. Clear after use.</param>
+    /// <param name="destination">Space for an uncompressed SEC 1 point sized by GetSize.</param>
+    /// <param name="remaining">Work units available on entry and left on return.</param>
+    /// <returns>True if the public point was written. False for an invalid scalar.</returns>
+    /// <exception cref="NotSupportedException">The curve or requested operation is disabled.</exception>
+    /// <exception cref="ArgumentException">
+    /// The destination cannot hold the complete result or overlaps an input.
+    /// </exception>
     public static bool TryDerivePublicKey(EcCurve curve, ReadOnlySpan<byte> privateKey,
         Span<byte> destination, ref uint remaining) =>
         Compute(curve, EcPointOperation.PublicKey, privateKey, default, destination, ref remaining);
 
     /// <summary>Check the uncompressed encoding, coordinate ranges and curve equation.
     /// Returns false for invalid input. Authenticate the key's owner separately.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="publicKey">Uncompressed SEC 1 public point.</param>
+    /// <param name="remaining">Work units available on entry and left on return.</param>
+    /// <returns>True when the point is encoded correctly and belongs to the curve.</returns>
+    /// <exception cref="NotSupportedException">The curve or requested operation is disabled.</exception>
     public static bool IsValidPublicKey(EcCurve curve, ReadOnlySpan<byte> publicKey, ref uint remaining) =>
         Compute(curve, EcPointOperation.Validate, publicKey, default, default, ref remaining);
 
@@ -62,11 +81,27 @@ public static unsafe partial class EcPoint
     /// Supply a fixed-width, big-endian scalar. The destination needs (GetSize(curve) - 1) / 2
     /// bytes, including any leading zeros. Returns false for an invalid scalar or peer key.
     /// Apply the protocol's key derivation function and clear the scalar and secret after use.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="privateKey">Fixed-width big-endian private scalar. Clear after use.</param>
+    /// <param name="peerPublicKey">Peer’s uncompressed SEC 1 point.</param>
+    /// <param name="destination">Space for one fixed-width X coordinate. Clear after key derivation.</param>
+    /// <param name="remaining">Work units available on entry and left on return.</param>
+    /// <returns>True when the shared secret was derived. False for an invalid scalar or point.</returns>
+    /// <exception cref="NotSupportedException">The curve or requested operation is disabled.</exception>
+    /// <exception cref="ArgumentException">
+    /// The destination cannot hold the complete result or overlaps an input.
+    /// </exception>
     public static bool TryDeriveRawSecret(EcCurve curve, ReadOnlySpan<byte> privateKey,
         ReadOnlySpan<byte> peerPublicKey, Span<byte> destination, ref uint remaining) =>
         Compute(curve, EcPointOperation.Ecdh, privateKey, peerPublicKey, destination, ref remaining);
 
     /// <summary>Add two points. Return false for an invalid point or a sum at infinity.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="left">First uncompressed SEC 1 point.</param>
+    /// <param name="right">Second point on the same curve.</param>
+    /// <param name="destination">Space for an uncompressed SEC 1 point sized by GetSize.</param>
+    /// <param name="remaining">Work units available on entry and left on return.</param>
+    /// <returns>True for a finite sum. False for invalid points or the point at infinity.</returns>
     /// <exception cref="ArgumentException">The destination is too short or storage overlaps.</exception>
     /// <exception cref="NotSupportedException">Point operations are disabled for the curve.</exception>
     /// <exception cref="OverflowException">Insufficient work.</exception>
@@ -79,6 +114,12 @@ public static unsafe partial class EcPoint
     /// Multiply a base point by a fixed-width big-endian scalar. Return false for an
     /// invalid point or scalar. The caller owns and clears the original scalar.
     /// </summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="scalar">Fixed-width big-endian multiplier.</param>
+    /// <param name="basePoint">Uncompressed SEC 1 point to multiply.</param>
+    /// <param name="destination">Space for an uncompressed SEC 1 point sized by GetSize.</param>
+    /// <param name="remaining">Work units available on entry and left on return.</param>
+    /// <returns>True if the result is a valid finite point.</returns>
     /// <exception cref="ArgumentException">The destination is too short or storage overlaps.</exception>
     /// <exception cref="NotSupportedException">Point operations are disabled for the curve.</exception>
     /// <exception cref="OverflowException">Insufficient work.</exception>

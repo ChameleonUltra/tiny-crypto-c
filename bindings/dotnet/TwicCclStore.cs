@@ -21,6 +21,9 @@ public sealed unsafe class TwicCclStore : IDisposable
     private nuint leases;
 
     /// <summary>Reserve fixed slots. At least two slots are needed to replace a current list.</summary>
+    /// <param name="slots">Number of list slots. Reserve at least two for replacement.</param>
+    /// <param name="recordsPerSlot">Maximum number of binary FASC-Ns in each slot.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The slot or record count is zero or negative.</exception>
     public TwicCclStore(int slots, int recordsPerSlot)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(slots);
@@ -42,6 +45,13 @@ public sealed unsafe class TwicCclStore : IDisposable
 
     /// <summary>Stage sorted 25-byte keys in a free zero-based slot. Times are Unix seconds.
     /// The store copies the image. Dispose the result to discard an unpublished change.</summary>
+    /// <param name="slot">Zero-based free slot for the proposed revision.</param>
+    /// <param name="image">Sorted 25-byte binary FASC-Ns without separators. The bytes are copied.</param>
+    /// <param name="publishedAt">Trusted publication time in Unix seconds.</param>
+    /// <param name="receivedAt">Local receipt time in Unix seconds.</param>
+    /// <returns>A staged list. Publish it or dispose it to free the slot.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The slot index is negative.</exception>
+    /// <exception cref="ObjectDisposedException">The store is closed.</exception>
     public Prepared Prepare(int slot, ReadOnlySpan<byte> image, ulong publishedAt, ulong receivedAt)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
@@ -59,6 +69,8 @@ public sealed unsafe class TwicCclStore : IDisposable
     }
 
     /// <summary>Acquire the current revision, or return null before the first publication.</summary>
+    /// <returns>A disposable lease on the current revision, or null before first publication.</returns>
+    /// <exception cref="ObjectDisposedException">The store is closed.</exception>
     public Reader? Acquire()
     {
         lock (storage)
@@ -114,6 +126,16 @@ public sealed unsafe class TwicCclStore : IDisposable
 
         /// <summary>Publish against the expected revision (initially zero). A revision mismatch returns
         /// false and leaves the proposal staged. An older publication raises TwicCclStaleException.</summary>
+        /// <param name="expectedRevision">
+        /// Current revision expected by the writer. Use zero for first publication.
+        /// </param>
+        /// <returns>
+        /// True on publication. A revision mismatch returns false and keeps the update staged.
+        /// </returns>
+        /// <exception cref="TwicCclStaleException">
+        /// The proposed list predates the published revision.
+        /// </exception>
+        /// <exception cref="ObjectDisposedException">The pending update or the store is closed.</exception>
         public bool Publish(nuint expectedRevision)
         {
             lock (store.storage)
@@ -170,6 +192,9 @@ public sealed unsafe class TwicCclStore : IDisposable
         public ulong ReceivedAt { get; }
 
         /// <summary>Check an exact binary FASC-N under a read budget.</summary>
+        /// <param name="fascn">Complete 25-byte binary FASC-N.</param>
+        /// <param name="maxReads">Maximum number of indexed reads allowed for this lookup.</param>
+        /// <returns>True for an exact identifier match. False when the key is absent.</returns>
         /// <exception cref="TwicCclStaleException">The list has been replaced.</exception>
         public bool Contains(ReadOnlySpan<byte> fascn, int maxReads)
         {

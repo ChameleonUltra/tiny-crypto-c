@@ -46,6 +46,8 @@ public readonly unsafe ref struct PivCbeff
     }
 
     /// <summary>Read a complete BC value from a stable input buffer.</summary>
+    /// <param name="encoded">Complete value bytes of the BC field, including the CBEFF header.</param>
+    /// <returns>Borrowed signed data, biometric record and signature. Check the signature before use.</returns>
     public static PivCbeff Read(ReadOnlySpan<byte> encoded)
     {
         NativeAbi.CheckAbi();
@@ -101,6 +103,8 @@ public readonly unsafe ref struct PivCbeffMetadata
     }
 
     /// <summary>Read the metadata of a complete BC value from a stable input buffer.</summary>
+    /// <param name="encoded">Complete value bytes of the BC field, including the CBEFF header.</param>
+    /// <returns>CBEFF metadata describing the record and its encoding.</returns>
     public static PivCbeffMetadata Read(ReadOnlySpan<byte> encoded)
     {
         NativeAbi.CheckAbi();
@@ -114,9 +118,15 @@ public readonly unsafe ref struct PivCbeffMetadata
     }
 
     /// <summary>Classify the header identifiers independently of the record contents.</summary>
+    /// <returns>Recognized biometric format or Unknown for an unmatched tuple.</returns>
     public PivCbeffFormat IdentifyFormat() => IdentifyFormat(FormatOwner, FormatType, BiometricType, DataType);
 
     /// <summary>Classify an SP 800-76-2 Table 15 tuple. An unrecognized tuple returns Unknown.</summary>
+    /// <param name="owner">Registered CBEFF format owner.</param>
+    /// <param name="type">Record format assigned by the owner.</param>
+    /// <param name="biometricType">Biometric modality encoded in the header.</param>
+    /// <param name="dataType">CBEFF data type from the same header.</param>
+    /// <returns>Recognized biometric format or Unknown for an unmatched tuple.</returns>
     public static PivCbeffFormat IdentifyFormat(ushort owner, ushort type, uint biometricType, byte dataType)
     {
         NativeAbi.CheckAbi();
@@ -160,6 +170,8 @@ public readonly unsafe ref struct PivFingerprint
     }
 
     /// <summary>Read an INCITS 378 minutiae record from a stable input buffer.</summary>
+    /// <param name="encoded">One complete INCITS 378 record.</param>
+    /// <returns>Minutiae record fields backed by the original bytes.</returns>
     public static PivFingerprint Read(ReadOnlySpan<byte> encoded)
     {
         NativeAbi.CheckAbi();
@@ -194,6 +206,9 @@ public readonly unsafe ref struct PivFace
     }
 
     /// <summary>Read an INCITS 385 facial record from a stable input buffer.</summary>
+    /// <param name="encoded">One complete INCITS 385 record.</param>
+    /// <param name="profile">Rules for checking the facial record metadata.</param>
+    /// <returns>A view over the record and its images.</returns>
     public static PivFace Read(ReadOnlySpan<byte> encoded, PivObjectProfile profile)
     {
         NativeAbi.CheckAbi();
@@ -207,6 +222,9 @@ public readonly unsafe ref struct PivFace
     }
 
     /// <summary>Recheck the record and borrow the image at a zero-based index.</summary>
+    /// <param name="index">Zero-based image position within the record.</param>
+    /// <returns>Image bytes and metadata borrowed from the record.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The image position is negative.</exception>
     public PivFaceImage GetImage(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);

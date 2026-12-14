@@ -18,6 +18,10 @@ public enum DeltaPolicy : uint
 }
 
 /// <summary>Determined revocation status. The index identifies a revoked member in path order.</summary>
+/// <param name="CertificateIndex">Revoked member’s zero-based position in the supplied chain, if any.</param>
+/// <param name="Reasons">Mask of revocation reasons covered.</param>
+/// <param name="Match">Matching CRL entry when present.</param>
+/// <param name="RemainingWork">Work units left after the revocation checks.</param>
 public readonly record struct RevocationReport(nuint? CertificateIndex, ushort Reasons,
     CrlMatch? Match, nuint RemainingWork)
 {
@@ -27,9 +31,37 @@ public readonly record struct RevocationReport(nuint? CertificateIndex, ushort R
 
 public static unsafe partial class Validation
 {
-    /// <summary>Check a validated path, anchor-issued member first and anchor excluded.
-    /// Supply zero responses or one per member in path order. An empty response means absent.
-    /// Missing evidence fails the operation. Purpose and key usage apply to CRL signers.</summary>
+    /// <summary>
+    /// Check revocation on a validated path. Supply evidence for every member except the trust anchor.
+    /// Missing evidence fails the operation.
+    /// </summary>
+    /// <param name="chain">
+    /// Validated certificates from the first anchor-issued member through the target.
+    /// </param>
+    /// <param name="anchorIndex">Index of the path’s anchor in trust.</param>
+    /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <param name="responses">
+    /// No responses or one per chain member in the same order. Empty entries indicate absence.
+    /// </param>
+    /// <param name="maxResponses">Limit on SingleResponse entries per OCSP response.</param>
+    /// <param name="maxCertificates">Bound on responder certificates.</param>
+    /// <param name="delta">Policy for combining base and delta CRLs.</param>
+    /// <param name="skewSeconds">Permitted clock skew in seconds.</param>
+    /// <param name="maxAgeSeconds">Maximum acceptable status age in seconds.</param>
+    /// <param name="signerPurpose">Extended key usage OID required of CRL signers.</param>
+    /// <param name="signerKeyUsage">Key usage required of CRL signers.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="compatibility">
+    /// Explicit encoding and validation allowances. The default selects strict checks.
+    /// </param>
+    /// <returns>Revocation decision and matching evidence for the validated chain.</returns>
+    /// <exception cref="ArgumentException">
+    /// The evaluation time includes fractional seconds or the response count does not match the chain.
+    /// </exception>
+    /// <exception cref="ValidationException">
+    /// The supplied evidence failed a required validation check.
+    /// </exception>
     public static RevocationReport CheckPathRevocation(ReadOnlySpan<ReadOnlyMemory<byte>> chain,
         nuint anchorIndex, ValidationTrust trust, DateTimeOffset at,
         ReadOnlySpan<ReadOnlyMemory<byte>> responses = default, nuint maxResponses = 0,

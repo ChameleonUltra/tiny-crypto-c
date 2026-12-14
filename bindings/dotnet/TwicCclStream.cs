@@ -42,6 +42,8 @@ public sealed unsafe class TwicCclStream : IDisposable
     private readonly NativeWorkspaceStorage storage;
 
     /// <summary>Set inclusive byte and record limits. Zero permits none.</summary>
+    /// <param name="maxBytes">Inclusive byte limit over the complete import.</param>
+    /// <param name="maxRecords">Inclusive limit on list entries.</param>
     public TwicCclStream(nuint maxBytes, int maxRecords)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxRecords);
@@ -60,8 +62,15 @@ public sealed unsafe class TwicCclStream : IDisposable
         }
     }
 
-    /// <summary>Visit each completed record synchronously. Return false to reject the import.
-    /// Never call the same stream from its visitor.</summary>
+    /// <summary>
+    /// Process complete records from the next fragment. Avoid calling this stream from its callback.
+    /// </summary>
+    /// <param name="chunk">Next bytes of CSV data, possibly ending within a record.</param>
+    /// <param name="visitor">
+    /// Synchronous callback for complete records. Return false to reject the import.
+    /// </param>
+    /// <exception cref="ObjectDisposedException">The stream has been disposed.</exception>
+    /// <exception cref="ArgumentNullException">The record callback is null.</exception>
     public void AppendData(ReadOnlySpan<byte> chunk, Func<TwicCclRecord, bool> visitor)
     {
         ArgumentNullException.ThrowIfNull(visitor);
@@ -97,6 +106,7 @@ public sealed unsafe class TwicCclStream : IDisposable
     }
 
     /// <summary>Require a nonempty import ending on a complete record boundary.</summary>
+    /// <exception cref="ObjectDisposedException">The stream has been disposed.</exception>
     public void Finish()
     {
         using var operation = new StreamOperation(storage);
@@ -129,6 +139,9 @@ public sealed unsafe class TwicCclIndex : IDisposable
     }
 
     /// <summary>Copy a nonempty sequence of sorted 25-byte keys with no delimiters or dates.</summary>
+    /// <param name="image">Sorted 25-byte binary FASC-Ns without separators. The bytes are copied.</param>
+    /// <param name="maxRecords">Inclusive limit on list entries.</param>
+    /// <exception cref="ArgumentException">The image ends with an incomplete identifier.</exception>
     public TwicCclIndex(ReadOnlySpan<byte> image, int maxRecords)
     {
         if (image.Length % Fascn.EncodedSize != 0)
@@ -150,6 +163,10 @@ public sealed unsafe class TwicCclIndex : IDisposable
 
     /// <summary>Copy a sorted source during construction. Return one 25-byte key per zero-based position.
     /// The source can reuse its buffer after each read.</summary>
+    /// <param name="count">Number of sorted records available from the source.</param>
+    /// <param name="maxRecords">Inclusive limit on list entries.</param>
+    /// <param name="source">Callback returning a 25-byte key for each zero-based position.</param>
+    /// <exception cref="ArgumentNullException">The record source is null.</exception>
     public TwicCclIndex(int count, int maxRecords, Func<int, ReadOnlyMemory<byte>> source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -195,6 +212,12 @@ public sealed unsafe class TwicCclIndex : IDisposable
     }
 
     /// <summary>Search for an exact 25-byte key. Exhausting maxReads throws OverflowException.</summary>
+    /// <param name="fascn">Complete 25-byte binary FASC-N.</param>
+    /// <param name="maxReads">Maximum number of indexed reads allowed for this lookup.</param>
+    /// <returns>True for an exact identifier match. False when the key is absent.</returns>
+    /// <exception cref="OverflowException">The search reached the read limit.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The read limit is negative.</exception>
+    /// <exception cref="ObjectDisposedException">The index is closed.</exception>
     public bool Contains(ReadOnlySpan<byte> fascn, int maxReads)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxReads);

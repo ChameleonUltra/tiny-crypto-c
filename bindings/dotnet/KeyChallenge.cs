@@ -29,6 +29,17 @@ public sealed unsafe class KeyChallenge : IDisposable
 
     /// <summary>Prepare a fresh challenge from DER SubjectPublicKeyInfo. The operating system
     /// supplies randomness by default. Set the mask hash and salt length only for PSS.</summary>
+    /// <param name="spki">DER SubjectPublicKeyInfo containing the verification key.</param>
+    /// <param name="scheme">Signature scheme expected from the key holder.</param>
+    /// <param name="hash">Digest used by the proof protocol.</param>
+    /// <param name="remaining">Work units available on entry and left on return.</param>
+    /// <param name="mgfHash">MGF1 hash for PSS only.</param>
+    /// <param name="saltLength">Expected PSS salt length in bytes.</param>
+    /// <param name="entropy">
+    /// Source that fills each requested span. Null selects the system random source.
+    /// </param>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
+    /// <exception cref="ArgumentException">A public key encoding is required.</exception>
     public KeyChallenge(ReadOnlySpan<byte> spki, ChallengeScheme scheme, DigestAlgorithm hash,
         ref uint remaining, DigestAlgorithm? mgfHash = null, uint saltLength = 0, DrbgEntropy? entropy = null)
     {
@@ -60,7 +71,13 @@ public sealed unsafe class KeyChallenge : IDisposable
         }
     }
 
-    /// <summary>Consume one RSA or DER ECDSA signature. The instance closes on every result.</summary>
+    /// <summary>Verify a proof once. The challenge closes on every result.</summary>
+    /// <param name="signature">RSA signature or DER-encoded ECDSA signature over the challenge.</param>
+    /// <param name="remaining">Work units available on entry and left on return.</param>
+    /// <returns>True when the proof matches this challenge and key.</returns>
+    /// <exception cref="ObjectDisposedException">
+    /// The challenge has already been consumed or disposed.
+    /// </exception>
     public bool Verify(ReadOnlySpan<byte> signature, ref uint remaining)
     {
         using var operation = new StreamOperation(storage);

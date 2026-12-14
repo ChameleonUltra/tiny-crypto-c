@@ -24,6 +24,9 @@ public static unsafe class Hkdf
     public const int MaxParts = HostConstants.KdfMaxParts;
 
     /// <summary>Return the digest length in bytes, or zero for an unavailable operation.</summary>
+    /// <param name="algorithm">Digest used by this derivation.</param>
+    /// <param name="operation">HKDF step to query.</param>
+    /// <returns>Bytes per digest block, or zero when unavailable.</returns>
     public static int GetSize(DigestAlgorithm algorithm, HkdfOperation operation)
     {
         NativeAbi.CheckAbi();
@@ -31,6 +34,11 @@ public static unsafe class Hkdf
     }
 
     /// <summary>Write one digest to prk and return the byte count. The salt may be empty.</summary>
+    /// <param name="algorithm">Digest used by this derivation.</param>
+    /// <param name="salt">Salt bytes for the extraction step. An empty salt is permitted.</param>
+    /// <param name="ikm">Input key material to extract.</param>
+    /// <param name="prk">Space for one full pseudorandom key digest.</param>
+    /// <returns>Number of bytes written.</returns>
     public static int Extract(DigestAlgorithm algorithm, ReadOnlySpan<byte> salt,
         ReadOnlySpan<byte> ikm, Span<byte> prk)
     {
@@ -44,6 +52,10 @@ public static unsafe class Hkdf
     }
 
     /// <summary>Expand a key at least one digest long into 1 byte to 255 digest lengths of output.</summary>
+    /// <param name="algorithm">Digest used by this derivation.</param>
+    /// <param name="prk">Pseudorandom key of at least one digest length.</param>
+    /// <param name="info">Protocol context binding the derived bytes to their use.</param>
+    /// <param name="output">Destination whose length in bytes specifies the requested output.</param>
     public static void Expand(DigestAlgorithm algorithm, ReadOnlySpan<byte> prk,
         ReadOnlySpan<byte> info, Span<byte> output)
     {
@@ -56,6 +68,11 @@ public static unsafe class Hkdf
     }
 
     /// <summary>Extract and expand into the entire output span, from 1 byte to 255 digest lengths.</summary>
+    /// <param name="algorithm">Digest used by this derivation.</param>
+    /// <param name="salt">Salt bytes for the extraction step. An empty salt is permitted.</param>
+    /// <param name="ikm">Input key material to extract.</param>
+    /// <param name="info">Protocol context binding the derived bytes to their use.</param>
+    /// <param name="output">Destination whose length in bytes specifies the requested output.</param>
     public static void Derive(DigestAlgorithm algorithm, ReadOnlySpan<byte> salt,
         ReadOnlySpan<byte> ikm, ReadOnlySpan<byte> info, Span<byte> output)
     {
@@ -70,6 +87,11 @@ public static unsafe class Hkdf
 
     /// <summary>Extract one digest from up to MaxParts inputs, read in order without separators.
     /// Returns the number of bytes written. An empty list represents empty input.</summary>
+    /// <param name="algorithm">Digest used by this derivation.</param>
+    /// <param name="salt">Salt bytes for the extraction step. An empty salt is permitted.</param>
+    /// <param name="ikm">Input key fragments, concatenated in order without separators.</param>
+    /// <param name="prk">Space for one full pseudorandom key digest.</param>
+    /// <returns>Number of bytes written.</returns>
     public static int ExtractParts(DigestAlgorithm algorithm, ReadOnlySpan<byte> salt,
         ReadOnlySpan<ReadOnlyMemory<byte>> ikm, Span<byte> prk)
     {
@@ -80,6 +102,11 @@ public static unsafe class Hkdf
 
     /// <summary>Derive 1 to 255 digest lengths from the concatenation of up to MaxParts inputs.
     /// The native implementation clears the intermediate key. Keep all inputs stable during the call.</summary>
+    /// <param name="algorithm">Digest used by this derivation.</param>
+    /// <param name="salt">Salt bytes for the extraction step. An empty salt is permitted.</param>
+    /// <param name="ikm">Input key fragments, concatenated in order without separators.</param>
+    /// <param name="info">Protocol context binding the derived bytes to their use.</param>
+    /// <param name="output">Destination whose length in bytes specifies the requested output.</param>
     public static void DeriveParts(DigestAlgorithm algorithm, ReadOnlySpan<byte> salt,
         ReadOnlySpan<ReadOnlyMemory<byte>> ikm, ReadOnlySpan<byte> info, Span<byte> output)
     {
@@ -119,6 +146,8 @@ public static unsafe class Hkdf
 public static unsafe class Pbkdf2
 {
     /// <summary>Return the digest length in bytes, or zero when unavailable.</summary>
+    /// <param name="algorithm">Digest used by this derivation.</param>
+    /// <returns>Bytes per digest block, or zero when unavailable.</returns>
     public static int GetSize(DigestAlgorithm algorithm)
     {
         NativeAbi.CheckAbi();
@@ -126,6 +155,12 @@ public static unsafe class Pbkdf2
     }
 
     /// <summary>Fill a nonempty, disjoint output. Each digest block costs iterations HMAC calls.</summary>
+    /// <param name="algorithm">Digest used by this derivation.</param>
+    /// <param name="password">Password bytes in the application’s chosen encoding.</param>
+    /// <param name="salt">Salt bytes stored with the iteration count.</param>
+    /// <param name="iterations">HMAC iterations per output block.</param>
+    /// <param name="maxHmacCalls">Upper bound on total HMAC calls across all output blocks.</param>
+    /// <param name="output">Destination whose length in bytes specifies the requested output.</param>
     /// <exception cref="OverflowException">The total exceeds maxHmacCalls. Output is unchanged.</exception>
     public static void Derive(DigestAlgorithm algorithm, ReadOnlySpan<byte> password,
         ReadOnlySpan<byte> salt, uint iterations, uint maxHmacCalls, Span<byte> output)
@@ -147,6 +182,8 @@ public static unsafe class Sskdf
     public const int MaxParts = HostConstants.KdfMaxParts;
 
     /// <summary>Return the digest length in bytes, or zero when unavailable.</summary>
+    /// <param name="algorithm">Digest used by this derivation.</param>
+    /// <returns>Bytes per digest block, or zero when unavailable.</returns>
     public static int GetSize(DigestAlgorithm algorithm)
     {
         NativeAbi.CheckAbi();
@@ -154,6 +191,10 @@ public static unsafe class Sskdf
     }
 
     /// <summary>Fill a nonempty destination disjoint from the shared secret and FixedInfo.</summary>
+    /// <param name="algorithm">Digest used by this derivation.</param>
+    /// <param name="secret">Shared secret in the encoding required by the protocol.</param>
+    /// <param name="info">Protocol context binding the derived bytes to their use.</param>
+    /// <param name="output">Destination whose length in bytes specifies the requested output.</param>
     public static void Derive(DigestAlgorithm algorithm, ReadOnlySpan<byte> secret,
         ReadOnlySpan<byte> info, Span<byte> output)
     {
@@ -170,6 +211,10 @@ public static unsafe class Sskdf
     /// An empty list supplies empty FixedInfo. Each block reads the fragments in order,
     /// without separators. Keep every input stable and separate from the nonempty output
     /// for the duration of the call.</summary>
+    /// <param name="algorithm">Digest used by this derivation.</param>
+    /// <param name="secret">Shared secret in the encoding required by the protocol.</param>
+    /// <param name="info">Ordered FixedInfo fragments. Empty supplies zero context bytes.</param>
+    /// <param name="output">Destination whose length in bytes specifies the requested output.</param>
     public static void DeriveParts(DigestAlgorithm algorithm, ReadOnlySpan<byte> secret,
         ReadOnlySpan<ReadOnlyMemory<byte>> info, Span<byte> output)
     {

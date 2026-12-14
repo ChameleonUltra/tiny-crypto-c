@@ -40,12 +40,18 @@ public sealed class X509StoreRecords
     public int CrlCount => Crls.Length;
 
     /// <summary>Copy the anchor at a zero-based index.</summary>
+    /// <param name="index">Zero-based index in this record collection.</param>
+    /// <returns>Independent copy of the selected DER bytes.</returns>
     public byte[] CopyAnchor(int index) => Anchors[index].ToArray();
 
     /// <summary>Copy the candidate at a zero-based index.</summary>
+    /// <param name="index">Zero-based index in this record collection.</param>
+    /// <returns>Independent copy of the selected DER bytes.</returns>
     public byte[] CopyCandidate(int index) => Candidates[index].ToArray();
 
     /// <summary>Copy the revocation list at a zero-based index.</summary>
+    /// <param name="index">Zero-based index in this record collection.</param>
+    /// <returns>Independent copy of the selected DER bytes.</returns>
     public byte[] CopyCrl(int index) => Crls[index].ToArray();
 }
 
@@ -61,6 +67,10 @@ public sealed unsafe class X509TrustStore : IDisposable
 
     /// <summary>Reserve slots, each holding up to bytesPerSlot combined DER bytes.
     /// Use at least two slots to replace a current publication.</summary>
+    /// <param name="slots">Number of revisions that can be held concurrently.</param>
+    /// <param name="bytesPerSlot">Combined DER byte limit for one revision.</param>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A slot count or byte capacity is zero.</exception>
     public X509TrustStore(nuint slots, nuint bytesPerSlot)
     {
         ArgumentOutOfRangeException.ThrowIfZero(slots);
@@ -79,6 +89,8 @@ public sealed unsafe class X509TrustStore : IDisposable
 
     /// <summary>Copy records into a free slot. Pass null to prepare removal of all trust.
     /// Dispose the returned update to discard it if unpublished.</summary>
+    /// <param name="trust">Records to copy, or null to clear trust.</param>
+    /// <returns>Disposable staged update. Publish it to make this revision visible.</returns>
     /// <exception cref="OverflowException">All slots are busy or the records exceed capacity.</exception>
     public Prepared Prepare(ValidationTrust? trust)
     {
@@ -89,6 +101,9 @@ public sealed unsafe class X509TrustStore : IDisposable
     }
 
     /// <summary>Stage a previously copied snapshot, including records with no trust anchors.</summary>
+    /// <param name="records">Managed snapshot to copy into a free slot.</param>
+    /// <returns>Disposable staged update. Publish it to make this revision visible.</returns>
+    /// <exception cref="ArgumentNullException">The snapshot is null.</exception>
     public Prepared PrepareRecords(X509StoreRecords records)
     {
         ArgumentNullException.ThrowIfNull(records);
@@ -97,6 +112,10 @@ public sealed unsafe class X509TrustStore : IDisposable
 
     /// <summary>Copy up to 32 anchors, 128 untrusted candidates and 128 CRLs into a free slot.
     /// Omit the anchors to remove trust while retaining other records. Omit all lists to clear it.</summary>
+    /// <param name="anchors">Up to 32 explicitly trusted DER certificates. Empty removes trust.</param>
+    /// <param name="candidates">Up to 128 untrusted DER certificates.</param>
+    /// <param name="crls">Up to 128 DER revocation lists.</param>
+    /// <returns>Disposable staged update. Publish it to make this revision visible.</returns>
     /// <exception cref="OverflowException">All slots are busy or the records exceed capacity.</exception>
     public Prepared PrepareRecords(ReadOnlySpan<ReadOnlyMemory<byte>> anchors = default,
         ReadOnlySpan<ReadOnlyMemory<byte>> candidates = default,
@@ -108,6 +127,8 @@ public sealed unsafe class X509TrustStore : IDisposable
     }
 
     /// <summary>Borrow the current snapshot, or return null before the first publication.</summary>
+    /// <returns>A disposable lease on the current revision, or null before first publication.</returns>
+    /// <exception cref="ObjectDisposedException">The store is closed.</exception>
     public Reader? Acquire()
     {
         lock (storage)
@@ -177,6 +198,13 @@ public sealed unsafe class X509TrustStore : IDisposable
 
         /// <summary>Publish if the current revision matches (initially zero). Returns false
         /// on a stale revision and leaves this update available for review or disposal.</summary>
+        /// <param name="expectedRevision">
+        /// Current revision expected by the writer. Use zero for first publication.
+        /// </param>
+        /// <returns>
+        /// True on publication. A revision mismatch returns false and keeps the update staged.
+        /// </returns>
+        /// <exception cref="ObjectDisposedException">The pending update or the store is closed.</exception>
         public bool Publish(nuint expectedRevision)
         {
             lock (store.storage)
@@ -232,6 +260,8 @@ public sealed unsafe class X509TrustStore : IDisposable
 
         /// <summary>Return the managed snapshot, including any records without anchors.
         /// The first call copies the records. The result survives disposal.</summary>
+        /// <returns>Managed copy of all records, independent of this reader’s lifetime.</returns>
+        /// <exception cref="ObjectDisposedException">The reader has released this revision.</exception>
         public X509StoreRecords CopyRecords()
         {
             lock (store.storage)
@@ -243,6 +273,8 @@ public sealed unsafe class X509TrustStore : IDisposable
 
         /// <summary>Return a cached validation set independent of this lease.
         /// Returns null if this revision has no anchors, even if other records exist.</summary>
+        /// <returns>Reusable trust set or null when the revision has no anchors.</returns>
+        /// <exception cref="ObjectDisposedException">The reader has released this revision.</exception>
         public ValidationTrust? CopyTrust()
         {
             lock (store.storage)

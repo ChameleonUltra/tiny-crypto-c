@@ -77,6 +77,12 @@ public static unsafe partial class X509
     /// <summary>Encode a single unsigned OCSP request. Hash the certificate's DER issuer name and the
     /// issuer public key BIT STRING payload separately. Supply positive INTEGER contents for the serial,
     /// including a leading sign byte when necessary. Omit the nonce or supply 32 to 128 random bytes.</summary>
+    /// <param name="hash">Digest algorithm for both issuer hashes.</param>
+    /// <param name="issuerNameHash">Digest of the certificate’s DER issuer Name.</param>
+    /// <param name="issuerKeyHash">Digest of the issuer key BIT STRING payload.</param>
+    /// <param name="serial">Positive INTEGER contents, including any required leading zero.</param>
+    /// <param name="nonce">Optional 32 to 128 random bytes to bind the response.</param>
+    /// <returns>New byte array containing the complete unsigned request.</returns>
     public static byte[] WriteOcspRequest(DigestAlgorithm hash, ReadOnlySpan<byte> issuerNameHash,
         ReadOnlySpan<byte> issuerKeyHash, ReadOnlySpan<byte> serial, ReadOnlySpan<byte> nonce = default)
     {
@@ -90,6 +96,16 @@ public static unsafe partial class X509
 
     /// <summary>Write an unsigned OCSP request into separate storage. Returns false for a short destination
     /// and leaves it unchanged. Length reports bytes written on success or required capacity on false.</summary>
+    /// <param name="hash">Digest algorithm for both issuer hashes.</param>
+    /// <param name="issuerNameHash">Digest of the certificate’s DER issuer Name.</param>
+    /// <param name="issuerKeyHash">Digest of the issuer key BIT STRING payload.</param>
+    /// <param name="serial">Positive INTEGER contents, including any required leading zero.</param>
+    /// <param name="destination">Output separate from all inputs.</param>
+    /// <param name="length">
+    /// Bytes written on success, or required capacity if the destination was short.
+    /// </param>
+    /// <param name="nonce">Optional 32 to 128 random bytes to bind the response.</param>
+    /// <returns>True after encoding. False for a short destination, which remains unchanged.</returns>
     public static bool TryWriteOcspRequest(DigestAlgorithm hash, ReadOnlySpan<byte> issuerNameHash,
         ReadOnlySpan<byte> issuerKeyHash, ReadOnlySpan<byte> serial, Span<byte> destination,
         out int length, ReadOnlySpan<byte> nonce = default)
@@ -115,6 +131,10 @@ public static unsafe partial class X509
     /// <summary>Read one DER OCSPResponse with a positive SingleResponse limit.
     /// Keep the input unchanged while using these views. Check the responder, signature,
     /// certificate identifier and freshness separately.</summary>
+    /// <param name="encoded">Complete DER OCSPResponse. Keep stable while using returned views.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxResponses">Positive limit on SingleResponse entries.</param>
+    /// <returns>Parsed response fields before responder, signature and freshness checks.</returns>
     public static X509OcspResponse ReadOcspResponse(ReadOnlySpan<byte> encoded, ParseLimits limits,
         nuint maxResponses)
     {

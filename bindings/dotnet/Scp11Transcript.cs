@@ -29,6 +29,9 @@ public readonly unsafe ref struct Scp11Transcript
     private readonly ReadOnlySpan<byte> command;
 
     /// <summary>Pass P1 and keep the exact command data unchanged until the last call.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="keyVersion">Key version from P1.</param>
+    /// <param name="command">Exact command data used in the exchange.</param>
     public Scp11Transcript(Scp11Curve curve, byte keyVersion, ReadOnlySpan<byte> command)
     {
         this.curve = curve;
@@ -46,6 +49,8 @@ public readonly unsafe ref struct Scp11Transcript
         new() { Data = data, Capacity = (nuint)length };
 
     /// <summary>Encoded response body size in bytes, or zero if unavailable.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <returns>Encoded response size in bytes, or zero for an unavailable curve.</returns>
     public static int ResponseSize(Scp11Curve curve)
     {
         Scp11Native.CheckAbi();
@@ -53,6 +58,11 @@ public readonly unsafe ref struct Scp11Transcript
     }
 
     /// <summary>Write the response body without the APDU status and return its byte count.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="sdPublic">Security Domain ephemeral public point in SEC 1 form.</param>
+    /// <param name="receipt">16-byte receipt for this transcript.</param>
+    /// <param name="destination">Space for the response body sized by ResponseSize.</param>
+    /// <returns>Number of bytes written.</returns>
     public static int EncodeResponse(Scp11Curve curve, ReadOnlySpan<byte> sdPublic,
         ReadOnlySpan<byte> receipt, Span<byte> destination)
     {
@@ -68,6 +78,9 @@ public readonly unsafe ref struct Scp11Transcript
     }
 
     /// <summary>Borrow the two unverified fields. Keep response stable while using them.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="response">Complete response data without status bytes.</param>
+    /// <returns>Borrowed public key and receipt before verification.</returns>
     public static Scp11Response ParseResponse(Scp11Curve curve, ReadOnlySpan<byte> response)
     {
         Scp11Native.CheckAbi();
@@ -80,6 +93,9 @@ public readonly unsafe ref struct Scp11Transcript
     }
 
     /// <summary>Encode the KDF identifiers selected by the command's variant and HostID.</summary>
+    /// <param name="sinOrGroup">SIN or group identifier required by the selected variant.</param>
+    /// <param name="sdin">Security Domain image number when required.</param>
+    /// <returns>Encoded SharedInfo for the transcript’s KDF.</returns>
     public byte[] SharedInfo(ReadOnlySpan<byte> sinOrGroup = default, ReadOnlySpan<byte> sdin = default)
     {
         Scp11Native.CheckAbi();
@@ -102,6 +118,11 @@ public readonly unsafe ref struct Scp11Transcript
     }
 
     /// <summary>Fill a separate destination with key data. Clear it after use.</summary>
+    /// <param name="secret">Protocol-derived shared secret.</param>
+    /// <param name="sharedInfo">Encoded identifiers for the exchange.</param>
+    /// <param name="destination">
+    /// Separate key material output. Its byte length sets the derivation length.
+    /// </param>
     public static void DeriveX963Sha256(ReadOnlySpan<byte> secret, ReadOnlySpan<byte> sharedInfo,
         Span<byte> destination)
     {
@@ -114,6 +135,9 @@ public readonly unsafe ref struct Scp11Transcript
     }
 
     /// <summary>Write the 16-byte receipt into separate storage.</summary>
+    /// <param name="receiptKey">Receipt key from the current derivation.</param>
+    /// <param name="sdPublic">Security Domain ephemeral public point in SEC 1 form.</param>
+    /// <param name="destination">Separate space for the 16-byte receipt.</param>
     public void ComputeReceipt(ReadOnlySpan<byte> receiptKey, ReadOnlySpan<byte> sdPublic,
         Span<byte> destination)
     {
@@ -128,6 +152,9 @@ public readonly unsafe ref struct Scp11Transcript
     }
 
     /// <summary>Return false for an invalid transcript or a mismatched receipt.</summary>
+    /// <param name="receiptKey">Receipt key from the current derivation.</param>
+    /// <param name="response">Peer response for this transcript.</param>
+    /// <returns>True if the response and its receipt match the retained command.</returns>
     public bool VerifyReceipt(ReadOnlySpan<byte> receiptKey, ReadOnlySpan<byte> response)
     {
         Scp11Native.CheckAbi();

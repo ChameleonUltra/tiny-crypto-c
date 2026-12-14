@@ -21,14 +21,23 @@ public enum An10922Algorithm : uint
 public static unsafe class An10922
 {
     /// <summary>Return the master and card key length in bytes, or zero when unavailable.</summary>
+    /// <param name="algorithm">AES or TDEA diversification method used by the card.</param>
+    /// <returns>Key length in bytes, or zero if the method is disabled.</returns>
     public static int GetSize(An10922Algorithm algorithm)
     {
         NativeAbi.CheckAbi();
         return checked((int)NativeCrypto.TC_FFI_an10922_size(algorithm));
     }
 
-    /// <summary>Write a card key to a disjoint destination and return the byte count.
-    /// Supply 1..31 input bytes for AES or 1..15 for TDEA. Failure leaves output unchanged.</summary>
+    /// <summary>Diversify a master key for one card. Failure leaves the destination unchanged.</summary>
+    /// <param name="algorithm">AES or TDEA diversification method used by the card.</param>
+    /// <param name="masterKey">Master key of the selected width.</param>
+    /// <param name="input">
+    /// Card-specific data excluding the prefix. Use 1–31 bytes for AES or 1–15 for TDEA.
+    /// </param>
+    /// <param name="output">Separate destination sized with GetSize.</param>
+    /// <returns>Number of bytes written.</returns>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public static int Diversify(An10922Algorithm algorithm, ReadOnlySpan<byte> masterKey,
         ReadOnlySpan<byte> input, Span<byte> output)
     {

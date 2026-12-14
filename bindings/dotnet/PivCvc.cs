@@ -58,6 +58,8 @@ public readonly unsafe ref struct PivCvc
 
     /// <summary>Parse one complete 7F21 certificate. Use <see cref="Validation.ValidatePivCvc"/>
     /// to check the signer and the chain before trusting the public key.</summary>
+    /// <param name="encoded">Card-verifiable certificate including the 7F21 tag.</param>
+    /// <returns>Unverified fields backed by the certificate bytes.</returns>
     public static PivCvc Read(ReadOnlySpan<byte> encoded)
     {
         NativeAbi.CheckAbi();
@@ -74,6 +76,16 @@ public readonly unsafe ref struct PivCvc
     /// for a two-link chain and a 16-byte expected UUID to bind the card identity.
     /// An empty UUID omits that check. False leaves verified empty.
     /// Resource exhaustion raises OverflowException.</summary>
+    /// <param name="card">Encoded card CVC.</param>
+    /// <param name="signer">Previously validated DER content signer certificate.</param>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="verified">Verified view of the card CVC on success, empty on failure.</param>
+    /// <param name="remaining">Unused work units after verification.</param>
+    /// <param name="intermediate">Intermediate CVC for a two-link chain. Empty for a direct issuer.</param>
+    /// <param name="expectedUuid">Expected 16-byte UUID. Empty omits the identity comparison.</param>
+    /// <returns>True if the CVC chain and requested identity checks pass.</returns>
+    /// <exception cref="OverflowException">The verification exhausted a configured limit.</exception>
     public static bool TryVerifyChain(ReadOnlySpan<byte> card, scoped ReadOnlySpan<byte> signer,
         EcCurve curve, ParseLimits limits, out PivCvc verified, out nuint remaining,
         scoped ReadOnlySpan<byte> intermediate = default, scoped ReadOnlySpan<byte> expectedUuid = default)

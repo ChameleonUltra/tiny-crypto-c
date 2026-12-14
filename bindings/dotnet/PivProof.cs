@@ -17,6 +17,10 @@ public enum PivRsaPadding : uint
 }
 
 /// <summary>Proof policy at an explicit instant. RSA-1024 applies only to legacy TWIC.</summary>
+/// <param name="At">Evaluation time for the key selection policy.</param>
+/// <param name="Profile">Credential profile used to interpret the card data.</param>
+/// <param name="RsaPadding">Signature padding used for RSA proof.</param>
+/// <param name="AllowRsa1024">Permit a 1024-bit RSA key for legacy TWIC only.</param>
 public readonly record struct PivKeyPolicy(DateTimeOffset At, CardProfile Profile,
     PivRsaPadding RsaPadding = PivRsaPadding.Pkcs1V15, bool AllowRsa1024 = false)
 {
@@ -62,10 +66,20 @@ public enum NexgenProofAlgorithm : uint
 }
 
 /// <summary>Selected algorithm identifier, challenge parameters and remaining work.</summary>
+/// <param name="Algorithm">Card algorithm identifier.</param>
+/// <param name="Scheme">Signature construction for the proof.</param>
+/// <param name="Digest">Digest to sign.</param>
+/// <param name="MgfHash">Mask generation hash for PSS.</param>
+/// <param name="SaltLength">PSS salt length in bytes.</param>
+/// <param name="RemainingWork">Work units left after parameter selection.</param>
 public readonly record struct PivKeyParameters(byte Algorithm, ChallengeScheme Scheme, DigestAlgorithm Digest,
     DigestAlgorithm? MgfHash, uint SaltLength, nuint RemainingWork)
 {
     /// <summary>Check certificate key usage and select the proof parameters at the policy time.</summary>
+    /// <param name="certificate">DER certificate for the key under test.</param>
+    /// <param name="policy">Key usage and signature selection rules.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Selected proof algorithm, signature parameters and unused work units.</returns>
     public static unsafe PivKeyParameters Select(ReadOnlySpan<byte> certificate, PivKeyPolicy policy,
         ParseLimits limits)
     {
@@ -84,7 +98,15 @@ public readonly record struct PivKeyParameters(byte Algorithm, ChallengeScheme S
 
 public sealed unsafe partial class PivLink
 {
-    /// <summary>Verify possession using the validated certificate for the selected key.</summary>
+    /// <summary>Check possession of the private key corresponding to a validated certificate.</summary>
+    /// <param name="certificate">DER certificate for the key under test.</param>
+    /// <param name="policy">Key usage and signature selection rules.</param>
+    /// <param name="key">Slot corresponding to the validated certificate.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="entropy">
+    /// Source that fills each requested span. Null selects the system random source.
+    /// </param>
+    /// <returns>True when the card proves possession of the corresponding private key.</returns>
     public bool ProveKey(ReadOnlySpan<byte> certificate, PivKeyPolicy policy, PivProofKey key,
         ParseLimits limits, DrbgEntropy? entropy = null)
     {
@@ -107,6 +129,14 @@ public sealed unsafe partial class PivLink
     }
 
     /// <summary>Verify NEXGEN card authentication after checking issuance and TWIC identity.</summary>
+    /// <param name="certificate">DER certificate for the key under test.</param>
+    /// <param name="route">NEXGEN card authentication path.</param>
+    /// <param name="algorithm">Proof algorithm selected for this certificate.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="entropy">
+    /// Source that fills each requested span. Null selects the system random source.
+    /// </param>
+    /// <returns>True when card authentication succeeds under the selected route.</returns>
     public bool ProveNexgenKey(ReadOnlySpan<byte> certificate, NexgenProofRoute route,
         NexgenProofAlgorithm algorithm, ParseLimits limits, DrbgEntropy? entropy = null)
     {

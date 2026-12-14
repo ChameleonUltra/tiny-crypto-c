@@ -73,6 +73,12 @@ public sealed class ValidationTrust
     internal readonly ReadOnlyMemory<byte>[] Anchors, Candidates, Crls;
 
     /// <summary>Supply 1–32 anchors, up to 128 candidates and up to 128 CRLs.</summary>
+    /// <param name="anchors">One to 32 explicitly trusted certificates.</param>
+    /// <param name="candidates">Up to 128 untrusted certificates for path building.</param>
+    /// <param name="crls">Up to 128 encoded certificate revocation lists.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The anchor set is empty or a record count exceeds its limit.
+    /// </exception>
     public ValidationTrust(ReadOnlySpan<ReadOnlyMemory<byte>> anchors,
         ReadOnlySpan<ReadOnlyMemory<byte>> candidates = default,
         ReadOnlySpan<ReadOnlyMemory<byte>> crls = default)
@@ -96,7 +102,9 @@ public sealed class ValidationTrust
     }
 }
 
-/// <summary>A successful certificate or CMS validation.</summary>
+/// <summary>
+/// Successful path or CMS validation. Check revocation coverage against the application policy.
+/// </summary>
 /// <param name="AnchorIndex">Zero-based trust anchor index for a certificate, null for CMS.</param>
 /// <param name="RevocationChecked">True for complete revocation coverage.</param>
 /// <param name="RemainingWork">Unspent validation work units.</param>
@@ -168,6 +176,22 @@ public sealed class ValidationException : CryptographicException
 public static unsafe partial class Validation
 {
     /// <summary>Validate a DER certificate and its path under RFC 5280 section 6.</summary>
+    /// <param name="encoded">DER certificate to validate.</param>
+    /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <param name="revocation">Revocation evidence required by the caller.</param>
+    /// <param name="purpose">Required extended key usage OID contents, or empty to omit this filter.</param>
+    /// <param name="keyUsage">Key usage bits required of the target.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="compatibility">
+    /// Explicit encoding and validation allowances. The default selects strict checks.
+    /// </param>
+    /// <returns>Validated path details, revocation coverage and unused work units.</returns>
+    /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
+    /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The selected policy or usage flags are outside the permitted set.
+    /// </exception>
     public static ValidationReport ValidateCertificate(ReadOnlySpan<byte> encoded,
         ValidationTrust trust, DateTimeOffset at, RevocationPolicy revocation = RevocationPolicy.Required,
         ReadOnlySpan<byte> purpose = default, CertificateKeyUsage keyUsage = CertificateKeyUsage.None,
@@ -183,6 +207,31 @@ public static unsafe partial class Validation
 
     /// <summary>Validate 9E or 9A (supply its CHUID GUID). For leaf OCSP set maxResponses
     /// and a delegate candidate limit. Issuer revocation still uses CRLs.</summary>
+    /// <param name="encoded">DER certificate to validate.</param>
+    /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <param name="keyReference">Slot 9E for card authentication or 9A for PIV authentication.</param>
+    /// <param name="cardGuid">Authenticated CHUID GUID for slot 9A.</param>
+    /// <param name="twicReaderPolicy">
+    /// Allow the registered PIV and TWIC identifier pairs for a TWIC reader.
+    /// </param>
+    /// <param name="ocsp">Optional OCSP response for the target certificate.</param>
+    /// <param name="maxResponses">Upper bound on OCSP SingleResponse entries.</param>
+    /// <param name="maxCertificates">Bound on responder certificate candidates.</param>
+    /// <param name="revocation">Revocation evidence required by the caller.</param>
+    /// <param name="purpose">Required extended key usage OID contents, or empty to omit this filter.</param>
+    /// <param name="keyUsage">Key usage bits required of the target.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="compatibility">
+    /// Explicit encoding and validation allowances. The default selects strict checks.
+    /// </param>
+    /// <returns>Validated certificate identity and path details.</returns>
+    /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
+    /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The selected policy or usage flags are outside the permitted set.
+    /// </exception>
     public static CardCertificateReport ValidateCardCertificate(ReadOnlySpan<byte> encoded,
         ValidationTrust trust, DateTimeOffset at, CardProfile profile, CardKey keyReference,
         ReadOnlySpan<byte> cardGuid = default, bool twicReaderPolicy = false,
@@ -218,6 +267,10 @@ public static unsafe partial class Validation
     }
 
     /// <summary>Select the signed CHUID schema for the application and credential.</summary>
+    /// <param name="application">Application selected on the card.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <param name="pivLegacy">Select legacy PIV handling for this card.</param>
+    /// <returns>CHUID schema to use for the selected application and profile.</returns>
     public static ChuidProfile CardChuidProfile(PivApplication application, CardProfile profile,
         bool pivLegacy = false)
     {
@@ -229,6 +282,34 @@ public static unsafe partial class Validation
     }
 
     /// <summary>Validate the 9E certificate and signed CHUID before any dependent objects.</summary>
+    /// <param name="card">DER Card Authentication certificate from slot 9E.</param>
+    /// <param name="signedChuid">Complete signed CHUID object.</param>
+    /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <param name="schema">Expected signed CHUID schema.</param>
+    /// <param name="twicReaderPolicy">
+    /// Allow the registered PIV and TWIC identifier pairs for a TWIC reader.
+    /// </param>
+    /// <param name="biometric">Optional biometric object to verify against the credential.</param>
+    /// <param name="format">Expected biometric record format.</param>
+    /// <param name="signatureKind">Required biometric signature profile.</param>
+    /// <param name="requireCurrent">Require the biometric to be current at the evaluation time.</param>
+    /// <param name="security">Optional Security Object container with its signed digest map.</param>
+    /// <param name="objects">Container identifiers and corresponding digest inputs.</param>
+    /// <param name="singleDigest">Check one named digest instead of requiring the complete inventory.</param>
+    /// <param name="unsignedChuid">Check the TWIC unsigned CHUID after validating the full inventory.</param>
+    /// <param name="revocation">Revocation evidence required by the caller.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="compatibility">
+    /// Explicit encoding and validation allowances. The default selects strict checks.
+    /// </param>
+    /// <returns>Validated path details, revocation coverage and unused work units.</returns>
+    /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
+    /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The selected policy or usage flags are outside the permitted set.
+    /// </exception>
     /// <remarks>Supply complete CHUID and security containers. For a biometric, pass the BC
     /// value. Each inventory entry pairs a container ID with the bytes to hash. Omitting
     /// objects authenticates only the map. Set singleDigest to check one object, or
@@ -280,6 +361,28 @@ public static unsafe partial class Validation
     /// content type OID value and signer as an optional required DER certificate.
     /// For detached content, provide up to 128 segments in signed order. The defaults
     /// select DER framing and the CMS attribute identifiers.</summary>
+    /// <param name="encoded">CMS ContentInfo.</param>
+    /// <param name="expectedType">Expected content type OID without its tag or length.</param>
+    /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <param name="signer">Optional DER signer certificate to require.</param>
+    /// <param name="detached">Detached content fragments in their original signed order.</param>
+    /// <param name="signerIndex">Zero-based signer position in signerInfos.</param>
+    /// <param name="attributeOids">Attribute identifiers recognized in signed attributes.</param>
+    /// <param name="otherAttributes">Policy for attributes outside the recognized set.</param>
+    /// <param name="revocation">Revocation evidence required by the caller.</param>
+    /// <param name="purpose">Required extended key usage OID contents, or empty to omit this filter.</param>
+    /// <param name="keyUsage">Key usage bits required of the target.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="compatibility">
+    /// Explicit encoding and validation allowances. The default selects strict checks.
+    /// </param>
+    /// <returns>Validated path details, revocation coverage and unused work units.</returns>
+    /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
+    /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The selected policy or usage flags are outside the permitted set.
+    /// </exception>
     public static ValidationReport ValidateCms(ReadOnlySpan<byte> encoded, ReadOnlySpan<byte> expectedType,
         ValidationTrust trust, DateTimeOffset at, ReadOnlySpan<byte> signer = default,
         ReadOnlySpan<ReadOnlyMemory<byte>> detached = default, nuint signerIndex = 0,
@@ -299,6 +402,29 @@ public static unsafe partial class Validation
 
     /// <summary>Verify the signature and build the signer path before checking revocation.
     /// Pass ContentInfo, or a single SignerInfo with its independently computed content digest.</summary>
+    /// <param name="encoded">Complete CMS ContentInfo or one SignerInfo.</param>
+    /// <param name="expectedType">Expected content type OID without its tag or length.</param>
+    /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <param name="signer">Optional DER signer certificate to require.</param>
+    /// <param name="detached">Detached content fragments in their original signed order.</param>
+    /// <param name="signerIndex">Zero-based signer position in signerInfos.</param>
+    /// <param name="attributeOids">Attribute identifiers recognized in signed attributes.</param>
+    /// <param name="otherAttributes">Policy for attributes outside the recognized set.</param>
+    /// <param name="digest">Independently computed digest for a standalone SignerInfo.</param>
+    /// <param name="certificates">Certificate set for standalone signer verification.</param>
+    /// <param name="purpose">Required extended key usage OID contents, or empty to omit this filter.</param>
+    /// <param name="keyUsage">Key usage bits required of the target.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="compatibility">
+    /// Explicit encoding and validation allowances. The default selects strict checks.
+    /// </param>
+    /// <returns>Verified signer path. Check revocation before relying on it.</returns>
+    /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
+    /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The selected policy or usage flags are outside the permitted set.
+    /// </exception>
     public static CmsPath BuildCmsPath(ReadOnlySpan<byte> encoded, ReadOnlySpan<byte> expectedType,
         ValidationTrust trust, DateTimeOffset at, ReadOnlySpan<byte> signer = default,
         ReadOnlySpan<ReadOnlyMemory<byte>> detached = default, nuint signerIndex = 0,
@@ -367,6 +493,23 @@ public static unsafe partial class Validation
 
     /// <summary>Check a DER content signer's usage, policy, trust path and revocation
     /// under the selected card profile. Keep the same signer bytes for chain verification.</summary>
+    /// <param name="signer">DER content signer certificate to validate.</param>
+    /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <param name="revocation">Revocation evidence required by the caller.</param>
+    /// <param name="purpose">Required extended key usage OID contents, or empty to omit this filter.</param>
+    /// <param name="keyUsage">Key usage bits required of the target.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="compatibility">
+    /// Explicit encoding and validation allowances. The default selects strict checks.
+    /// </param>
+    /// <returns>Validated path details, revocation coverage and unused work units.</returns>
+    /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
+    /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The selected policy or usage flags are outside the permitted set.
+    /// </exception>
     public static ValidationReport ValidateContentSigner(ReadOnlySpan<byte> signer,
         ValidationTrust trust, DateTimeOffset at, CardProfile profile,
         RevocationPolicy revocation = RevocationPolicy.Required, ReadOnlySpan<byte> purpose = default,
@@ -386,6 +529,28 @@ public static unsafe partial class Validation
     /// Pass a 16-byte expected UUID to require an identity match. An empty UUID omits that check.
     /// The result borrows card. With WhenAvailable, check coverage using ValidateContentSigner.
     /// Secure messaging also requires key confirmation.</summary>
+    /// <param name="card">Encoded card CVC.</param>
+    /// <param name="signer">DER content signer certificate to validate.</param>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <param name="remaining">Work units left after verification.</param>
+    /// <param name="intermediate">Intermediate CVC for a two-link chain. Empty for a direct issuer.</param>
+    /// <param name="expectedUuid">Expected 16-byte UUID. Empty omits the identity comparison.</param>
+    /// <param name="revocation">Revocation evidence required by the caller.</param>
+    /// <param name="purpose">Required extended key usage OID contents, or empty to omit this filter.</param>
+    /// <param name="keyUsage">Key usage bits required of the target.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="compatibility">
+    /// Explicit encoding and validation allowances. The default selects strict checks.
+    /// </param>
+    /// <returns>Verified CVC fields borrowed from card.</returns>
+    /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
+    /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The selected policy or usage flags are outside the permitted set.
+    /// </exception>
     public static PivCvc ValidatePivCvc(ReadOnlySpan<byte> card, scoped ReadOnlySpan<byte> signer,
         EcCurve curve, ValidationTrust trust, DateTimeOffset at, CardProfile profile, out nuint remaining,
         scoped ReadOnlySpan<byte> intermediate = default, scoped ReadOnlySpan<byte> expectedUuid = default,

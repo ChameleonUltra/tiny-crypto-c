@@ -66,6 +66,11 @@ public sealed unsafe class Cipher : IDisposable
     }
 
     /// <summary>Check support for the mode, direction and key length in bytes.</summary>
+    /// <param name="mode">Cipher and feedback mode for the entire stream.</param>
+    /// <param name="direction">Encrypt or decrypt for the lifetime of the instance.</param>
+    /// <param name="keyLength">Key length in bytes.</param>
+    /// <returns>True when this operation is enabled for the supplied parameters.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The key length is negative.</exception>
     public static bool IsAvailable(BlockCipherMode mode, CipherDirection direction, int keyLength) =>
         WorkspaceSize(mode, direction, keyLength) != 0;
 
@@ -73,6 +78,9 @@ public sealed unsafe class Cipher : IDisposable
     /// Borrow the key for initialization. Call <see cref="SetIv"/> before processing data
     /// in all modes except ECB and AesDynamicBlock.
     /// </summary>
+    /// <param name="mode">Cipher and feedback mode for the entire stream.</param>
+    /// <param name="direction">Encrypt or decrypt for the lifetime of the instance.</param>
+    /// <param name="key">Key bytes copied into the private schedule during initialization.</param>
     /// <exception cref="NotSupportedException">The mode, direction or key width is unavailable.</exception>
     public Cipher(BlockCipherMode mode, CipherDirection direction, ReadOnlySpan<byte> key)
     {
@@ -88,6 +96,7 @@ public sealed unsafe class Cipher : IDisposable
     /// unpredictable CBC and CFB IVs, unique OFB IVs and nonoverlapping CTR counter
     /// ranges under each key (NIST SP 800-38A Appendices B and C).
     /// </summary>
+    /// <param name="iv">One full block. For CTR, supply the initial counter block.</param>
     /// <exception cref="ArgumentException">The mode rejects IVs or the IV length is wrong.</exception>
     public void SetIv(ReadOnlySpan<byte> iv) => state.Process(iv, NativeCrypto.TC_FFI_cipher_set_iv);
 
@@ -95,6 +104,7 @@ public sealed unsafe class Cipher : IDisposable
     /// Transform all bytes in place. ECB and AesDynamicBlock require one block. CBC requires
     /// whole blocks and supplies no padding. A partial CFB64 segment ends the message.
     /// </summary>
+    /// <param name="data">Writable input. The result replaces the input in place.</param>
     /// <exception cref="ArgumentException">The native operation rejected the input.</exception>
     /// <exception cref="InvalidOperationException">The IV or counter is missing or exhausted.</exception>
     public void Update(Span<byte> data) => state.Transform(data, null, Transform);
@@ -103,6 +113,10 @@ public sealed unsafe class Cipher : IDisposable
     /// Transform the first bitLength bits in place with DesCfb1, most significant bit first.
     /// Remaining bits and bytes stay unchanged.
     /// </summary>
+    /// <param name="data">Writable bytes containing the input bits.</param>
+    /// <param name="bitLength">
+    /// Number of leading bits to transform, counting from the most significant bit.
+    /// </param>
     /// <exception cref="ArgumentException">The mode or bit count is invalid.</exception>
     /// <exception cref="InvalidOperationException">The IV is missing.</exception>
     public void UpdateBits(Span<byte> data, int bitLength)

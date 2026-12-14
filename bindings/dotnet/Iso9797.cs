@@ -39,6 +39,12 @@ public static unsafe class Iso9797
     public const int TagLengthInBytes = 8;
 
     /// <summary>Check the operation, algorithm, padding and key length in bytes.</summary>
+    /// <param name="operation">Generate or verify a tag.</param>
+    /// <param name="algorithm">ISO 9797-1 MAC algorithm.</param>
+    /// <param name="padding">Padding rule agreed with the peer.</param>
+    /// <param name="keyLength">Key length in bytes.</param>
+    /// <returns>True when this operation is enabled for the supplied parameters.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The key length is negative.</exception>
     public static bool IsAvailable(MacOperation operation, Iso9797Algorithm algorithm,
         Iso9797Padding padding, int keyLength)
     {
@@ -48,6 +54,15 @@ public static unsafe class Iso9797
     }
 
     /// <summary>Fill the tag span. Keep the output separate from both inputs.</summary>
+    /// <param name="algorithm">ISO 9797-1 MAC algorithm.</param>
+    /// <param name="padding">Padding rule agreed with the peer.</param>
+    /// <param name="key">Secret authentication key.</param>
+    /// <param name="message">Complete bytes to authenticate.</param>
+    /// <param name="tag">Destination for the tag. Its length selects the transmitted tag size.</param>
+    /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
+    /// <exception cref="ArgumentException">
+    /// The tag length or another argument violates the selected MAC policy.
+    /// </exception>
     public static void Compute(Iso9797Algorithm algorithm, Iso9797Padding padding,
         ReadOnlySpan<byte> key, ReadOnlySpan<byte> message, Span<byte> tag, bool shortTag = false)
     {
@@ -60,6 +75,16 @@ public static unsafe class Iso9797
     }
 
     /// <summary>Return false for a tag mismatch. Invalid lengths raise an argument exception.</summary>
+    /// <param name="algorithm">ISO 9797-1 MAC algorithm.</param>
+    /// <param name="padding">Padding rule agreed with the peer.</param>
+    /// <param name="key">Secret authentication key.</param>
+    /// <param name="message">Complete bytes to authenticate.</param>
+    /// <param name="tag">Tag supplied with the message, with the length required by the protocol.</param>
+    /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
+    /// <returns>True when the supplied tag matches the message. False on mismatch.</returns>
+    /// <exception cref="ArgumentException">
+    /// The tag length or another argument violates the selected MAC policy.
+    /// </exception>
     public static bool Verify(Iso9797Algorithm algorithm, Iso9797Padding padding,
         ReadOnlySpan<byte> key, ReadOnlySpan<byte> message, ReadOnlySpan<byte> tag, bool shortTag = false)
     {

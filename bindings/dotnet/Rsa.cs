@@ -14,11 +14,17 @@ public static unsafe class Rsa
     internal const uint Pss = HostConstants.RsaPss;
 
     /// <summary>Copy a public key and prepare it for repeated signature checks.</summary>
+    /// <param name="modulus">Unsigned RSA modulus in big-endian order.</param>
+    /// <param name="exponent">Unsigned public exponent in big-endian order.</param>
+    /// <returns>Reusable key with private scratch storage. Dispose after the final check.</returns>
     /// <remarks>Dispose the returned key to wipe and release its native storage.</remarks>
     public static PreparedRsaPublicKey PreparePublicKey(ReadOnlySpan<byte> modulus,
         ReadOnlySpan<byte> exponent) => new(modulus, exponent);
 
     /// <summary>Check whether this build supports the modulus width in bits.</summary>
+    /// <param name="bits">Bit length of the RSA modulus.</param>
+    /// <returns>True if the native build supports this width.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The requested length is negative.</exception>
     public static bool IsModulusSupported(int bits)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(bits);
@@ -30,6 +36,8 @@ public static unsafe class Rsa
     }
 
     /// <summary>Check the odd exponent range in FIPS 186-5 A.1.1. Leading zeros are ignored.</summary>
+    /// <param name="exponent">Unsigned public exponent in big-endian order.</param>
+    /// <returns>True if the exponent is odd and within the required bounds.</returns>
     public static bool IsExponentInFipsRange(ReadOnlySpan<byte> exponent)
     {
         NativeAbi.CheckAbi();
@@ -41,6 +49,12 @@ public static unsafe class Rsa
     }
 
     /// <summary>Apply the RSA public operation and return the number of bytes written.</summary>
+    /// <param name="modulus">Unsigned RSA modulus in big-endian order.</param>
+    /// <param name="exponent">Unsigned public exponent in big-endian order.</param>
+    /// <param name="input">Big-endian integer representative less than the modulus.</param>
+    /// <param name="output">Space for a modulus-width result.</param>
+    /// <returns>Number of bytes written.</returns>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     /// <remarks>
     /// Input must be exactly modulus.Length bytes and represent a value below the modulus.
     /// Supply at least that many disjoint output bytes. Only success writes the result.
@@ -71,10 +85,18 @@ public static unsafe class Rsa
     }
 
     /// <summary>Encode a digest using EMSA-PKCS1-v1_5 in a disjoint, modulus-sized buffer.</summary>
+    /// <param name="hash">Hash algorithm used for the message digest.</param>
+    /// <param name="digest">Complete message digest for the selected hash.</param>
+    /// <param name="encoded">Separate destination exactly as wide as the modulus.</param>
     public static void EncodeV15Digest(DigestAlgorithm hash, ReadOnlySpan<byte> digest,
         Span<byte> encoded) => EncodeDigest(V15, hash, 0, digest, [], encoded);
 
-    /// <summary>Encode a digest using EMSA-PSS in a disjoint, modulus-sized buffer.</summary>
+    /// <summary>Construct a modulus-width EMSA-PSS encoded message for signing.</summary>
+    /// <param name="hash">Hash algorithm used for the message digest.</param>
+    /// <param name="mgfHash">Hash for MGF1 mask generation.</param>
+    /// <param name="digest">Complete message digest for the selected hash.</param>
+    /// <param name="salt">Fresh PSS salt for this signature.</param>
+    /// <param name="encoded">Separate destination exactly as wide as the modulus.</param>
     /// <remarks>Supply fresh random salt for signing. The salt length in bytes follows the protocol.</remarks>
     public static void EncodePssDigest(DigestAlgorithm hash, DigestAlgorithm mgfHash,
         ReadOnlySpan<byte> digest, ReadOnlySpan<byte> salt, Span<byte> encoded) =>
@@ -96,11 +118,26 @@ public static unsafe class Rsa
     }
 
     /// <summary>Return false for an invalid PKCS #1 v1.5 signature or malformed key.</summary>
+    /// <param name="hash">Hash algorithm used for the message digest.</param>
+    /// <param name="modulus">Unsigned RSA modulus in big-endian order.</param>
+    /// <param name="exponent">Unsigned public exponent in big-endian order.</param>
+    /// <param name="digest">Complete message digest for the selected hash.</param>
+    /// <param name="signature">Modulus-width signature, big-endian.</param>
+    /// <returns>True when the signature verifies against this key and digest.</returns>
     public static bool VerifyV15Digest(DigestAlgorithm hash, ReadOnlySpan<byte> modulus,
         ReadOnlySpan<byte> exponent, ReadOnlySpan<byte> digest, ReadOnlySpan<byte> signature) =>
         VerifyDigest(V15, hash, 0, 0, modulus, exponent, digest, signature);
 
     /// <summary>Verify PSS with an explicit MGF1 hash and expected salt length in bytes.</summary>
+    /// <param name="hash">Hash algorithm used for the message digest.</param>
+    /// <param name="mgfHash">Hash for MGF1 mask generation.</param>
+    /// <param name="saltLength">Expected PSS salt length in bytes.</param>
+    /// <param name="modulus">Unsigned RSA modulus in big-endian order.</param>
+    /// <param name="exponent">Unsigned public exponent in big-endian order.</param>
+    /// <param name="digest">Complete message digest for the selected hash.</param>
+    /// <param name="signature">Modulus-width signature, big-endian.</param>
+    /// <returns>True when the signature verifies against this key and digest.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The PSS salt length is negative.</exception>
     public static bool VerifyPssDigest(DigestAlgorithm hash, DigestAlgorithm mgfHash, int saltLength,
         ReadOnlySpan<byte> modulus, ReadOnlySpan<byte> exponent, ReadOnlySpan<byte> digest,
         ReadOnlySpan<byte> signature)
@@ -188,10 +225,21 @@ public sealed unsafe class PreparedRsaPublicKey : IDisposable
     }
 
     /// <summary>Return false when the PKCS #1 v1.5 signature fails to verify.</summary>
+    /// <param name="hash">Hash algorithm used for the message digest.</param>
+    /// <param name="digest">Complete message digest for the selected hash.</param>
+    /// <param name="signature">Modulus-width signature, big-endian.</param>
+    /// <returns>True when the signature verifies against this key and digest.</returns>
     public bool VerifyV15Digest(DigestAlgorithm hash, ReadOnlySpan<byte> digest,
         ReadOnlySpan<byte> signature) => VerifyDigest(Rsa.V15, hash, 0, 0, digest, signature);
 
     /// <summary>Verify PSS with the protocol's MGF1 hash and expected salt length in bytes.</summary>
+    /// <param name="hash">Hash algorithm used for the message digest.</param>
+    /// <param name="mgfHash">Hash for MGF1 mask generation.</param>
+    /// <param name="saltLength">Expected PSS salt length in bytes.</param>
+    /// <param name="digest">Complete message digest for the selected hash.</param>
+    /// <param name="signature">Modulus-width signature, big-endian.</param>
+    /// <returns>True when the signature verifies against this key and digest.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The PSS salt length is negative.</exception>
     public bool VerifyPssDigest(DigestAlgorithm hash, DigestAlgorithm mgfHash, int saltLength,
         ReadOnlySpan<byte> digest, ReadOnlySpan<byte> signature)
     {

@@ -33,6 +33,7 @@ public unsafe ref struct TlvReader
     }
 
     /// <summary>Enumerate the remaining elements from a copy of this cursor.</summary>
+    /// <returns>An independent copy of the current cursor.</returns>
     public readonly TlvReader GetEnumerator() => this;
 
     /// <summary>The last element returned by a successful MoveNext, borrowed from the input.</summary>
@@ -41,6 +42,8 @@ public unsafe ref struct TlvReader
 
     /// <summary>Advance one sibling. Return false at the end. Malformed or truncated input throws
     /// ArgumentException. Keep the entire input unchanged for the lifetime of the cursor.</summary>
+    /// <returns>True when Current holds another item. False at the end of the sequence.</returns>
+    /// <exception cref="ArgumentException">The input is malformed or truncated.</exception>
     public bool MoveNext()
     {
         NativeAbi.CheckAbi();
@@ -102,22 +105,36 @@ public readonly ref struct TlvEvent
 
 /// <summary>Return true to continue, or false to reject the message. Keep input unchanged
 /// and copy any bytes you need after the callback returns.</summary>
+/// <param name="item">Event whose byte views are valid for this callback only.</param>
+/// <returns>True to continue parsing or false to reject the message.</returns>
 public delegate bool TlvVisitor(TlvEvent item);
 
 public static unsafe partial class Tlv
 {
     /// <summary>Enumerate definite-length roots, skipping padding allowed by the profile.
     /// Checking starts on the first MoveNext. Each cursor has its own element limit.</summary>
+    /// <param name="profile">Tag and length rules for the encoded data.</param>
+    /// <param name="input">Input bytes. Keep stable while using any returned views.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>A cursor over the root elements. Parsing begins on MoveNext.</returns>
     public static TlvReader ReadElements(TlvProfile profile, ReadOnlySpan<byte> input, ParseLimits limits)
         => new(profile, input, limits, child: false);
 
     /// <summary>Enumerate the immediate children of exactly one definite constructed element.
     /// Supply the full encoded parent. Padding between children is invalid.</summary>
+    /// <param name="profile">Tag and length rules for the encoded data.</param>
+    /// <param name="encodedParent">Complete definite-length constructed element.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>A cursor limited to the parent’s immediate children.</returns>
     public static TlvReader ReadChildren(TlvProfile profile, ReadOnlySpan<byte> encodedParent, ParseLimits limits)
         => new(profile, encodedParent, limits, child: true);
 
     /// <summary>Check all roots and descendants using one set of limits and at most 32 constructed
     /// levels. Omit the visitor for validation alone. Commit results only after successful return.</summary>
+    /// <param name="profile">Tag and length rules for the encoded data.</param>
+    /// <param name="input">Input bytes. Keep stable while using any returned views.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="visitor">Optional callback. Omit it to check the structure alone.</param>
     /// <exception cref="InvalidOperationException">The visitor rejected the message.</exception>
     public static void Walk(TlvProfile profile, ReadOnlySpan<byte> input, ParseLimits limits,
         TlvVisitor? visitor = null)
@@ -190,6 +207,9 @@ public sealed unsafe class TlvStream : IDisposable
     private readonly NativeWorkspaceStorage storage;
 
     /// <summary>Allocate storage for one message with up to 32 constructed levels.</summary>
+    /// <param name="profile">Tag and length rules for the encoded data.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public TlvStream(TlvProfile profile, ParseLimits limits)
     {
         NativeAbi.CheckAbi();
@@ -208,8 +228,13 @@ public sealed unsafe class TlvStream : IDisposable
         }
     }
 
-    /// <summary>Consume the entire chunk. True means a root boundary, false means an unfinished
-    /// element. Visit events synchronously. Never reenter this stream from the visitor.</summary>
+    /// <summary>
+    /// Feed the next message fragment to the decoder. Keep callbacks synchronous and avoid reentry.
+    /// </summary>
+    /// <param name="chunk">Next consecutive input bytes.</param>
+    /// <param name="visitor">Synchronous callback for parsing events. Do not reenter the stream.</param>
+    /// <returns>True at a root boundary. False if an element is incomplete.</returns>
+    /// <exception cref="ObjectDisposedException">The stream has been disposed.</exception>
     public bool AppendData(ReadOnlySpan<byte> chunk, TlvVisitor? visitor = null)
     {
         using var operation = new StreamOperation(storage);
@@ -226,6 +251,8 @@ public sealed unsafe class TlvStream : IDisposable
     }
 
     /// <summary>Require a complete message. Truncated input raises ArgumentException.</summary>
+    /// <exception cref="ArgumentException">The input is malformed or truncated.</exception>
+    /// <exception cref="ObjectDisposedException">The stream has been disposed.</exception>
     public void Finish()
     {
         using var operation = new StreamOperation(storage);

@@ -95,6 +95,9 @@ public readonly unsafe ref struct EacCvcPublicKey
     }
 
     /// <summary>Read a standalone 7F49 public key template. Keep the input unchanged while using the result.</summary>
+    /// <param name="encoded">Complete 7F49 public key template.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>A borrowed key description before validation.</returns>
     public static EacCvcPublicKey Read(ReadOnlySpan<byte> encoded, ParseLimits limits)
     {
         NativeAbi.CheckAbi();
@@ -162,6 +165,9 @@ public readonly unsafe ref struct EacCvc
     }
 
     /// <summary>Read one complete certificate. Keep the input unchanged while using the result.</summary>
+    /// <param name="encoded">Complete EAC card-verifiable certificate.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Certificate fields and the original signed encoding.</returns>
     public static EacCvc Read(ReadOnlySpan<byte> encoded, ParseLimits limits)
     {
         NativeAbi.CheckAbi();
@@ -177,6 +183,8 @@ public readonly unsafe ref struct EacCvc
     /// <summary>Check the subject point and signature widths. Supply a resolved issuer key and
     /// an inherited prime only for an EC subject that omits its domain. A width mismatch
     /// throws ArgumentException. Verify the signature and curve membership separately.</summary>
+    /// <param name="issuer">Issuer public key with its domain parameters resolved.</param>
+    /// <param name="inheritedPrime">Prime inherited by an EC subject with omitted domain parameters.</param>
     public void CheckEncoding(EacCvcPublicKey issuer, ReadOnlySpan<byte> inheritedPrime = default)
     {
         NativeAbi.CheckAbi();
@@ -223,6 +231,9 @@ public readonly unsafe ref struct EacCvcExtensions
 
     /// <summary>Read a complete tag 65 template or an empty span for absent extensions.
     /// Keep the input unchanged while reading and using the returned spans.</summary>
+    /// <param name="encoded">Tag 65 template or empty input for absent extensions.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>An enumerable view of the original extension bytes.</returns>
     public static EacCvcExtensions Read(ReadOnlySpan<byte> encoded, ParseLimits limits)
     {
         NativeAbi.CheckAbi();
@@ -246,7 +257,9 @@ public readonly unsafe ref struct EacCvcExtensions
     /// <summary>Number of templates.</summary>
     public int Count => rows.Length / Stride;
 
-    /// <summary>Borrow an extension at a zero-based index.</summary>
+    /// <summary>Borrow an extension from the card-verifiable certificate.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public EacCvcExtension this[int index]
     {
         get
@@ -257,6 +270,7 @@ public readonly unsafe ref struct EacCvcExtensions
     }
 
     /// <summary>Visit each extension in encoded order.</summary>
+    /// <returns>An enumerator positioned before the first template.</returns>
     public Enumerator GetEnumerator() => new(this);
 
     /// <summary>Cursor over parsed templates.</summary>
@@ -272,6 +286,7 @@ public readonly unsafe ref struct EacCvcExtensions
         }
 
         /// <summary>Advance to the next template, returning false at the end.</summary>
+        /// <returns>True when Current holds another item. False at the end of the sequence.</returns>
         public bool MoveNext() => index < extensions.Count && ++index < extensions.Count;
 
         /// <summary>Current template.</summary>

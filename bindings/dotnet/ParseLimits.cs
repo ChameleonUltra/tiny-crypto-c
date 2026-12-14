@@ -5,7 +5,12 @@ using System.Runtime.InteropServices;
 
 namespace OpenPhysical.TinyCryptoNet;
 
-/// <summary>Inclusive input and value bytes, element count, nesting depth and work per call.</summary>
+/// <summary>Bound parsing costs for one call. Each ceiling is inclusive.</summary>
+/// <param name="MaxInput">Maximum total input bytes.</param>
+/// <param name="MaxValue">Maximum bytes in one value.</param>
+/// <param name="MaxElements">Maximum elements per operation.</param>
+/// <param name="MaxDepth">Maximum nesting depth.</param>
+/// <param name="Work">Work units available to one call.</param>
 public readonly record struct ParseLimits(nuint MaxInput, nuint MaxValue, nuint MaxElements,
                                           nuint MaxDepth, nuint Work)
 {

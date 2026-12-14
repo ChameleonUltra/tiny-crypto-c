@@ -17,6 +17,8 @@ public static unsafe class TwicCcl
     }
 
     /// <summary>Parse a single CSV row without its line ending. The result owns the binary FASC-N.</summary>
+    /// <param name="line">One CSV record without CR or LF.</param>
+    /// <returns>Parsed record with its own copy of the binary FASC-N.</returns>
     public static TwicCclRecord Read(ReadOnlySpan<byte> line)
     {
         NativeAbi.CheckAbi();
@@ -61,6 +63,10 @@ public static unsafe class TwicCcl
     /// Scan a complete line-terminated CSV list for a 25-byte binary FASC-N.
     /// A false result means the identifier was absent from this input.
     /// </summary>
+    /// <param name="csv">Complete list with a line ending after each record.</param>
+    /// <param name="fascn">Complete 25-byte binary FASC-N.</param>
+    /// <param name="maxRecords">Inclusive limit on list entries.</param>
+    /// <returns>True if this input lists the identifier. Check list freshness separately.</returns>
     /// <exception cref="ArgumentException">Invalid list or FASC-N.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Negative record limit.</exception>
     /// <exception cref="OverflowException">The list exceeds the record limit.</exception>
@@ -88,6 +94,12 @@ public static unsafe class TwicCcl
     /// Check trusted Unix timestamps against an inclusive maximum age in seconds and a
     /// publication floor. False means the list is too old or below the floor.
     /// </summary>
+    /// <param name="publishedAt">Trusted publication time in Unix seconds.</param>
+    /// <param name="receivedAt">Local receipt time in Unix seconds.</param>
+    /// <param name="now">Current time in Unix seconds.</param>
+    /// <param name="maxAge">Inclusive maximum age in seconds.</param>
+    /// <param name="minimumPublication">Earliest acceptable publication time in Unix seconds.</param>
+    /// <returns>True when the supplied timestamps satisfy the age and publication rules.</returns>
     /// <exception cref="ArgumentException">The timestamps are out of order.</exception>
     /// <exception cref="NotSupportedException">Freshness checks are unavailable.</exception>
     public static bool IsFresh(ulong publishedAt, ulong receivedAt, ulong now, ulong maxAge,

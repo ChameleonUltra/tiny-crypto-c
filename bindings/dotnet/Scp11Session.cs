@@ -313,6 +313,19 @@ public sealed unsafe class Scp11Session : IDisposable
 
     /// <summary>Writes five equal-width AES keys in receipt, ENC, MAC, RMAC, DEK order.
     /// Leave unused keys empty. Clear the destination after use.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="variant">SCP11 variant negotiated with the peer.</param>
+    /// <param name="role">Local party in the exchange.</param>
+    /// <param name="staticPrivate">Local static private scalar when required.</param>
+    /// <param name="ephemeralPrivate">Fresh local ephemeral private scalar.</param>
+    /// <param name="peerStatic">Authenticated peer static point when required.</param>
+    /// <param name="peerEphemeral">Peer ephemeral public point.</param>
+    /// <param name="sharedInfo">Encoded derivation context for this transcript.</param>
+    /// <param name="output">Space for five equal-width AES keys. Clear after use.</param>
+    /// <param name="work">Work units available on entry and left on return.</param>
+    /// <exception cref="Scp11Exception">
+    /// Key derivation failed for the supplied parameters or work budget.
+    /// </exception>
     public static void DeriveKeys(Scp11Curve curve, Scp11Variant variant, ScpRole role,
         ReadOnlySpan<byte> staticPrivate, ReadOnlySpan<byte> ephemeralPrivate,
         ReadOnlySpan<byte> peerStatic, ReadOnlySpan<byte> peerEphemeral, ReadOnlySpan<byte> sharedInfo,
@@ -334,6 +347,16 @@ public sealed unsafe class Scp11Session : IDisposable
 
     /// <summary>Starts messaging with confirmed keys and the authenticated receipt for this command.
     /// The session retains its own keys and authorization delegate. Dispose after use.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="keyVersion">Key version from P1.</param>
+    /// <param name="command">Exact command data used in the exchange.</param>
+    /// <param name="role">Local party in the exchange.</param>
+    /// <param name="material">Confirmed receipt, ENC, MAC, RMAC and DEK material in that order.</param>
+    /// <param name="receipt">Authenticated receipt for this exact command.</param>
+    /// <param name="authorize">Authorization callback retained for the session lifetime.</param>
+    /// <param name="mode">Negotiated S8 or S16 width in bytes.</param>
+    /// <returns>Live secure messaging session. Dispose it to clear retained keys.</returns>
+    /// <exception cref="ArgumentException">The key material must contain five equal-width AES keys.</exception>
     public static Scp11Session BeginMessaging(Scp11Curve curve, byte keyVersion, ReadOnlySpan<byte> command,
         ScpRole role, ReadOnlySpan<byte> material, ReadOnlySpan<byte> receipt,
         Scp11Authorize authorize = null, uint mode = 8)
@@ -680,6 +703,8 @@ public sealed unsafe class Scp11Session : IDisposable
 
     /// <summary>After protecting a command, get the short APDU response limit including protection.
     /// Check the clear limit separately after verifying the response.</summary>
+    /// <param name="clearNe">Maximum clear response data requested in bytes.</param>
+    /// <returns>Short APDU response limit after adding protection.</returns>
     public int ResponseNe(int clearNe) => state.ResponseNe(clearNe, Scp11Native.TC_FFI_scp11_session_response_ne);
 
     /// <summary>Wipe the native session buffer and release its storage.</summary>

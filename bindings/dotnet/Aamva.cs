@@ -9,13 +9,21 @@ namespace OpenPhysical.TinyCryptoNet;
 /// <summary>Look up borrowed ranges in a decoded ANSI AAMVA barcode.</summary>
 public static unsafe class Aamva
 {
-    /// <summary>Find a two-letter uppercase ASCII designator. The result includes the
-    /// designator and final CR. Returns false for an absent subfile.</summary>
+    /// <summary>Look up a subfile by its two-letter ASCII designator.</summary>
+    /// <param name="encoded">Complete AAMVA barcode payload.</param>
+    /// <param name="designator">Two uppercase ASCII letters identifying the subfile.</param>
+    /// <param name="subfile">
+    /// On success, a view into encoded, including the designator and final carriage return.
+    /// </param>
+    /// <returns>True if the subfile exists.</returns>
     public static bool TryFindSubfile(ReadOnlySpan<byte> encoded, scoped ReadOnlySpan<byte> designator,
         out ReadOnlySpan<byte> subfile) => TryFind(encoded, designator, false, out subfile);
 
-    /// <summary>Find a three-letter uppercase ASCII identifier in a complete text subfile.
-    /// An empty value returns true with an empty span. An absent field returns false.</summary>
+    /// <summary>Look up a field by its three-letter ASCII identifier.</summary>
+    /// <param name="subfile">Complete subfile, including its designator and terminator.</param>
+    /// <param name="identifier">Three uppercase ASCII letters naming the field.</param>
+    /// <param name="value">On success, the field contents borrowed from subfile.</param>
+    /// <returns>True for a present field, even if its value is empty.</returns>
     public static bool TryFindField(ReadOnlySpan<byte> subfile, scoped ReadOnlySpan<byte> identifier,
         out ReadOnlySpan<byte> value) => TryFind(subfile, identifier, true, out value);
 

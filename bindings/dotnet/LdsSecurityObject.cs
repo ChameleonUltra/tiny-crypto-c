@@ -44,11 +44,20 @@ public readonly unsafe ref struct LdsSecurityObject
         }
     }
 
-    /// <summary>Parse DER directly.</summary>
+    /// <summary>Decode the data group hashes from a DER LDS Security Object.</summary>
+    /// <param name="der">One complete DER LDS Security Object. Keep stable while using the result.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>A borrowed view of the algorithms and data group hashes.</returns>
     public static LdsSecurityObject Read(ReadOnlySpan<byte> der, ParseLimits limits)
         => Decode(der, default, false, limits);
 
     /// <summary>Parse the complete OCTET STRING. Use octets.Length bytes for fragmented content.</summary>
+    /// <param name="octets">Encoded OCTET STRING containing the security object.</param>
+    /// <param name="joined">
+    /// Separate space for reassembled fragments. Keep this and octets stable while reading the object.
+    /// </param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Security object backed by octets or the reassembly buffer.</returns>
     public static LdsSecurityObject ReadContent(ReadOnlySpan<byte> octets, Span<byte> joined,
                                                 ParseLimits limits)
         => Decode(octets, joined, true, limits);
@@ -67,10 +76,17 @@ public readonly unsafe ref struct LdsSecurityObject
     }
 
     /// <summary>Return a borrowed digest, or an empty span for an absent group.</summary>
+    /// <param name="group">Data group number whose hash to locate.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Borrowed digest for this group or an empty span if absent.</returns>
     public ReadOnlySpan<byte> FindHash(byte group, ParseLimits limits)
         => FindHash(Encoded, group, limits);
 
     /// <summary>Look up a digest directly in DER. An empty span means absent.</summary>
+    /// <param name="encoded">Complete DER LDS Security Object.</param>
+    /// <param name="group">Data group number whose hash to locate.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Borrowed digest for this group or an empty span if absent.</returns>
     public static ReadOnlySpan<byte> FindHash(ReadOnlySpan<byte> encoded, byte group, ParseLimits limits)
     {
         NativeAbi.CheckAbi();
@@ -88,10 +104,20 @@ public readonly unsafe ref struct LdsSecurityObject
     }
 
     /// <summary>Compare ordered bytes to the recorded digest. Null means the group is absent.</summary>
+    /// <param name="group">Data group number whose hash to locate.</param>
+    /// <param name="parts">Encoded data group fragments in order, including the group header.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>True on a match, false on mismatch or null when the group is absent.</returns>
     public bool? CheckHash(byte group, ReadOnlySpan<ReadOnlyMemory<byte>> parts, ParseLimits limits)
         => CheckHash(Encoded, group, parts, limits);
 
     /// <summary>Compare a group directly in DER. Null means absent.</summary>
+    /// <param name="encoded">Complete DER LDS Security Object.</param>
+    /// <param name="group">Data group number whose hash to locate.</param>
+    /// <param name="parts">Encoded data group fragments in order, including the group header.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>True on a match, false on mismatch or null when the group is absent.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The message has too many fragments.</exception>
     public static bool? CheckHash(ReadOnlySpan<byte> encoded, byte group,
                                   ReadOnlySpan<ReadOnlyMemory<byte>> parts, ParseLimits limits)
     {

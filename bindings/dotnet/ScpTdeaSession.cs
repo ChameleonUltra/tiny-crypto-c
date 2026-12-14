@@ -126,10 +126,17 @@ public sealed class ScpTdeaKeys : IDisposable
     private ScpTdeaKeys(NativeWorkspaceStorage storage) => this.storage = storage;
 
     /// <summary>Derives SCP01 keys from the challenges or SCP02 keys from the counter.</summary>
+    /// <param name="configuration">Protocol, implementation and static keys.</param>
+    /// <param name="challenges">Challenge and counter data from the same exchange.</param>
+    /// <returns>Derived session keys. Dispose after the final proof check.</returns>
     public static ScpTdeaKeys Derive(ScpTdeaConfiguration configuration, ScpTdeaChallenges challenges) =>
         new(NativeScpTdea.Initialize(configuration, challenges, card: false, keysOnly: true));
 
     /// <summary>Returns the eight-byte authentication proof for the given sender.</summary>
+    /// <param name="sender">Host or card whose cryptogram is being computed or checked.</param>
+    /// <param name="challenges">Challenge and counter data from the same exchange.</param>
+    /// <returns>Eight-byte proof for the selected party.</returns>
+    /// <exception cref="ObjectDisposedException">The session keys have been disposed.</exception>
     public byte[] Cryptogram(ScpProof sender, ScpTdeaChallenges challenges)
     {
         lock (gate)
@@ -142,6 +149,11 @@ public sealed class ScpTdeaKeys : IDisposable
     }
 
     /// <summary>Checks the sender's proof. A mismatch raises ScpTdeaException.</summary>
+    /// <param name="sender">Host or card whose cryptogram is being computed or checked.</param>
+    /// <param name="challenges">Challenge and counter data from the same exchange.</param>
+    /// <param name="proof">Cryptogram received from the indicated sender.</param>
+    /// <exception cref="ScpTdeaException">The peer proof does not match the supplied challenges.</exception>
+    /// <exception cref="ObjectDisposedException">The session keys have been disposed.</exception>
     public void Verify(ScpProof sender, ScpTdeaChallenges challenges, ReadOnlySpan<byte> proof)
     {
         lock (gate)
@@ -174,6 +186,9 @@ public sealed class ScpTdeaSession : IDisposable
     public static bool Supports(ScpTdeaProtocol protocol) => NativeScpTdea.Supports(protocol);
 
     /// <summary>Check the card's implementation byte for this protocol.</summary>
+    /// <param name="protocol">SCP01 or SCP02 as selected by the card.</param>
+    /// <param name="implementation">Card’s implementation option byte.</param>
+    /// <returns>True if the installed library supports this implementation option.</returns>
     public static bool SupportsImplementation(ScpTdeaProtocol protocol, byte implementation) =>
         NativeScpTdea.SupportsImplementation(protocol, implementation);
 

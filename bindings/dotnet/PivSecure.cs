@@ -8,10 +8,18 @@ using System.Runtime.InteropServices;
 namespace OpenPhysical.TinyCryptoNet;
 
 /// <summary>Copy of the card response. Authenticate it before relying on the certificate.</summary>
+/// <param name="Certificate">Card CVC as received.</param>
+/// <param name="Nonce">Card nonce from the exchange.</param>
+/// <param name="Cryptogram">Card confirmation value.</param>
+/// <param name="CardControl">Card control byte from the same response.</param>
 public readonly record struct PivSmPeer(ReadOnlyMemory<byte> Certificate, ReadOnlyMemory<byte> Nonce,
     ReadOnlyMemory<byte> Cryptogram, byte CardControl);
 
 /// <summary>Discovery Object from the selected application. Check Secured before trusting policy.</summary>
+/// <param name="Aid">Selected application identifier.</param>
+/// <param name="Policy">Discovery Object access policy.</param>
+/// <param name="Preference">Cardholder verification preference.</param>
+/// <param name="Secured">Whether protected messaging authenticated the response.</param>
 public readonly record struct PivLinkDiscovery(ReadOnlyMemory<byte> Aid, PivPinPolicy Policy,
     PivPinPreference Preference, bool Secured);
 
@@ -27,6 +35,12 @@ public enum PivVciMode : uint
 public sealed unsafe partial class PivLink
 {
     /// <summary>Send a fresh host point. The link retains a separate response for authentication.</summary>
+    /// <param name="suite">Negotiated secure messaging suite.</param>
+    /// <param name="hostId">Eight-byte host identifier.</param>
+    /// <param name="entropy">
+    /// Source that fills each requested span. Null selects the system random source.
+    /// </param>
+    /// <returns>A copy of the peer response. Authenticate it before enabling secure messaging.</returns>
     public PivSmPeer SmKeyRequest(PivSmSuite suite, ReadOnlySpan<byte> hostId, DrbgEntropy? entropy = null)
     {
         var peer = new byte[HostConstants.PivPeerBytes];
@@ -51,6 +65,11 @@ public sealed unsafe partial class PivLink
     }
 
     /// <summary>Check the retained response under a validated DER content signer. Return remaining work.</summary>
+    /// <param name="signer">Previously validated DER content signer certificate.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="intermediate">Intermediate CVC for a two-link chain. Empty for a direct issuer.</param>
+    /// <param name="expectedUuid">Expected 16-byte UUID. Empty omits the identity comparison.</param>
+    /// <returns>Unused work units after authenticating the response.</returns>
     public nuint SmAuthenticateResponse(ReadOnlySpan<byte> signer, ParseLimits limits,
         ReadOnlySpan<byte> intermediate = default, ReadOnlySpan<byte> expectedUuid = default)
     {
@@ -91,6 +110,8 @@ public sealed unsafe partial class PivLink
     }
 
     /// <summary>Compare the complete card CVC with the authenticated peer.</summary>
+    /// <param name="certificate">Complete encoded card CVC to compare.</param>
+    /// <returns>True if the CVC matches the peer authenticated in this session.</returns>
     public bool SmPeerMatches(ReadOnlySpan<byte> certificate)
     {
         lock (storage)
@@ -107,6 +128,8 @@ public sealed unsafe partial class PivLink
     }
 
     /// <summary>Read the Discovery Object and retain its policy for this session.</summary>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <returns>Discovery fields and the protection status of the response.</returns>
     public PivLinkDiscovery DiscoveryGet(PivObjectProfile profile)
     {
         var row = new byte[HostConstants.PivPolicyBytes];
@@ -125,6 +148,10 @@ public sealed unsafe partial class PivLink
     }
 
     /// <summary>Use this session's secured Discovery Object. Supply eight digits if required.</summary>
+    /// <param name="pairingCode">
+    /// Eight ASCII digits when required by the authenticated discovery policy.
+    /// </param>
+    /// <returns>Virtual contact interface mode established on this link.</returns>
     public PivVciMode VciEstablish(ReadOnlySpan<byte> pairingCode = default)
     {
         lock (storage)

@@ -19,6 +19,8 @@ public static unsafe class AesSiv
     public const int MaxAssociatedData = 126;
 
     /// <summary>Check encryption support for a combined key length in bytes.</summary>
+    /// <param name="keyLength">Total bytes in the combined authentication and encryption keys.</param>
+    /// <returns>True when this operation is enabled for the supplied parameters.</returns>
     public static bool CanSeal(int keyLength)
     {
         NativeAbi.CheckAbi();
@@ -26,13 +28,26 @@ public static unsafe class AesSiv
     }
 
     /// <summary>Check decryption support for a combined key length in bytes.</summary>
+    /// <param name="keyLength">Total bytes in the combined authentication and encryption keys.</param>
+    /// <returns>True when this operation is enabled for the supplied parameters.</returns>
     public static bool CanOpen(int keyLength)
     {
         NativeAbi.CheckAbi();
         return keyLength > 0 && NativeCrypto.TC_FFI_siv_can_open((nuint)keyLength) != 0;
     }
 
-    /// <summary>Write one ciphertext byte per input byte and the separate 16-byte tag.</summary>
+    /// <summary>Protect a message and its ordered associated data with AES-SIV.</summary>
+    /// <param name="key">Combined SIV key, with the authentication half first.</param>
+    /// <param name="associatedData">
+    /// Ordered strings. Keep component boundaries intact when reproducing the tag.
+    /// </param>
+    /// <param name="plaintext">Message bytes to encrypt.</param>
+    /// <param name="ciphertext">Destination with room for one byte per plaintext byte.</param>
+    /// <param name="tag">Destination for the 16-byte synthetic IV.</param>
+    /// <exception cref="ArgumentException">
+    /// A key, tag, buffer length or overlap violates the selected mode’s requirements.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public static void Seal(ReadOnlySpan<byte> key, ReadOnlySpan<ReadOnlyMemory<byte>> associatedData,
         ReadOnlySpan<byte> plaintext, Span<byte> ciphertext, Span<byte> tag)
     {
@@ -41,9 +56,23 @@ public static unsafe class AesSiv
     }
 
     /// <summary>
-    /// Authenticate before consuming output. A mismatch clears the affected plaintext bytes
-    /// and returns false. Text buffers may be identical for in-place opening.
+    /// Verify the synthetic IV and decrypt the ciphertext. Identical input and output buffers are allowed. A
+    /// mismatch clears the affected plaintext bytes.
     /// </summary>
+    /// <param name="key">Combined SIV key, with the authentication half first.</param>
+    /// <param name="associatedData">
+    /// Ordered strings. Keep component boundaries intact when reproducing the tag.
+    /// </param>
+    /// <param name="ciphertext">Encrypted message without the tag.</param>
+    /// <param name="tag">16-byte synthetic IV received with the ciphertext.</param>
+    /// <param name="plaintext">
+    /// Destination with room for one byte per ciphertext byte. Consume it only on success.
+    /// </param>
+    /// <returns>True on successful authentication. False on tag mismatch.</returns>
+    /// <exception cref="ArgumentException">
+    /// A key, tag, buffer length or overlap violates the selected mode’s requirements.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public static bool TryOpen(ReadOnlySpan<byte> key, ReadOnlySpan<ReadOnlyMemory<byte>> associatedData,
         ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> tag, Span<byte> plaintext)
     {

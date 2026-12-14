@@ -62,6 +62,9 @@ public static unsafe class PivOids
 {
     /// <summary>Identify the exact OID contents without the ASN.1 tag or length.
     /// Malformed, unregistered and out-of-profile contents return Unknown.</summary>
+    /// <param name="oid">OID contents, excluding the ASN.1 tag and length.</param>
+    /// <param name="profile">Identifier set accepted for this credential.</param>
+    /// <returns>Registered role, or Unknown for an invalid or out-of-profile identifier.</returns>
     public static PivOid Identify(ReadOnlySpan<byte> oid, PivOidProfile profile)
     {
         NativeAbi.CheckAbi();
@@ -73,6 +76,7 @@ public static unsafe class PivOids
     }
 
     /// <summary>Return a fresh copy of the CertiPath CIV content signing policy OID contents.</summary>
+    /// <returns>Owned copy of the policy OID contents, excluding the tag and length.</returns>
     public static byte[] CivContentSigningPolicy()
     {
         var policy = new byte[HostConstants.PivCivPolicyBytes];
@@ -81,6 +85,7 @@ public static unsafe class PivOids
     }
 
     /// <summary>Write the 12 contents bytes of 1.3.6.1.4.1.24019.1.1.2.4 at the start of the destination.</summary>
+    /// <param name="destination">Space for at least 12 bytes.</param>
     public static void WriteCivContentSigningPolicy(Span<byte> destination)
     {
         NativeAbi.CheckAbi();
@@ -238,6 +243,11 @@ public sealed class PivCatalog : IReadOnlyList<PivObjectInfo>
     public CardProfile Profile { get; }
 
     /// <summary>Choose both the selected application and card profile.</summary>
+    /// <param name="application">Application selected on the card.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The selected application or profile is invalid.
+    /// </exception>
     public PivCatalog(PivApplication application, CardProfile profile)
     {
         NativeAbi.CheckAbi();
@@ -251,7 +261,9 @@ public sealed class PivCatalog : IReadOnlyList<PivObjectInfo>
     /// <summary>Number of definitions. Zero when the build has no catalog for this pair.</summary>
     public int Count { get; }
 
-    /// <summary>Read an entry by its zero-based position.</summary>
+    /// <summary>Read the catalog entry for the selected application and profile.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public unsafe PivObjectInfo this[int index]
     {
         get
@@ -271,6 +283,8 @@ public sealed class PivCatalog : IReadOnlyList<PivObjectInfo>
     }
 
     /// <summary>Find the exact GET DATA tag. An absent entry returns null.</summary>
+    /// <param name="tag">Object tag as encoded for GET DATA.</param>
+    /// <returns>Matching catalog metadata, or null for an unknown tag.</returns>
     /// <exception cref="NotSupportedException">This build omits all catalogs.</exception>
     public unsafe PivObjectInfo? Find(ReadOnlySpan<byte> tag)
     {
@@ -288,6 +302,7 @@ public sealed class PivCatalog : IReadOnlyList<PivObjectInfo>
     }
 
     /// <summary>Enumerate entries in the selected catalog's table order.</summary>
+    /// <returns>A new enumerator positioned before the first object.</returns>
     public IEnumerator<PivObjectInfo> GetEnumerator()
     {
         for (int index = 0; index < Count; ++index) yield return this[index];
@@ -333,6 +348,9 @@ public readonly unsafe ref struct PivCcc
     }
 
     /// <summary>Read a complete 53 container, or its contents when wrapped is false.</summary>
+    /// <param name="encoded">Complete tag 53 object or its value bytes, according to wrapped.</param>
+    /// <param name="wrapped">True for the full outer container. False for its value bytes alone.</param>
+    /// <returns>Card capability container fields borrowed from the input.</returns>
     public static PivCcc Read(ReadOnlySpan<byte> encoded, bool wrapped = true)
     {
         NativeAbi.CheckAbi();
@@ -370,6 +388,9 @@ public readonly unsafe ref struct PivKeyHistory
     }
 
     /// <summary>Read a complete 53 container, or its contents when wrapped is false.</summary>
+    /// <param name="encoded">Complete tag 53 object or its value bytes, according to wrapped.</param>
+    /// <param name="wrapped">True for the full outer container. False for its value bytes alone.</param>
+    /// <returns>Key history counts and any references to off-card certificates.</returns>
     public static PivKeyHistory Read(ReadOnlySpan<byte> encoded, bool wrapped = true)
     {
         NativeAbi.CheckAbi();
@@ -398,7 +419,9 @@ public readonly unsafe ref struct PivBitGroup
     /// <summary>Number of finger templates, zero through two.</summary>
     public int Count { get; }
 
-    /// <summary>Borrow the 7F60 value at a zero-based position in card order.</summary>
+    /// <summary>Borrow a biometric template (7F60) value in card order.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public ReadOnlySpan<byte> this[int index]
     {
         get
@@ -417,6 +440,8 @@ public readonly unsafe ref struct PivBitGroup
 
     /// <summary>Read a complete 7F61 group with its own tag. Verify the Discovery Object's
     /// on-card comparison flag separately for a nonempty group.</summary>
+    /// <param name="encoded">Complete 7F61 biometric information template group.</param>
+    /// <returns>Borrowed templates. Check the Discovery Object before relying on them.</returns>
     public static PivBitGroup Read(ReadOnlySpan<byte> encoded)
     {
         NativeAbi.CheckAbi();
@@ -476,6 +501,10 @@ public readonly unsafe ref struct PivCertificate
 
     /// <summary>Read a complete tag 53 container. The size limit applies to the encoded
     /// certificate value. Keep the container unchanged while using the views.</summary>
+    /// <param name="container">Complete certificate container, including tag 53.</param>
+    /// <param name="profile">Rules for this certificate container.</param>
+    /// <param name="maxCertificateBytes">Maximum bytes in the encoded certificate value.</param>
+    /// <returns>Container fields with the encoded certificate still in its original form.</returns>
     public static PivCertificate Read(ReadOnlySpan<byte> container, PivCertificateProfile profile,
         nuint maxCertificateBytes)
     {
@@ -493,6 +522,12 @@ public readonly unsafe ref struct PivCertificate
     /// GZIP decoding charges remaining work and writes to the separate destination.
     /// Keep both buffers unchanged while using the returned spans. The size limit applies
     /// to the encoded value. The destination length limits decompression.</summary>
+    /// <param name="container">Complete certificate container, including tag 53.</param>
+    /// <param name="profile">Rules for this certificate container.</param>
+    /// <param name="maxCertificateBytes">Maximum bytes in the encoded certificate value.</param>
+    /// <param name="destination">Separate destination for decompressed DER certificate bytes.</param>
+    /// <param name="remaining">Work units available on entry and left on return.</param>
+    /// <returns>Certificate backed by the original container or the decompression destination.</returns>
     /// <exception cref="OverflowException">Encoded value, output size or work exceeds its limit.</exception>
     /// <exception cref="ArgumentException">Malformed input, invalid arguments or overlapping storage.</exception>
     public static PivCertificate Decode(ReadOnlySpan<byte> container, PivCertificateProfile profile,
@@ -586,6 +621,9 @@ public readonly unsafe ref struct PivDiscovery
     }
 
     /// <summary>Read a complete 7E object. Authenticate its contents before relying on the policy.</summary>
+    /// <param name="encoded">Complete Discovery Object including tag 7E.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <returns>Application and policy fields before authentication.</returns>
     public static PivDiscovery Read(ReadOnlySpan<byte> encoded, PivObjectProfile profile)
     {
         NativeAbi.CheckAbi();
@@ -645,6 +683,10 @@ public readonly unsafe ref struct PivPrinted
 
     /// <summary>Read a complete 53 container, or its contents when wrapped is false.
     /// Pass decrypted bytes for TWIC. Verify integrity separately.</summary>
+    /// <param name="encoded">Complete tag 53 object or its value bytes, according to wrapped.</param>
+    /// <param name="profile">Credential profile used to interpret the card data.</param>
+    /// <param name="wrapped">True for the full outer container. False for its value bytes alone.</param>
+    /// <returns>Printed information borrowed from the supplied bytes.</returns>
     public static PivPrinted Read(ReadOnlySpan<byte> encoded, PivObjectProfile profile, bool wrapped = true)
     {
         NativeAbi.CheckAbi();
@@ -659,6 +701,11 @@ public readonly unsafe ref struct PivPrinted
 
     /// <summary>Require a match with eight authenticated ASCII CHUID date bytes (YYYYMMDD)
     /// and a whole-second instant through the end of that UTC day.</summary>
+    /// <param name="chuidExpiration">
+    /// Authenticated CHUID expiration as eight ASCII digits in YYYYMMDD order.
+    /// </param>
+    /// <param name="at">Whole-second instant at which to evaluate expiration.</param>
+    /// <returns>True when the dates agree and the expiration day has not ended in UTC.</returns>
     public bool CheckExpiration(ReadOnlySpan<byte> chuidExpiration, DateTimeOffset at)
     {
         NativeAbi.CheckAbi();

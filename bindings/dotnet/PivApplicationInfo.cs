@@ -55,12 +55,18 @@ public enum PivStatus : uint
 }
 
 /// <summary>A missing retry count differs from a reported zero.</summary>
+/// <param name="Status">Outcome interpreted for the command and application.</param>
+/// <param name="Retries">Remaining attempts. Null when the card omitted the count.</param>
 public readonly record struct PivCommandStatus(PivStatus Status, byte? Retries)
 {
     [InlineArray(HostConstants.PivStatusEntries)]
     private struct Layout { private nuint first; }
 
     /// <summary>Interpret a status word in its application and command context.</summary>
+    /// <param name="sw">Status word, with SW1 in the high byte.</param>
+    /// <param name="command">Operation that produced the status.</param>
+    /// <param name="application">Application selected on the card.</param>
+    /// <returns>Command outcome and retry information, when available.</returns>
     public static unsafe PivCommandStatus Classify(ushort sw, PivCommand command, PivApplication application)
     {
         NativeAbi.CheckAbi();
@@ -112,6 +118,12 @@ public readonly unsafe ref struct PivApplicationInfo
 
     /// <summary>Read SELECT response data without status bytes. An unknown TWIC
     /// version 01 subversion requires explicit permission to use Legacy rules.</summary>
+    /// <param name="input">SELECT response payload, excluding SW1 and SW2.</param>
+    /// <param name="application">Application selected on the card.</param>
+    /// <param name="allowTwicSubversion">
+    /// Allow Legacy handling of an unknown TWIC version 01 subversion.
+    /// </param>
+    /// <returns>Application and version details borrowed from the payload.</returns>
     public static PivApplicationInfo Read(ReadOnlySpan<byte> input, PivApplication application,
         bool allowTwicSubversion = false)
     {
@@ -130,6 +142,9 @@ public readonly unsafe ref struct PivApplicationInfo
 public static unsafe class PivPairingCode
 {
     /// <summary>Borrow the eight ASCII digits without creating a text string.</summary>
+    /// <param name="encoded">Pairing code object held in a stable buffer.</param>
+    /// <param name="wrapped">True for the full outer container. False for its value bytes alone.</param>
+    /// <returns>Eight ASCII digits borrowed from the object.</returns>
     public static ReadOnlySpan<byte> Read(ReadOnlySpan<byte> encoded, bool wrapped = true)
     {
         NativeAbi.CheckAbi();

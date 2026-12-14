@@ -9,18 +9,39 @@ using System.Runtime.InteropServices;
 namespace OpenPhysical.TinyCryptoNet;
 
 /// <summary>Fill the entire destination from a stable CRL or throw an exception.</summary>
+/// <param name="offset">Zero-based offset in bytes from the start of the CRL.</param>
+/// <param name="destination">Writable buffer to fill completely before returning.</param>
 public delegate void CrlReadAt(ulong offset, Span<byte> destination);
 
 /// <summary>Serial INTEGER contents and the complete DER issuer Name.</summary>
+/// <param name="Serial">INTEGER contents, including any required sign padding.</param>
+/// <param name="Issuer">Full DER issuer Name.</param>
 public readonly record struct CrlTarget(ReadOnlyMemory<byte> Serial, ReadOnlyMemory<byte> Issuer);
 
 /// <summary>Read and entry ceilings apply across all steps of the scan.</summary>
+/// <param name="Parsing">Bounds on input, decoded values, nesting and parser work.</param>
+/// <param name="MaxReadBytes">Maximum bytes fetched over the complete scan.</param>
+/// <param name="MaxReads">Maximum number of source callbacks across all steps.</param>
+/// <param name="MaxEntries">Maximum revoked certificate entries to inspect.</param>
 public readonly record struct CrlScanLimits(ParseLimits Parsing, ulong MaxReadBytes, ulong MaxReads, ulong MaxEntries);
 
 /// <summary>Revocation data for one selected certificate.</summary>
+/// <param name="Reason">Reason code recorded in the entry.</param>
+/// <param name="RevokedAt">Effective revocation time.</param>
+/// <param name="InvalidityDate">Earlier invalidity date when supplied by the issuer.</param>
 public readonly record struct CrlMatch(uint Reason, DateTimeOffset RevokedAt, DateTimeOffset? InvalidityDate);
 
 /// <summary>Copied fields from a completed scan. Optional byte fields are empty when absent.</summary>
+/// <param name="Issuer">DER Name of the CRL issuer.</param>
+/// <param name="Signature">Signature bytes extracted from the CRL.</param>
+/// <param name="AlgorithmOid">OID of the declared signature algorithm.</param>
+/// <param name="Parameters">Encoded algorithm parameters when present.</param>
+/// <param name="Digest">Digest of the signed TBSCertList bytes.</param>
+/// <param name="Extensions">Encoded CRL extensions when present.</param>
+/// <param name="ThisUpdate">Issue time of this CRL.</param>
+/// <param name="NextUpdate">Next scheduled publication, when specified.</param>
+/// <param name="HashAlgorithm">Native digest identifier.</param>
+/// <param name="ExtensionPolicyStatus">Result of applying the extension policy during the scan.</param>
 public sealed record PreparedCrlInfo(byte[] Issuer, byte[] Signature, byte[] AlgorithmOid, byte[] Parameters,
     byte[] Digest, byte[] Extensions, DateTimeOffset ThisUpdate, DateTimeOffset? NextUpdate,
     uint HashAlgorithm, int ExtensionPolicyStatus);
@@ -36,10 +57,20 @@ public sealed unsafe class PreparedCrl : IDisposable
     public nuint RemainingWork { get; private set; }
 
     /// <summary>Prepare a DER CertificateList in one call. All retained fields are copied.</summary>
+    /// <param name="encoded">Complete DER CertificateList.</param>
+    /// <param name="targets">Issuer and serial pairs to track in caller order.</param>
+    /// <param name="limits">Global bounds on parsing, reads, bytes and entries.</param>
+    /// <returns>Disposable scan result. Verify the signature and issuer before using matches.</returns>
     public static PreparedCrl Prepare(ReadOnlySpan<byte> encoded, ReadOnlySpan<CrlTarget> targets, CrlScanLimits limits)
         => new(encoded, null, 0, targets, limits);
 
     /// <summary>Start a scan of a stable source. Use Step until it returns true, then Finish.</summary>
+    /// <param name="readAt">Reader retained until completion or disposal. Keep source bytes stable.</param>
+    /// <param name="length">Total encoded CRL size in bytes.</param>
+    /// <param name="targets">Issuer and serial pairs to track in caller order.</param>
+    /// <param name="limits">Global bounds on parsing, reads, bytes and entries.</param>
+    /// <returns>Pending scan. Call Step until complete, then Finish.</returns>
+    /// <exception cref="ArgumentNullException">The CRL reader is null.</exception>
     public static PreparedCrl Begin(CrlReadAt readAt, ulong length, ReadOnlySpan<CrlTarget> targets, CrlScanLimits limits)
         => new(default, readAt ?? throw new ArgumentNullException(nameof(readAt)), length, targets, limits);
 
@@ -124,6 +155,10 @@ public sealed unsafe class PreparedCrl : IDisposable
     }
 
     /// <summary>Read within both step ceilings. Return true when Finish can publish the record.</summary>
+    /// <param name="entries">Maximum entries to process in this step.</param>
+    /// <param name="bytes">Maximum bytes to process in this step.</param>
+    /// <param name="work">Work units allowed in this step.</param>
+    /// <returns>True when Finish can publish the record. False if another step is needed.</returns>
     public bool Step(nuint entries, nuint bytes, nuint work)
     {
         using var operation = new StreamOperation(storage);
@@ -150,6 +185,7 @@ public sealed unsafe class PreparedCrl : IDisposable
     }
 
     /// <summary>Copy retained fields so they survive disposal.</summary>
+    /// <returns>Independent copy of the issuer, signature, digest, extension and update fields.</returns>
     public PreparedCrlInfo Info()
     {
         using var operation = new StreamOperation(storage);
@@ -165,7 +201,9 @@ public sealed unsafe class PreparedCrl : IDisposable
             row[24] == 0 ? null : ParsedFields.Utc(row.AsSpan(18)), checked((uint)row[25]), checked((int)row[26]));
     }
 
-    /// <summary>Look up the target by its original index. Null means the serial was absent.</summary>
+    /// <summary>Look up a certificate selected before the scan began.</summary>
+    /// <param name="index">Zero-based position in the original target list.</param>
+    /// <returns>Recorded revocation details or null if no entry matched.</returns>
     public CrlMatch? MatchTarget(nuint index)
     {
         using var operation = new StreamOperation(storage);
@@ -178,6 +216,9 @@ public sealed unsafe class PreparedCrl : IDisposable
     }
 
     /// <summary>Verify the retained signature under a DER SubjectPublicKeyInfo.</summary>
+    /// <param name="spki">DER SubjectPublicKeyInfo containing the verification key.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <returns>True if the retained CRL signature verifies under this public key.</returns>
     public bool VerifySignature(ReadOnlySpan<byte> spki, nuint work = 2_000_000)
     {
         using var operation = new StreamOperation(storage);

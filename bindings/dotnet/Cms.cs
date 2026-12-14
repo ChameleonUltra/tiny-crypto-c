@@ -18,6 +18,9 @@ public enum CmsInput : uint
 }
 
 /// <summary>Verified certificates in issuer-to-signer order, before revocation checks.</summary>
+/// <param name="Certificates">Path certificates in issuer-to-signer order.</param>
+/// <param name="AnchorIndex">Zero-based index in the supplied trust anchors.</param>
+/// <param name="RemainingWork">Work units left on return.</param>
 public sealed record CmsPath(byte[][] Certificates, nuint AnchorIndex, nuint RemainingWork);
 
 /// <summary>Framing of the signed attributes, independent of the outer CMS encoding.</summary>
@@ -84,6 +87,10 @@ public readonly unsafe ref struct CmsSignedData
     }
 
     /// <summary>Parse one ContentInfo. Verify signatures and trust separately.</summary>
+    /// <param name="input">Complete CMS ContentInfo. Keep the bytes stable while using the result.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="profile">Framing rules for the outer CMS structure.</param>
+    /// <returns>Borrowed SignedData fields before signature or path checks.</returns>
     public static CmsSignedData Read(ReadOnlySpan<byte> input, ParseLimits limits,
                                      TlvProfile profile = TlvProfile.Der)
     {
@@ -98,6 +105,9 @@ public readonly unsafe ref struct CmsSignedData
     }
 
     /// <summary>Check a signer's digest identifier and parameters against this digestAlgorithms SET.</summary>
+    /// <param name="selected">Digest AlgorithmIdentifier from the signer being checked.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Digest selected by the signer and listed in the SignedData set.</returns>
     /// <remarks>The returned algorithm can be recognized even when hashing is disabled.</remarks>
     public DigestAlgorithm CheckDigestAlgorithm(DerAlgorithmIdentifier selected, ParseLimits limits)
     {
@@ -155,8 +165,20 @@ public readonly unsafe ref struct CmsSignerInfo
         Signature = ParsedFields.Field(input, row, 22);
     }
 
-    /// <summary>Verify with a supplied DER SubjectPublicKeyInfo and the expected content type
-    /// OID bytes. Check identity and certificate trust separately.</summary>
+    /// <summary>
+    /// Verify the signer’s cryptographic signature. Check the identity and certificate path separately.
+    /// </summary>
+    /// <param name="contentType">OID contents, excluding the ASN.1 tag and length.</param>
+    /// <param name="spki">DER SubjectPublicKeyInfo containing the verification key.</param>
+    /// <param name="input">Content, encoded OCTET STRING or precomputed digest as selected by kind.</param>
+    /// <param name="kind">How to interpret the supplied input.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="oids">Attribute identifiers recognized in signed attributes.</param>
+    /// <param name="other">Policy for attributes outside the recognized set.</param>
+    /// <param name="compatibility">
+    /// Explicit encoding and validation allowances. The default selects strict checks.
+    /// </param>
+    /// <returns>True when the signature verifies for this content and public key.</returns>
     public bool Verify(ReadOnlySpan<byte> contentType, ReadOnlySpan<byte> spki, ReadOnlySpan<byte> input,
         CmsInput kind, ParseLimits limits, CmsAttributeOids oids = CmsAttributeOids.Cms,
         CmsOtherAttributes other = CmsOtherAttributes.SkipListed,
@@ -172,6 +194,12 @@ public readonly unsafe ref struct CmsSignerInfo
     }
 
     /// <summary>Parse one complete SignerInfo using the selected framing.</summary>
+    /// <param name="input">
+    /// One complete SignerInfo. Keep its bytes stable while reading the returned fields.
+    /// </param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="profile">Framing rules for the outer CMS structure.</param>
+    /// <returns>Signer identifiers, signature and attributes borrowed from input.</returns>
     public static CmsSignerInfo Read(ReadOnlySpan<byte> input, ParseLimits limits,
                                      TlvProfile profile = TlvProfile.Der)
     {
@@ -201,6 +229,12 @@ public readonly unsafe ref struct CmsSigners
     }
 
     /// <summary>Parse the entire SET under one work budget, storing offsets for at most maxSigners.</summary>
+    /// <param name="input">Complete encoded signerInfos SET.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxSigners">Upper bound on signer entries to index.</param>
+    /// <param name="profile">Framing rules for the outer CMS structure.</param>
+    /// <returns>Indexed signers backed by the supplied bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The signer count limit is negative.</exception>
     public static CmsSigners Read(ReadOnlySpan<byte> input, ParseLimits limits, int maxSigners,
                                   TlvProfile profile = TlvProfile.Der)
     {
@@ -220,11 +254,15 @@ public readonly unsafe ref struct CmsSigners
         return new CmsSigners(input, layout.AsSpan(0, checked((int)count * CmsLayout.SignerEntries)));
     }
 
-    /// <summary>Borrow one member by its zero-based position in the SET.</summary>
+    /// <summary>Borrow signer information in the original order of the encoded SET.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
+    /// <exception cref="OverflowException">The signer offset exceeds the span index range.</exception>
     public CmsSignerInfo this[int index] => new(_input,
         _rows.Slice(checked(index * CmsLayout.SignerEntries), CmsLayout.SignerEntries));
 
     /// <summary>Enumerate the signers in their original order.</summary>
+    /// <returns>An enumerator positioned before the first signer.</returns>
     public Enumerator GetEnumerator() => new(this);
 
     /// <summary>Forward-only iterator over parsed signers.</summary>
@@ -238,6 +276,7 @@ public readonly unsafe ref struct CmsSigners
             _index = -1;
         }
         /// <summary>Advance to the next signer if present.</summary>
+        /// <returns>True when Current holds another item. False at the end of the sequence.</returns>
         public bool MoveNext() => ++_index < _members.Count;
         /// <summary>Borrow the signer at the current position.</summary>
         public readonly CmsSignerInfo Current => _members[_index];
@@ -286,6 +325,12 @@ public readonly unsafe ref struct CmsSignedAttributes
     }
 
     /// <summary>Parse one complete implicit [0] signedAttrs field under explicit framing and OID policies.</summary>
+    /// <param name="encoded">Original tagged signedAttrs field. Preserve the order and encoding.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="encoding">Encoding rules for the signed attributes.</param>
+    /// <param name="oids">Attribute identifiers recognized in signed attributes.</param>
+    /// <param name="other">Policy for attributes outside the recognized set.</param>
+    /// <returns>Attribute values borrowed from the encoded field.</returns>
     /// <remarks>Check content binding, signature validity and signer trust separately.</remarks>
     public static CmsSignedAttributes Read(ReadOnlySpan<byte> encoded, ParseLimits limits,
         CmsAttributeEncoding encoding, CmsAttributeOids oids, CmsOtherAttributes other)
@@ -302,6 +347,10 @@ public readonly unsafe ref struct CmsSignedAttributes
     }
 
     /// <summary>Compare the signed type and message digest with an expected OID and a full computed digest.</summary>
+    /// <param name="expectedType">OID contents, excluding the ASN.1 tag and length.</param>
+    /// <param name="algorithm">Digest algorithm declared by the signer.</param>
+    /// <param name="digest">Full digest computed over the content bytes.</param>
+    /// <param name="work">Maximum work units available to compare the attributes.</param>
     /// <returns>False for a content type or digest mismatch. Invalid inputs and exhausted work throw.</returns>
     public bool CheckContentDigest(ReadOnlySpan<byte> expectedType, DigestAlgorithm algorithm,
                                    ReadOnlySpan<byte> digest, nuint work)
@@ -327,6 +376,10 @@ public static unsafe class CmsContent
     public const int MaxDigest = 64;
 
     /// <summary>Hash the value bytes of the complete encoded OCTET STRING, excluding BER framing.</summary>
+    /// <param name="encoded">Complete OCTET STRING, including the tag and length.</param>
+    /// <param name="algorithm">Digest selected by the signer.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="destination">Output buffer for the full digest.</param>
     /// <remarks>Keep destination disjoint from encoded. For detached content, hash the raw message separately.</remarks>
     /// <returns>Number of bytes written. On failure the destination stays unchanged.</returns>
     public static int ComputeDigest(ReadOnlySpan<byte> encoded, DigestAlgorithm algorithm,
@@ -386,6 +439,16 @@ public readonly unsafe ref struct PivCms
     }
 
     /// <summary>Read the requested profile. Supply both FASC-N and GUID to compare identifiers.</summary>
+    /// <param name="input">Signed CMS object to parse.</param>
+    /// <param name="kind">Expected PIV signed object type.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="fascn">Expected binary FASC-N, paired with guid for identity comparison.</param>
+    /// <param name="guid">Expected card GUID, paired with fascn for identity comparison.</param>
+    /// <param name="profile">Framing rules for the outer CMS structure.</param>
+    /// <param name="encoding">Encoding rules for the signed attributes.</param>
+    /// <param name="oids">Attribute identifiers recognized in signed attributes.</param>
+    /// <param name="other">Policy for attributes outside the recognized set.</param>
+    /// <returns>Borrowed CMS fields under the requested PIV profile.</returns>
     public static PivCms Read(ReadOnlySpan<byte> input, PivCmsKind kind, ParseLimits limits,
         scoped ReadOnlySpan<byte> fascn = default, scoped ReadOnlySpan<byte> guid = default,
         TlvProfile profile = TlvProfile.Der, CmsAttributeEncoding encoding = CmsAttributeEncoding.Der,

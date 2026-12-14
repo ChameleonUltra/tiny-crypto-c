@@ -13,6 +13,8 @@ public static unsafe partial class X509
 {
     /// <summary>Read DER SubjectPublicKeyInfo. Keep the input unchanged while using
     /// the result. Check EC point membership separately before key agreement.</summary>
+    /// <param name="encoded">Complete DER SubjectPublicKeyInfo.</param>
+    /// <returns>Public key fields borrowed from the original encoding.</returns>
     public static X509PublicKey ReadSubjectPublicKey(ReadOnlySpan<byte> encoded)
     {
         NativeAbi.CheckAbi();
@@ -26,6 +28,14 @@ public static unsafe partial class X509
 
     /// <summary>Verify up to 128 ordered segments using a complete DER AlgorithmIdentifier
     /// and SubjectPublicKeyInfo. Pass signature bytes without the BIT STRING wrapper.</summary>
+    /// <param name="parts">Up to 128 message fragments in signed order.</param>
+    /// <param name="algorithm">DER signature AlgorithmIdentifier including parameters.</param>
+    /// <param name="signature">Raw signature bytes without the BIT STRING wrapper.</param>
+    /// <param name="spki">DER SubjectPublicKeyInfo containing the verification key.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="remaining">Unused work units after this check.</param>
+    /// <returns>True when the supplied key verifies the signature.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The message has too many fragments.</exception>
     public static bool VerifyMessage(ReadOnlySpan<ReadOnlyMemory<byte>> parts,
         ReadOnlySpan<byte> algorithm, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> spki,
         nuint work, out nuint remaining)
@@ -46,6 +56,13 @@ public static unsafe partial class X509
 
     /// <summary>Verify a precomputed digest using a complete DER AlgorithmIdentifier
     /// and SubjectPublicKeyInfo. Pass signature bytes without the BIT STRING wrapper.</summary>
+    /// <param name="digest">Full digest computed with the declared hash algorithm.</param>
+    /// <param name="algorithm">DER signature AlgorithmIdentifier including parameters.</param>
+    /// <param name="signature">Raw signature bytes without the BIT STRING wrapper.</param>
+    /// <param name="spki">DER SubjectPublicKeyInfo containing the verification key.</param>
+    /// <param name="work">Maximum work units for this operation.</param>
+    /// <param name="remaining">Unused work units after this check.</param>
+    /// <returns>True when the supplied key verifies the signature.</returns>
     public static bool VerifyDigest(ReadOnlySpan<byte> digest, ReadOnlySpan<byte> algorithm,
         ReadOnlySpan<byte> signature, ReadOnlySpan<byte> spki, nuint work, out nuint remaining)
     {
@@ -61,6 +78,12 @@ public static unsafe partial class X509
 
     /// <summary>Compare the DER issuer Name and verify the signature under a DER
     /// SubjectPublicKeyInfo. Check authorization and path trust separately.</summary>
+    /// <param name="certificate">Complete DER certificate.</param>
+    /// <param name="issuerName">DER Name of the proposed issuer.</param>
+    /// <param name="spki">DER SubjectPublicKeyInfo containing the verification key.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="remaining">Unused work units after this check.</param>
+    /// <returns>True when the issuer name matches and the signature verifies.</returns>
     public static bool CheckIssuer(ReadOnlySpan<byte> certificate, ReadOnlySpan<byte> issuerName,
         ReadOnlySpan<byte> spki, ParseLimits limits, out nuint remaining)
     {
@@ -80,6 +103,7 @@ public static unsafe partial class X509
     /// Returns false for a malformed certificate or an invalid signature. Use
     /// <see cref="Validation.ValidateCertificate"/> for a trust decision.
     /// </summary>
+    /// <returns>True if the supplied issuer key verifies the certificate signature.</returns>
     /// <param name="certificate">Complete DER certificate whose signature is checked.</param>
     /// <param name="issuer">Complete DER certificate containing the candidate issuer key.</param>
     /// <param name="limits">Parsing limits and work available for this call.</param>

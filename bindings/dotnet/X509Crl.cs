@@ -150,6 +150,9 @@ public static unsafe partial class X509
 
     /// <summary>Read a DER CertificateList and check entry syntax within the per-call work budget.
     /// Keep the encoding unchanged while using the views. Verify issuer, scope and freshness separately.</summary>
+    /// <param name="encoded">One stable DER CertificateList.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Borrowed CRL fields before signature, scope and freshness checks.</returns>
     public static X509Crl ReadCrl(ReadOnlySpan<byte> encoded, ParseLimits limits)
     {
         CrlLayout row = default;
@@ -159,6 +162,9 @@ public static unsafe partial class X509
 
     /// <summary>Check syntax and uniqueness in a DER Extensions sequence, or pass an empty span
     /// for absent extensions. Keep the input stable. Apply critical extension policy separately.</summary>
+    /// <param name="encoded">Complete DER Extensions SEQUENCE or empty input for absent extensions.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Borrowed extension fields before applying policy.</returns>
     public static X509CrlExtensions ReadCrlExtensions(ReadOnlySpan<byte> encoded, ParseLimits limits)
     {
         CrlExtensionsLayout row = default;

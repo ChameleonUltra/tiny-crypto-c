@@ -42,6 +42,9 @@ public enum MacAlgorithm : uint
 public static unsafe class Mac
 {
     /// <summary>Minimum one-shot tag bytes, or zero if neither direction supports this policy.</summary>
+    /// <param name="algorithm">MAC construction agreed with the peer.</param>
+    /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
+    /// <returns>Minimum permitted tag bytes, or zero when unavailable.</returns>
     public static int GetMinimumSize(MacAlgorithm algorithm, bool shortTag = false)
     {
         NativeAbi.CheckAbi();
@@ -49,6 +52,8 @@ public static unsafe class Mac
     }
 
     /// <summary>Return the full generation size in bytes, or zero when unavailable.</summary>
+    /// <param name="algorithm">MAC construction agreed with the peer.</param>
+    /// <returns>Full tag length in bytes, or zero when unavailable.</returns>
     public static int GetGenerationSize(MacAlgorithm algorithm)
     {
         NativeAbi.CheckAbi();
@@ -56,6 +61,8 @@ public static unsafe class Mac
     }
 
     /// <summary>Return the full verification size in bytes, or zero when unavailable.</summary>
+    /// <param name="algorithm">MAC construction agreed with the peer.</param>
+    /// <returns>Full tag length in bytes, or zero when unavailable.</returns>
     public static int GetVerificationSize(MacAlgorithm algorithm)
     {
         NativeAbi.CheckAbi();
@@ -63,6 +70,14 @@ public static unsafe class Mac
     }
 
     /// <summary>Fill the entire tag span. Short tags require explicit selection.</summary>
+    /// <param name="algorithm">MAC construction agreed with the peer.</param>
+    /// <param name="key">Secret authentication key.</param>
+    /// <param name="message">Complete bytes to authenticate.</param>
+    /// <param name="tag">Destination for the tag. Its length selects the transmitted tag size.</param>
+    /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
+    /// <exception cref="ArgumentException">
+    /// The tag length or another argument violates the selected MAC policy.
+    /// </exception>
     public static void Compute(MacAlgorithm algorithm, ReadOnlySpan<byte> key,
         ReadOnlySpan<byte> message, Span<byte> tag, bool shortTag = false)
     {
@@ -75,6 +90,15 @@ public static unsafe class Mac
     }
 
     /// <summary>Return false for a mismatched tag. Check the protocol length before calling.</summary>
+    /// <param name="algorithm">MAC construction agreed with the peer.</param>
+    /// <param name="key">Secret authentication key.</param>
+    /// <param name="message">Complete bytes to authenticate.</param>
+    /// <param name="tag">Tag supplied with the message, with the length required by the protocol.</param>
+    /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
+    /// <returns>True when the supplied tag matches the message. False on mismatch.</returns>
+    /// <exception cref="ArgumentException">
+    /// The tag length or another argument violates the selected MAC policy.
+    /// </exception>
     public static bool Verify(MacAlgorithm algorithm, ReadOnlySpan<byte> key,
         ReadOnlySpan<byte> message, ReadOnlySpan<byte> tag, bool shortTag = false)
     {

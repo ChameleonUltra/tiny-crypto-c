@@ -17,6 +17,11 @@ public sealed unsafe class RsaKeyGeneration : IDisposable
     public uint StepWork { get; }
 
     /// <summary>Limit prime candidates and random requests across the entire job.</summary>
+    /// <param name="bits">Requested modulus width in bits.</param>
+    /// <param name="candidates">Maximum candidate primes across all steps.</param>
+    /// <param name="requests">Maximum requests to the entropy source across all steps.</param>
+    /// <exception cref="NotSupportedException">The requested RSA generation width is unavailable.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The requested length is negative.</exception>
     public RsaKeyGeneration(int bits, uint candidates, uint requests)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(bits);
@@ -39,8 +44,22 @@ public sealed unsafe class RsaKeyGeneration : IDisposable
         }
     }
 
-    /// <summary>Return true after writing n,e,d,p,q (k,3,k,k/2,k/2 bytes for k=bits/8).
-    /// Clear the key after use. False means another step is required.</summary>
+    /// <summary>
+    /// Advance key generation. On completion the result contains n, e, d, p and q in order. For a k-byte
+    /// modulus their widths are k, 3, k, k/2 and k/2 bytes. Clear the key after use.
+    /// </summary>
+    /// <param name="output">
+    /// Private destination of 3k + 3 bytes for a k-byte modulus. Read only on completion.
+    /// </param>
+    /// <param name="work">Budget for this step, updated on return. StepWork covers any pending phase.</param>
+    /// <param name="entropy">
+    /// Source that fills each requested span. Null selects the system random source.
+    /// </param>
+    /// <returns>True when the complete key is ready. False when another step is required.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// Another operation is already using the generator.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The key generator has been disposed.</exception>
     public bool Step(Span<byte> output, ref uint work, DrbgEntropy? entropy = null)
     {
         lock (storage)
@@ -71,6 +90,7 @@ public sealed unsafe class RsaKeyGeneration : IDisposable
     }
 
     /// <summary>Clear the private state, including any unfinished prime candidates.</summary>
+    /// <exception cref="InvalidOperationException">Key generation is in progress.</exception>
     public void Dispose()
     {
         lock (storage)

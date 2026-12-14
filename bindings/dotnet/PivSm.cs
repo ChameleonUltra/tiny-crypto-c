@@ -45,6 +45,7 @@ public sealed unsafe class PivSmSession : IDisposable
     private bool inBegin;
 
     /// <summary>Allocate an idle session with private, aligned native storage.</summary>
+    /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public PivSmSession()
     {
         NativeAbi.CheckAbi();
@@ -91,6 +92,13 @@ public sealed unsafe class PivSmSession : IDisposable
 
     /// <summary>Start a new exchange with an eight-byte host identifier. Write the uncompressed
     /// SEC 1 public key and return its length (65 bytes for CS2 or 97 for CS7).</summary>
+    /// <param name="suite">Negotiated secure messaging suite.</param>
+    /// <param name="hostId">Eight-byte host identifier.</param>
+    /// <param name="publicKey">Destination for the ephemeral SEC 1 point.</param>
+    /// <param name="entropy">
+    /// Source that fills each requested span. Null selects the system random source.
+    /// </param>
+    /// <returns>Bytes written, 65 for CS2 or 97 for CS7.</returns>
     /// <remarks>By default the OS supplies fresh cryptographic randomness. A custom source must
     /// fill every requested byte without retaining the span or calling back into the session.</remarks>
     public int Begin(PivSmSuite suite, ReadOnlySpan<byte> hostId, Span<byte> publicKey,
@@ -119,6 +127,13 @@ public sealed unsafe class PivSmSession : IDisposable
 
     /// <summary>Confirm the card key using the original CVC, nonce, cryptogram and control byte.
     /// Supply the independently authenticated public key for this exact certificate.</summary>
+    /// <param name="certificate">Original encoded card CVC.</param>
+    /// <param name="nonce">Card nonce from the current exchange.</param>
+    /// <param name="cryptogram">Received key confirmation value.</param>
+    /// <param name="cardControl">Control byte from the same response.</param>
+    /// <param name="authenticatedKey">
+    /// Independently verified public key for this exact card certificate.
+    /// </param>
     /// <exception cref="AuthenticationTagMismatchException">Key confirmation failed. The session is idle.</exception>
     public void Finish(ReadOnlySpan<byte> certificate, ReadOnlySpan<byte> nonce,
         ReadOnlySpan<byte> cryptogram, byte cardControl, ReadOnlySpan<byte> authenticatedKey)
@@ -134,6 +149,8 @@ public sealed unsafe class PivSmSession : IDisposable
     }
 
     /// <summary>Check whether the supplied encoded CVC matches the active session's transcript.</summary>
+    /// <param name="certificate">Complete encoded card CVC to compare.</param>
+    /// <returns>True if the CVC matches the peer authenticated in this session.</returns>
     public bool PeerMatches(ReadOnlySpan<byte> certificate)
     {
         lock (storage)
@@ -146,6 +163,9 @@ public sealed unsafe class PivSmSession : IDisposable
     }
 
     /// <summary>Return the padded ciphertext size, or zero for an empty command body.</summary>
+    /// <param name="plaintextLength">Number of bytes before padding.</param>
+    /// <returns>Bytes required after padding, or zero for an empty command.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The requested length is negative.</exception>
     public static int GetCiphertextSize(int plaintextLength)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(plaintextLength);
@@ -158,6 +178,12 @@ public sealed unsafe class PivSmSession : IDisposable
     /// <summary>Protect one command and return the ciphertext length. Supply disjoint outputs
     /// for the ciphertext and eight-byte tag. Authentication covers prefix, ciphertext and
     /// suffix in order. The session then awaits one response.</summary>
+    /// <param name="plaintext">Command payload to protect.</param>
+    /// <param name="prefix">Authenticated bytes preceding the ciphertext.</param>
+    /// <param name="suffix">Authenticated bytes following the ciphertext.</param>
+    /// <param name="ciphertext">Separate output sized with GetCiphertextSize.</param>
+    /// <param name="tag">Separate destination for the eight-byte authenticator.</param>
+    /// <returns>Ciphertext bytes written, excluding the tag.</returns>
     public int Protect(ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> prefix,
         ReadOnlySpan<byte> suffix, Span<byte> ciphertext, Span<byte> tag)
     {
@@ -178,6 +204,12 @@ public sealed unsafe class PivSmSession : IDisposable
     /// <summary>Authenticate prefix, ciphertext and suffix before decrypting. Return the plaintext
     /// byte count. Reserve at least the ciphertext length in a separate buffer. Retry the same response
     /// with a larger destination only while the state remains Pending.</summary>
+    /// <param name="ciphertext">Encrypted response without its tag.</param>
+    /// <param name="prefix">Authenticated bytes preceding the ciphertext.</param>
+    /// <param name="suffix">Authenticated bytes following the ciphertext.</param>
+    /// <param name="tag">Received response authenticator.</param>
+    /// <param name="plaintext">Separate output with capacity for the ciphertext length.</param>
+    /// <returns>Authenticated plaintext bytes after padding removal.</returns>
     /// <exception cref="AuthenticationTagMismatchException">Tag mismatch. The session is idle.</exception>
     public int Unprotect(ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> prefix,
         ReadOnlySpan<byte> suffix, ReadOnlySpan<byte> tag, Span<byte> plaintext)

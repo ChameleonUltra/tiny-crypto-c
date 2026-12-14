@@ -107,7 +107,9 @@ public readonly ref struct X509TrustAnchors
     /// <summary>Number of parsed records.</summary>
     public int Count => fields.Length / Stride;
 
-    /// <summary>Borrow one anchor by its zero-based index.</summary>
+    /// <summary>Borrow an anchor from the supplied trust list.</summary>
+    /// <param name="index">Zero-based position less than <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position falls outside this collection.</exception>
     public X509TrustAnchor this[int index]
     {
         get
@@ -122,6 +124,10 @@ public static unsafe partial class X509
 {
     /// <summary>Parse a nonempty DER TrustAnchorList. Set a positive record limit and keep the input
     /// unchanged while using the views. The reader charges no work and leaves trust policy to the caller.</summary>
+    /// <param name="encoded">Complete DER TrustAnchorList. Keep unchanged while using the result.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxAnchors">Positive limit on the number of trust anchor records.</param>
+    /// <returns>Borrowed trust anchor descriptions. Apply local trust policy before accepting them.</returns>
     /// <exception cref="OverflowException">The list exceeds the anchor capacity or parsing limits.</exception>
     public static X509TrustAnchors ReadTrustAnchors(ReadOnlySpan<byte> encoded, ParseLimits limits, int maxAnchors)
     {

@@ -7,19 +7,49 @@ using System.Runtime.InteropServices;
 namespace OpenPhysical.TinyCryptoNet;
 
 /// <summary>Element counts in one reusable path arena.</summary>
+/// <param name="Frames">Traversal frames for candidate paths.</param>
+/// <param name="Oids">Object identifier slots.</param>
+/// <param name="NameScalars">Unicode scalar slots for name matching.</param>
+/// <param name="NameAttributes">Attribute slots for distinguished names.</param>
+/// <param name="PolicyNodes">Policy tree nodes.</param>
+/// <param name="PolicyEdges">Links between policy nodes.</param>
+/// <param name="PolicyExpected">Expected policy identifier slots.</param>
+/// <param name="PolicyMappings">Issuer and subject policy mapping slots.</param>
+/// <param name="Policies">Output slots for accepted policies.</param>
+/// <param name="Path">Maximum number of certificate positions in a path.</param>
 public sealed record PathCapacity(nuint Frames = 32, nuint Oids = 128, nuint NameScalars = 1024,
     nuint NameAttributes = 128, nuint PolicyNodes = 256, nuint PolicyEdges = 512,
     nuint PolicyExpected = 512, nuint PolicyMappings = 128, nuint Policies = 128, nuint Path = 16);
 
 /// <summary>Require the given usage and purpose. Zero skew means exact validation time.</summary>
+/// <param name="At">Whole-second instant at which to evaluate validity.</param>
+/// <param name="Limits">Bounds on input, decoded values, nesting and parser work.</param>
+/// <param name="Purpose">Required extended key usage OID contents.</param>
+/// <param name="KeyUsage">Required key usage flags.</param>
+/// <param name="Flags">Native certificate path policy flags.</param>
+/// <param name="SkewSeconds">Permitted clock skew in seconds.</param>
+/// <param name="InitialPolicies">Initial policy OID values accepted by the caller.</param>
 public sealed record PathPolicy(DateTimeOffset At, ParseLimits Limits,
     ReadOnlyMemory<byte> Purpose = default, CertificateKeyUsage KeyUsage = CertificateKeyUsage.None,
     uint Flags = 0, uint SkewSeconds = 0, ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies = default);
 
 /// <summary>Selected intermediates in anchor-to-target order and accepted policy OIDs.</summary>
+/// <param name="AnchorIndex">Selected position in the trust anchor array.</param>
+/// <param name="IntermediateIndices">Candidate indices in anchor-to-target order.</param>
+/// <param name="Policies">Accepted policy OID contents.</param>
+/// <param name="WorkUsed">Work units charged during path processing.</param>
 public sealed record PathReport(nuint AnchorIndex, nuint[] IntermediateIndices, byte[][] Policies, nuint WorkUsed);
 
 /// <summary>Authenticated certificate status. Check revocation of delegates without nocheck.</summary>
+/// <param name="Revoked">Whether the responder reports this certificate as revoked.</param>
+/// <param name="ProducedAt">Signing time of the OCSP response.</param>
+/// <param name="ThisUpdate">Time at which the status was known correct.</param>
+/// <param name="NextUpdate">Next scheduled update, when present.</param>
+/// <param name="RevokedAt">Reported revocation instant, when present.</param>
+/// <param name="Reason">Optional revocation reason code.</param>
+/// <param name="Responder">Responder certificate information for follow-up checks.</param>
+/// <param name="ResponderNoCheck">Whether the responder advertises the OCSP no-check extension.</param>
+/// <param name="RemainingWork">Work units left after verification.</param>
 public sealed record VerifiedOcsp(bool Revoked, DateTimeOffset ProducedAt, DateTimeOffset ThisUpdate,
     DateTimeOffset? NextUpdate, DateTimeOffset? RevokedAt, uint? Reason, byte[] Responder,
     bool ResponderNoCheck, nuint RemainingWork);
@@ -37,6 +67,8 @@ public sealed unsafe class PathWorkspace : IDisposable
     public PathWorkspace() : this(new PathCapacity()) { }
 
     /// <summary>Allocate scratch with the supplied capacities.</summary>
+    /// <param name="capacity">Element limits used to allocate reusable path and policy storage.</param>
+    /// <exception cref="ArgumentNullException">The capacity record is null.</exception>
     public PathWorkspace(PathCapacity capacity)
     {
         ArgumentNullException.ThrowIfNull(capacity);
@@ -66,17 +98,42 @@ public sealed unsafe class PathWorkspace : IDisposable
         }
     }
 
-    /// <summary>Search candidates for a valid path to a configured DER anchor certificate.</summary>
+    /// <summary>Search the candidate pool for a valid path from a configured anchor to the target.</summary>
+    /// <param name="target">DER certificate at the end of the path.</param>
+    /// <param name="anchors">DER certificates explicitly trusted as anchors.</param>
+    /// <param name="candidates">Untrusted DER intermediates to search.</param>
+    /// <param name="policy">Validation time, usage requirements and acceptable policies.</param>
+    /// <returns>Selected path, accepted policies and work used. Evaluate revocation separately.</returns>
+    /// <exception cref="ValidationException">
+    /// The supplied evidence failed a required validation check.
+    /// </exception>
     public PathReport Build(ReadOnlySpan<byte> target, ReadOnlySpan<ReadOnlyMemory<byte>> anchors,
         ReadOnlySpan<ReadOnlyMemory<byte>> candidates, PathPolicy policy)
         => Run(true, target, anchors, candidates, default, policy);
 
     /// <summary>Apply root certificate controls to ordered intermediates, root-issued first.</summary>
+    /// <param name="target">DER certificate at the end of the path.</param>
+    /// <param name="anchor">Trusted DER root certificate supplying the path controls.</param>
+    /// <param name="intermediates">DER intermediates ordered from the anchor toward the target.</param>
+    /// <param name="policy">Validation time, usage requirements and acceptable policies.</param>
+    /// <returns>Selected path, accepted policies and work used. Evaluate revocation separately.</returns>
+    /// <exception cref="ValidationException">
+    /// The supplied evidence failed a required validation check.
+    /// </exception>
     public PathReport Validate(ReadOnlySpan<byte> target, ReadOnlyMemory<byte> anchor,
         ReadOnlySpan<ReadOnlyMemory<byte>> intermediates, PathPolicy policy)
         => Run(false, target, [anchor], intermediates, default, policy);
 
     /// <summary>Use a trusted DER Name and SubjectPublicKeyInfo without certificate-derived controls.</summary>
+    /// <param name="target">DER certificate at the end of the path.</param>
+    /// <param name="name">Trusted anchor’s DER Name.</param>
+    /// <param name="spki">Trusted anchor’s DER SubjectPublicKeyInfo.</param>
+    /// <param name="intermediates">DER intermediates ordered from the anchor toward the target.</param>
+    /// <param name="policy">Validation time, usage requirements and acceptable policies.</param>
+    /// <returns>Selected path, accepted policies and work used. Evaluate revocation separately.</returns>
+    /// <exception cref="ValidationException">
+    /// The supplied evidence failed a required validation check.
+    /// </exception>
     public PathReport ValidateBare(ReadOnlySpan<byte> target, ReadOnlyMemory<byte> name, ReadOnlySpan<byte> spki,
         ReadOnlySpan<ReadOnlyMemory<byte>> intermediates, PathPolicy policy)
     {
@@ -129,6 +186,13 @@ public sealed unsafe class PathWorkspace : IDisposable
     }
 
     /// <summary>Encode an unsigned request for a certificate under its validated issuer.</summary>
+    /// <param name="certificate">DER certificate whose status to request or verify.</param>
+    /// <param name="issuer">Validated DER issuer certificate from the same path.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="hash">Hash algorithm for the OCSP CertID.</param>
+    /// <param name="nonce">Optional request nonce. Retain it for response verification.</param>
+    /// <returns>DER-encoded unsigned OCSP request.</returns>
+    /// <exception cref="ObjectDisposedException">The path workspace is closed.</exception>
     public byte[] OcspRequest(ReadOnlySpan<byte> certificate, ReadOnlySpan<byte> issuer,
         ParseLimits limits, DigestAlgorithm hash = DigestAlgorithm.Sha256, ReadOnlySpan<byte> nonce = default)
     {
@@ -160,6 +224,25 @@ public sealed unsafe class PathWorkspace : IDisposable
     }
 
     /// <summary>Verify identity, signature and freshness with the issuer from the validated path.</summary>
+    /// <param name="response">Complete DER OCSP response.</param>
+    /// <param name="certificate">DER certificate whose status to request or verify.</param>
+    /// <param name="issuer">Validated DER issuer certificate from the same path.</param>
+    /// <param name="at">Whole-second instant at which to evaluate validity.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <param name="maxResponses">Limit on SingleResponse entries per OCSP response.</param>
+    /// <param name="maxCertificates">Bound on responder certificates.</param>
+    /// <param name="candidates">Additional certificates available to establish responder authorization.</param>
+    /// <param name="nonce">Expected nonce from the request, when used.</param>
+    /// <param name="skewSeconds">Permitted clock skew in seconds.</param>
+    /// <param name="maxAgeSeconds">Maximum acceptable status age in seconds.</param>
+    /// <returns>
+    /// Authenticated status and responder details. Check Revoked before accepting the certificate.
+    /// </returns>
+    /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
+    /// <exception cref="ValidationException">
+    /// The supplied evidence failed a required validation check.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The path workspace is closed.</exception>
     public VerifiedOcsp VerifyOcsp(ReadOnlySpan<byte> response, ReadOnlySpan<byte> certificate,
         ReadOnlySpan<byte> issuer, DateTimeOffset at, ParseLimits limits, nuint maxResponses,
         nuint maxCertificates = 0, ReadOnlySpan<ReadOnlyMemory<byte>> candidates = default,

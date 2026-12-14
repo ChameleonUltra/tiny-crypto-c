@@ -55,10 +55,15 @@ public enum Scp11GpUsage : byte
 }
 
 /// <summary>Supported variants, capabilities and S8/S16 width in bytes.</summary>
+/// <param name="Variants">Advertised SCP11 variants.</param>
+/// <param name="Capabilities">Optional features announced by the peer.</param>
+/// <param name="Mode">S8 or S16 width in bytes.</param>
 public readonly record struct Scp11Implementation(Scp11SupportedVariant Variants,
     Scp11Capability Capabilities, byte Mode)
 {
     /// <summary>Read only the implementation option octets from the protocol OID.</summary>
+    /// <param name="option">Implementation option bytes from the SCP11 protocol OID.</param>
+    /// <returns>Advertised variants, capabilities and message protection width.</returns>
     public static unsafe Scp11Implementation Parse(ReadOnlySpan<byte> option)
     {
         Scp11Native.CheckAbi();
@@ -98,6 +103,10 @@ public sealed unsafe class Scp11CertificateStore
     }
 
     /// <summary>Parse BF21 without the APDU status. Verify trust before using any key.</summary>
+    /// <param name="source">Complete BF21 store without the APDU status. Keep stable while borrowed.</param>
+    /// <param name="maxCertificates">Maximum certificates including the leaf.</param>
+    /// <returns>Unverified view of the encoded store.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The certificate limit is negative.</exception>
     public static Scp11CertificateStore Parse(ReadOnlyMemory<byte> source, int maxCertificates)
     {
         Scp11Native.CheckAbi();
@@ -111,6 +120,7 @@ public sealed unsafe class Scp11CertificateStore
     }
 
     /// <summary>Borrow each complete certificate in wire order, leaf last.</summary>
+    /// <returns>Certificate views into the store in issuer-to-leaf order.</returns>
     public ReadOnlyMemory<byte>[] Chain()
     {
         int slots = Math.Min(Count, HostConstants.ValidationMaxCandidates);
@@ -128,6 +138,13 @@ public sealed unsafe class Scp11CertificateStore
 
     /// <summary>Verify the GP chain against the provisioned issuer, expected subject
     /// and current YYYYMMDD date. Work tracks remaining units even on rejection.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="identifier">Identifier of the provisioned issuer.</param>
+    /// <param name="issuer">Provisioned issuer public point in SEC 1 form.</param>
+    /// <param name="expectedSubject">Required identity of the leaf key holder.</param>
+    /// <param name="today">Evaluation date as a YYYYMMDD integer.</param>
+    /// <param name="work">Work units available on entry and left on return.</param>
+    /// <returns>Verified GP leaf. Apply deployment revocation policy before accepting the peer.</returns>
     public Scp11AuthorizedGpPeer AuthorizeGp(Scp11Curve curve, scoped ReadOnlySpan<byte> identifier,
         scoped ReadOnlySpan<byte> issuer, scoped ReadOnlySpan<byte> expectedSubject, uint today,
         scoped ref uint work)
@@ -208,6 +225,8 @@ public readonly unsafe ref struct Scp11GpCertificate
     }
 
     /// <summary>Parse one complete 7F21 certificate.</summary>
+    /// <param name="source">Complete certificate including its 7F21 tag.</param>
+    /// <returns>Unverified certificate fields backed by the original bytes.</returns>
     public static Scp11GpCertificate Parse(ReadOnlySpan<byte> source)
     {
         Scp11Native.CheckAbi();
@@ -220,6 +239,10 @@ public readonly unsafe ref struct Scp11GpCertificate
     }
 
     /// <summary>Verify only the signature with a trusted issuer point and SHA-2 algorithm.</summary>
+    /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
+    /// <param name="digest">SHA-2 algorithm for verifying this certificate signature.</param>
+    /// <param name="issuer">Provisioned issuer public point in SEC 1 form.</param>
+    /// <param name="work">Work units available on entry and left on return.</param>
     public void VerifySignature(Scp11Curve curve, DigestAlgorithm digest, ReadOnlySpan<byte> issuer,
         ref uint work)
     {
@@ -250,6 +273,10 @@ public readonly unsafe ref struct Scp11CertificateExtension
     }
 
     /// <summary>Read the OID and extnValue contents. Keep the latter unchanged during use.</summary>
+    /// <param name="oid">OID contents, excluding the ASN.1 tag and length.</param>
+    /// <param name="critical">Whether the extension must be understood.</param>
+    /// <param name="value">Original extnValue contents, kept stable while borrowed.</param>
+    /// <returns>View of the supplied certificate extension.</returns>
     public static Scp11CertificateExtension Parse(scoped ReadOnlySpan<byte> oid, bool critical,
         ReadOnlySpan<byte> value)
     {

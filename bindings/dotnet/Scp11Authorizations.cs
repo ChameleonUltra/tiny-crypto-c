@@ -59,8 +59,9 @@ public readonly unsafe ref struct Scp11Authorizations
         if (!parsed) throw new InvalidOperationException("Parse the BF20 value first.");
     }
 
-    /// <summary>Borrow the BF20 contents, excluding the outer tag and length.
-    /// Keep the value unchanged until all checks finish.</summary>
+    /// <summary>Read the authorization rules in a BF20 value.</summary>
+    /// <param name="value">BF20 value octets. Keep them stable until all checks finish.</param>
+    /// <returns>Authorization rules backed by the supplied bytes.</returns>
     public static Scp11Authorizations Parse(ReadOnlySpan<byte> value)
     {
         Scp11Native.CheckAbi();
@@ -76,6 +77,8 @@ public readonly unsafe ref struct Scp11Authorizations
         new(ParsedFields.Field(value, row, 0), ParsedFields.Field(value, row, 2));
 
     /// <summary>Require the selected prefix rule to cover this application identifier.</summary>
+    /// <param name="rule">Prefix rule to evaluate.</param>
+    /// <param name="aid">Application identifier subject to authorization.</param>
     public void CheckAid(Scp11AidRule rule, ReadOnlySpan<byte> aid)
     {
         RequireParsed();
@@ -85,6 +88,7 @@ public readonly unsafe ref struct Scp11Authorizations
     }
 
     /// <summary>Check a validated three-byte privilege field against the registry template.</summary>
+    /// <param name="requested">Validated three-byte privilege field.</param>
     public void CheckPrivileges(ReadOnlySpan<byte> requested)
     {
         RequireParsed();
@@ -94,6 +98,8 @@ public readonly unsafe ref struct Scp11Authorizations
     }
 
     /// <summary>Pass the cumulative grant in bytes or null when no grant applies.</summary>
+    /// <param name="kind">Class of memory being requested.</param>
+    /// <param name="effectiveGrant">Cumulative bytes granted, or null when no grant applies.</param>
     public void CheckMemory(Scp11MemoryKind kind, uint? effectiveGrant)
     {
         RequireParsed();
@@ -104,6 +110,8 @@ public readonly unsafe ref struct Scp11Authorizations
     }
 
     /// <summary>Require every item in the complete STORE DATA field to be permitted.</summary>
+    /// <param name="format">STORE DATA field encoding.</param>
+    /// <param name="data">All application data covered by this authorization request.</param>
     public void CheckStoreData(Scp11StoreDataFormat format, ReadOnlySpan<byte> data)
     {
         RequireParsed();
