@@ -6,6 +6,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../bindings/dotnet/TinyCrypto.csproj" />
+    <ProjectReference Include="../../../bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj" />
   </ItemGroup>
 </Project>

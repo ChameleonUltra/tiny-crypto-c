@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
-using OpenPhysical.TinyCrypto;
+using OpenPhysical.TinyCryptoNet;
 
 internal static class ScpTdeaSmoke
 {
@@ -19,6 +19,8 @@ internal static class ScpTdeaSmoke
 
     private static void Exchange(ScpTdeaProtocol protocol)
     {
+        Require(ScpTdeaSession.SupportsImplementation(protocol, 0x15));
+        Require(!ScpTdeaSession.SupportsImplementation(protocol, 0x80));
         byte[] key = Convert.FromHexString("404142434445464748494a4b4c4d4e4f");
         byte[] a = Convert.FromHexString("1122334455667788");
         byte[] b = Convert.FromHexString("aabbccddee112233");
@@ -34,6 +36,9 @@ internal static class ScpTdeaSmoke
         using var card = ScpTdeaSession.BeginCard(configuration, challenges, cardProof);
         Require(cardProof.SequenceEqual(Convert.FromHexString(protocol == ScpTdeaProtocol.Scp01
             ? "d9060a3c0d229b55" : "9fb4a9227081e1d0")));
+        using var derived = ScpTdeaKeys.Derive(configuration, challenges);
+        Require(derived.Cryptogram(ScpProof.Card, challenges).AsSpan().SequenceEqual(cardProof));
+        derived.Verify(ScpProof.Card, challenges, cardProof);
         using var host = ScpTdeaSession.BeginHost(configuration, challenges, cardProof);
         Span<byte> proof = stackalloc byte[16];
         try
@@ -81,6 +86,17 @@ internal static class ScpTdeaSmoke
         catch (ScpTdeaException error) when (error.Status == 4)
         {
             Require(clear[0] == 0xa5);
+        }
+        host.Abort();
+        byte[] previous = wire.ToArray();
+        try
+        {
+            host.ProtectCommand(command, wire);
+            throw new InvalidOperationException("SCP reused an aborted session.");
+        }
+        catch (ScpTdeaException error) when (error.Status == 1)
+        {
+            Require(wire.SequenceEqual(previous));
         }
         host.Dispose();
         try
