@@ -6,6 +6,9 @@ use tiny_crypto_rust::{
     Error,
 };
 
+#[path = "support/c_byte_fixture.rs"]
+mod c_byte_fixture;
+
 // GZIP members produced by zlib with stored, fixed, and dynamic blocks.
 const MESSAGE: &[u8] = b"decode with a bounded workspace\n";
 const STORED: &[u8] = &[
@@ -54,6 +57,20 @@ fn decodes_all_block_types_and_concatenated_members() {
         .decode(EMPTY, &mut [], &mut work)
         .unwrap()
         .is_empty());
+}
+
+#[test]
+fn accepts_unused_reserved_distance_entries() {
+    let Some(member) = c_byte_fixture::read_bytes("gzip/dynamic_32_distances.inc") else {
+        return;
+    };
+    let mut scratch = Workspace::new();
+    let mut output = [0; 1];
+    let mut work = WorkBudget::new(4096);
+    assert_eq!(
+        scratch.decode(&member, &mut output, &mut work).unwrap(),
+        b"A"
+    );
 }
 
 #[test]

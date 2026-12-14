@@ -7,14 +7,24 @@ mod cavp;
 use cavp::{corpus, decode_hex};
 use serde_json::Value;
 use std::{
+    collections::BTreeMap,
     io::Write,
-    path::Path,
+    path::PathBuf,
     process::{Command, Stdio},
 };
 use tiny_crypto_rust::{der, ec, hash, Error};
 
 // Valid and invalid counts from the pinned Wycheproof corpus.
-const FIXTURES: [(&str, [usize; 2]); 19] = [
+const FIXTURES: [(&str, [usize; 2]); 33] = [
+    ("brainpoolP256r1_sha256", [176, 309]),
+    ("brainpoolP256r1_sha256_p1363", [175, 86]),
+    ("brainpoolP256r1_sha3_256", [181, 302]),
+    ("brainpoolP384r1_sha384", [207, 309]),
+    ("brainpoolP384r1_sha384_p1363", [206, 86]),
+    ("brainpoolP384r1_sha3_384", [213, 303]),
+    ("brainpoolP512r1_sha512", [252, 307]),
+    ("brainpoolP512r1_sha512_p1363", [251, 86]),
+    ("brainpoolP512r1_sha3_512", [252, 301]),
     ("secp192r1_sha256", [143, 311]),
     ("secp192r1_sha256_p1363", [142, 88]),
     ("secp256r1_sha256", [174, 310]),
@@ -34,6 +44,11 @@ const FIXTURES: [(&str, [usize; 2]); 19] = [
     ("secp384r1_sha3_512", [231, 305]),
     ("secp384r1_shake256", [233, 305]),
     ("secp384r1_shake256_p1363", [232, 82]),
+    ("secp521r1_sha512", [232, 310]),
+    ("secp521r1_sha512_p1363", [231, 87]),
+    ("secp521r1_sha3_512", [232, 302]),
+    ("secp521r1_shake256", [234, 302]),
+    ("secp521r1_shake256_p1363", [233, 81]),
 ];
 
 // Use the native test runner's prehash for SHA-3 and SHAKE. Keep these hashes out
@@ -51,8 +66,12 @@ json.dump([
     for group in document['testGroups'] for case in group['tests']
 ], sys.stdout)
 "#;
+    // Packaged tests run outside the checkout, with an explicit adapter directory.
+    let scripts = std::env::var_os("TC_TEST_SCRIPTS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tests"));
     let mut child = Command::new(python)
-        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests"))
+        .current_dir(scripts)
         .args(["-B", "-c", script])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -90,19 +109,21 @@ fn fixed_signature<const S: usize>(signature: &[u8], der_encoded: bool) -> Resul
     Ok(raw)
 }
 
+type Verifier<const P: usize, const S: usize> = fn(
+    &ec::PublicKey<P>,
+    &[u8],
+    &[u8; S],
+    &mut ec::VerificationWorkspace,
+    &mut ec::WorkBudget,
+) -> Result<(), Error>;
+
 fn verify_case<const P: usize, const S: usize>(
     point: &[u8],
     digest: &[u8],
     signature: &[u8],
     der_encoded: bool,
     workspace: &mut ec::VerificationWorkspace,
-    verify: impl FnOnce(
-        &ec::PublicKey<P>,
-        &[u8],
-        &[u8; S],
-        &mut ec::VerificationWorkspace,
-        &mut ec::WorkBudget,
-    ) -> Result<(), Error>,
+    verify: Verifier<P, S>,
 ) -> Result<(), Error> {
     let key = ec::PublicKey::from_sec1(point.try_into().map_err(|_| Error::Invalid)?)?;
     let signature = fixed_signature(signature, der_encoded)?;
@@ -115,48 +136,37 @@ fn verify_case<const P: usize, const S: usize>(
     )
 }
 
-#[test]
-#[ignore = "requires the checked-out Wycheproof corpus"]
-fn verify_der_and_p1363() {
-    let manifest = corpus("wycheproof/SHA256SUMS");
-    let mut verified = [0; 2];
-    let mut encoding_cases = [0; 2];
-    let mut tested_files = 0;
-    let mut omitted_curves = [0; 2];
+fn document(file: &str) -> (String, Value) {
+    let vectors = corpus(&format!("wycheproof/{file}"));
+    let document: Value =
+        serde_json::from_str(&vectors).unwrap_or_else(|error| panic!("{file}: {error}"));
+    let cases: usize = document["testGroups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|group| group["tests"].as_array().unwrap().len())
+        .sum();
+    assert_eq!(
+        document["numberOfTests"].as_u64(),
+        Some(cases as u64),
+        "{file}"
+    );
+    (vectors, document)
+}
+
+fn verify_curve<const P: usize, const S: usize>(curve: &str, verify: Verifier<P, S>) {
     let mut workspace = ec::VerificationWorkspace::new();
-    for line in manifest.lines() {
-        let file = line.split_once("  ").unwrap().1;
-        let Some(fixture) = file
-            .strip_prefix("testvectors_v1/ecdsa_")
-            .and_then(|name| name.strip_suffix("_test.json"))
-        else {
-            continue;
-        };
-        let vectors = corpus(&format!("wycheproof/{file}"));
-        let document: Value =
-            serde_json::from_str(&vectors).unwrap_or_else(|error| panic!("{file}: {error}"));
-        let groups = document["testGroups"].as_array().unwrap();
-        let curve = groups[0]["publicKey"]["curve"].as_str().unwrap();
-        let algorithm = groups[0]["sha"].as_str().unwrap();
-        let encoding = groups[0]["type"].as_str().unwrap();
-        let cases: usize = groups
-            .iter()
-            .map(|group| group["tests"].as_array().unwrap().len())
-            .sum();
-        assert_eq!(
-            document["numberOfTests"].as_u64(),
-            Some(cases as u64),
-            "{file}"
-        );
-        if !matches!(curve, "secp192r1" | "secp256r1" | "secp384r1") {
-            omitted_curves[0] += 1;
-            omitted_curves[1] += cases;
+    let mut files = 0;
+    for (fixture, expected) in FIXTURES {
+        if fixture.split_once('_').unwrap().0 != curve {
             continue;
         }
-        let (_, expected) = FIXTURES
-            .iter()
-            .find(|(name, _)| *name == fixture)
-            .unwrap_or_else(|| panic!("unlisted ECDSA fixture {file}"));
+        files += 1;
+        let file = &format!("testvectors_v1/ecdsa_{fixture}_test.json");
+        let (vectors, document) = document(file);
+        let groups = document["testGroups"].as_array().unwrap();
+        let algorithm = groups[0]["sha"].as_str().unwrap();
+        let encoding = groups[0]["type"].as_str().unwrap();
         let external_size = match algorithm {
             "SHA-224" | "SHA-256" | "SHA-384" | "SHA-512" => None,
             "SHA3-256" | "SHAKE128" => Some(32),
@@ -204,33 +214,14 @@ fn verify_der_and_p1363() {
                         _ => unreachable!(),
                     }
                 };
-                let result = match curve {
-                    "secp192r1" => verify_case(
-                        &point,
-                        &digest,
-                        &signature,
-                        der_encoded,
-                        &mut workspace,
-                        ec::p192::verify_prehashed,
-                    ),
-                    "secp256r1" => verify_case(
-                        &point,
-                        &digest,
-                        &signature,
-                        der_encoded,
-                        &mut workspace,
-                        ec::p256::verify_prehashed,
-                    ),
-                    "secp384r1" => verify_case(
-                        &point,
-                        &digest,
-                        &signature,
-                        der_encoded,
-                        &mut workspace,
-                        ec::p384::verify_prehashed,
-                    ),
-                    _ => unreachable!(),
-                };
+                let result = verify_case(
+                    &point,
+                    &digest,
+                    &signature,
+                    der_encoded,
+                    &mut workspace,
+                    verify,
+                );
                 let expected = if valid { Ok(()) } else { Err(Error::Invalid) };
                 assert_eq!(result, expected, "{context}");
                 counts[usize::from(!valid)] += 1;
@@ -239,16 +230,80 @@ fn verify_der_and_p1363() {
         if let Some(mut hashes) = prehashed {
             assert!(hashes.next().is_none(), "{file}: extra prehashes");
         }
-        assert_eq!(&counts, expected, "{file}");
+        assert_eq!(counts, expected, "{file}");
         eprintln!("{file}: {} valid, {} invalid", counts[0], counts[1]);
-        tested_files += 1;
-        verified[0] += counts[0];
-        verified[1] += counts[1];
-        encoding_cases[usize::from(!der_encoded)] += cases;
     }
-    assert_eq!(tested_files, FIXTURES.len());
-    assert_eq!(verified, [3795, 4297]);
-    assert_eq!(encoding_cases, [6098, 1994]);
-    assert_eq!(omitted_curves, [54, 21811]);
-    eprintln!("Omitted {} cases on other curves", omitted_curves[1]);
+    assert!(files > 0, "missing fixtures for {curve}");
+}
+
+// Give each curve its own test so the test harness can schedule and filter
+// the expensive checks independently, including on one-thread builds.
+mod verify_der_and_p1363 {
+    use super::*;
+
+    macro_rules! curves {
+        ($($module:ident => $name:literal),+ $(,)?) => {
+            const SUPPORTED: &[&str] = &[$($name),+];
+            $(
+                #[test]
+                #[ignore = "requires the checked-out Wycheproof corpus"]
+                fn $module() {
+                    verify_curve($name, ec::$module::verify_prehashed);
+                }
+            )+
+        };
+    }
+
+    curves!(
+        p192 => "secp192r1",
+        p256 => "secp256r1",
+        p384 => "secp384r1",
+        p521 => "secp521r1",
+        brainpool_p256 => "brainpoolP256r1",
+        brainpool_p384 => "brainpoolP384r1",
+        brainpool_p512 => "brainpoolP512r1",
+    );
+
+    #[test]
+    #[ignore = "requires the checked-out Wycheproof corpus"]
+    fn pinned_coverage() {
+        let manifest = corpus("wycheproof/SHA256SUMS");
+        let mut remaining = BTreeMap::from(FIXTURES);
+        assert_eq!(remaining.len(), FIXTURES.len());
+        let mut verified = [0; 2];
+        let mut encoding_cases = [0; 2];
+        let mut omitted_curves = [0; 2];
+        for line in manifest.lines() {
+            let file = line.split_once("  ").unwrap().1;
+            let Some(fixture) = file
+                .strip_prefix("testvectors_v1/ecdsa_")
+                .and_then(|name| name.strip_suffix("_test.json"))
+            else {
+                continue;
+            };
+            let curve = fixture.split_once('_').unwrap().0;
+            if let Some([valid, invalid]) = remaining.remove(fixture) {
+                assert!(SUPPORTED.contains(&curve), "{file}: no curve test");
+                verified[0] += valid;
+                verified[1] += invalid;
+                let encoding = usize::from(fixture.ends_with("_p1363"));
+                encoding_cases[encoding] += valid + invalid;
+            } else {
+                assert!(
+                    !SUPPORTED.contains(&curve),
+                    "{file}: unlisted or duplicate fixture"
+                );
+                let (_, document) = document(file);
+                omitted_curves[0] += 1;
+                omitted_curves[1] += document["numberOfTests"].as_u64().unwrap();
+            }
+        }
+        assert!(
+            remaining.is_empty(),
+            "missing ECDSA fixtures: {remaining:?}"
+        );
+        assert_eq!(verified, [6870, 7468]);
+        assert_eq!(encoding_cases, [10822, 3516]);
+        assert_eq!(omitted_curves, [40, 15565]);
+    }
 }

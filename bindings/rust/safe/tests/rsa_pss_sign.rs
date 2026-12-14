@@ -122,14 +122,15 @@ fn exercise<const N: usize>(
 }
 
 macro_rules! sign_case {
-    (sign, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident) => {
+    (sign, $module:ident, $width:ident, $hash:ident, $bytes:ident, $mgf:ident) => {
         #[test]
         fn full_width() {
             use super::*;
             use tiny_crypto_rust::rsa::$module::PrivateKeyComponents;
-            type Signer = Pss<$width, $hash, $mgf>;
+            const WIDTH: usize = sys::$width as usize;
+            type Signer = Pss<WIDTH, $hash, $mgf>;
 
-            let width = (8 * $width).to_string();
+            let width = (8 * WIDTH).to_string();
             let mut fields = key_fixture::components(&width);
             let [n, e, d, p, q] = core::array::from_fn(|_| fields.next().unwrap());
             let key = PrivateKeyComponents::from_components(
@@ -139,8 +140,8 @@ macro_rules! sign_case {
                 &p,
                 &q,
             );
-            let digest: [u8; $bytes] = core::array::from_fn(|index| index as u8);
-            let signature = fixture::vector::<$width>(VECTORS, stringify!($hash), stringify!($mgf));
+            let digest: [u8; sys::$bytes as usize] = core::array::from_fn(|index| index as u8);
+            let signature = fixture::vector::<WIDTH>(VECTORS, stringify!($hash), stringify!($mgf));
             exercise(
                 &signature,
                 Signer::signing_workspace_words(),
@@ -151,14 +152,15 @@ macro_rules! sign_case {
             );
         }
     };
-    (sign_crt, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident) => {
+    (sign_crt, $module:ident, $width:ident, $hash:ident, $bytes:ident, $mgf:ident) => {
         #[test]
         fn crt() {
             use super::*;
             use tiny_crypto_rust::rsa::{$module::PrivateKeyComponents, CrtValues};
-            type Signer = Pss<$width, $hash, $mgf>;
+            const WIDTH: usize = sys::$width as usize;
+            type Signer = Pss<WIDTH, $hash, $mgf>;
 
-            let width = (8 * $width).to_string();
+            let width = (8 * WIDTH).to_string();
             let mut fields = key_fixture::components(&width);
             let [n, e, d, p, q, dp, dq, q_inverse] =
                 core::array::from_fn(|_| fields.next().unwrap());
@@ -174,8 +176,8 @@ macro_rules! sign_case {
                 dq: &dq,
                 q_inverse: &q_inverse,
             };
-            let digest: [u8; $bytes] = core::array::from_fn(|index| index as u8);
-            let signature = fixture::vector::<$width>(VECTORS, stringify!($hash), stringify!($mgf));
+            let digest: [u8; sys::$bytes as usize] = core::array::from_fn(|index| index as u8);
+            let signature = fixture::vector::<WIDTH>(VECTORS, stringify!($hash), stringify!($mgf));
             exercise(
                 &signature,
                 Signer::signing_workspace_words(),
@@ -186,11 +188,11 @@ macro_rules! sign_case {
             );
         }
     };
-    ($mode:ident, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident) => {};
+    ($mode:ident, $module:ident, $width:ident, $hash:ident, $bytes:ident, $mgf:ident) => {};
 }
 
 macro_rules! pss_profiles {
-    ($(($test:ident, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident,
+    ($(($test:ident, $module:ident, $width:ident, $hash:ident, $bytes:ident, $mgf:ident,
       $words:ident, [$($operation:ident),+], [$($sign_words:ident)?])),+ $(,)?) => {
         $(
             mod $test {
@@ -198,7 +200,7 @@ macro_rules! pss_profiles {
             }
         )+
         const SELECTED: &[(usize, &str, &str, &[&str])] =
-            &[$(($width, stringify!($hash), stringify!($mgf), &[$(stringify!($operation)),+])),+];
+            &[$((sys::$width as usize, stringify!($hash), stringify!($mgf), &[$(stringify!($operation)),+])),+];
     };
 }
 

@@ -23,15 +23,12 @@ fn magnitude(value: &str, context: &str) -> Vec<u8> {
 #[test]
 #[ignore = "requires the checked-out CAVP corpora"]
 fn nist_cavp_rsa_signature_verification() {
-    let suites = [
-        ("SigVer15_186-3.rsp", false, (236, 192, 34)),
-        ("SigVerPSS_186-3.rsp", true, (270, 225, 0)),
-    ];
-    for (name, pss, expected_counts) in suites {
+    let suites = [("SigVer15_186-3.rsp", false), ("SigVerPSS_186-3.rsp", true)];
+    for (name, pss) in suites {
         let file = format!("nist_dss/186-3rsa/{name}");
         let data = corpus(&file);
         let mut modulus = Vec::new();
-        let (mut checked, mut rejected, mut odd_hex) = (0, 0, 0);
+        let (mut checked, mut rejected) = (0, 0);
         for case in records(&data) {
             if case.optional_field("n").is_some() {
                 modulus = case.bytes("n");
@@ -45,15 +42,22 @@ fn nist_cavp_rsa_signature_verification() {
                 Some("F") => false,
                 _ => panic!("{location}: unexpected verdict {outcome}"),
             };
-            if case.field("Msg").len() % 2 != 0 || case.field("S").len() % 2 != 0 {
-                // The native replay skips these records because their hex fields do not encode bytes.
-                odd_hex += 1;
-                continue;
-            }
             let width: usize = case.parameter("mod").parse().unwrap();
             let exponent = magnitude(case.field("e"), &location);
-            let signature = case.bytes("S");
-            let message = case.bytes("Msg");
+            // CAVS 11.0 SigVer15 elides leading zero digits in both fields.
+            // Restore this corpus's 128-byte messages and modulus-width signatures.
+            let (signature, message) = if pss {
+                (case.bytes("S"), case.bytes("Msg"))
+            } else {
+                let signature = format!("{:0>digits$}", case.field("S"), digits = width / 4);
+                let message = format!("{:0>256}", case.field("Msg"));
+                (
+                    decode_hex(&signature, &location),
+                    decode_hex(&message, &location),
+                )
+            };
+            assert_eq!(message.len(), 128, "{location}");
+            assert_eq!(signature.len(), width / 8, "{location}");
             macro_rules! verify {
                 ($module:ident, $width:literal) => {{
                     use rsa::$module::{pkcs1v15, PublicKey};
@@ -128,7 +132,7 @@ fn nist_cavp_rsa_signature_verification() {
             }
             checked += 1;
         }
-        assert_eq!((checked, rejected, odd_hex), expected_counts, "{file}");
+        assert_eq!((checked, rejected), (270, 225), "{file}");
     }
 }
 

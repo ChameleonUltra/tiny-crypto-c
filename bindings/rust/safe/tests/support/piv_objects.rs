@@ -77,6 +77,9 @@ fn twic_discovery_reads_both_applications_on_nexgen() {
         (parsed.pin_usage.policy, parsed.pin_usage.preference),
         (0, 0)
     );
+    twic[14] = 4;
+    let parsed = Discovery::read(&twic, DiscoveryProfile::Twic).unwrap();
+    assert_eq!(parsed.aid[10], 4);
     twic[18] = 0x40;
     assert!(matches!(
         Discovery::read(&twic, DiscoveryProfile::Twic),
@@ -149,6 +152,71 @@ fn key_history_reads_counts_and_borrows_the_url_from_sd33_card03() {
         KeyHistory::read(&invalid, ContainerEncoding::Container),
         Err(Error::Invalid)
     );
+}
+
+#[cfg(feature = "full")]
+#[test]
+#[ignore = "requires the checked-out PIV card fixtures"]
+fn piv_auto_demo_embedded_objects() {
+    use tiny_crypto_rust::{
+        credentials::fascn::Fascn,
+        tlv::{Iso7816, Limits},
+        x509::{read_public_key, PublicKeyKind},
+    };
+
+    const LIMITS: Limits = Limits {
+        max_input: 512,
+        max_value: 512,
+        max_elements: 8,
+        max_depth: 3,
+    };
+
+    fn value<'a>(input: &'a [u8], tag: &[u8]) -> &'a [u8] {
+        let element = Iso7816::read(input, LIMITS).unwrap();
+        assert_eq!(element.header().tag(), tag);
+        assert_eq!(element.encoded(), input);
+        element.value()
+    }
+
+    // These slices apply only to the vendored osdp-piv-latex dc80bdf
+    // simulator fixtures. Each public reader receives one embedded object.
+    let mode = vector("piv/piv_auto_demo/pivmode-payload.bin");
+    assert_eq!(value(mode.last_chunk::<5>().unwrap(), &[1]), &[1, 3, 0]);
+
+    let status = vector("piv/piv_auto_demo/pivstatusr-payload.bin");
+    let encoded = &status[10..35];
+    assert_eq!(Fascn::decode(encoded).unwrap().encode().unwrap(), encoded);
+    let response = value(status.last_chunk::<264>().unwrap(), &[0x7c]);
+    assert_eq!(value(response, &[0x82]).len(), 256);
+
+    let load = vector("piv/piv_auto_demo/pivvciloadta-payload.bin");
+    let anchor = vector("piv/piv_auto_demo/loaded-intermediate-ca-trust-anchor.bin");
+    let record = &load[load.len() - anchor.len()..];
+    assert_eq!(record, anchor);
+    let mut fields = Iso7816::cursor(value(record, &[0x7f, 0x50]), LIMITS).unwrap();
+    let version = fields.next().unwrap().unwrap();
+    assert_eq!(version.header().tag(), &[0x80]);
+    assert_eq!(version.value(), &[1]);
+    let issuer = fields.next().unwrap().unwrap();
+    assert_eq!(issuer.header().tag(), &[0x42]);
+    assert_eq!(issuer.value().len(), 8);
+    let spki = fields.next().unwrap().unwrap();
+    assert_eq!(spki.header().tag(), &[0x7f, 0x49]);
+    assert!(fields.next().is_none());
+
+    let key = read_public_key(spki.value()).unwrap();
+    assert_eq!(key.bits.unwrap().get(), 2048);
+    let PublicKeyKind::Rsa {
+        modulus,
+        exponent,
+        pss_only: false,
+    } = key.kind
+    else {
+        panic!("expected an RSA public key")
+    };
+    assert_eq!(modulus.len(), 256);
+    assert_eq!(exponent, &[1, 0, 1]);
+    assert!(read_public_key(&spki.value()[..spki.value().len() - 1]).is_err());
 }
 
 #[cfg(tc_capability = "piv-object-bit-group")]

@@ -3,12 +3,23 @@
 
 use tiny_crypto_rust::{rsa::WorkBudget, Error};
 
+#[test]
+fn modulus_width_is_measured_in_bits() {
+    use tiny_crypto_rust::rsa::modulus_supported;
+
+    for bits in [0, 256, 2047, 2049, 8192, usize::MAX] {
+        assert!(!modulus_supported(bits));
+    }
+}
+
 macro_rules! raw_public {
     ($feature:literal, $module:ident, $bytes:literal) => {
         #[cfg(tc_capability = $feature)]
         #[test]
         fn $module() {
             use tiny_crypto_rust::rsa::$module::PublicKey;
+
+            assert!(tiny_crypto_rust::rsa::modulus_supported($bytes * 8));
 
             // For exponent 3 and representative n-2, the result is n-8.
             let modulus = [0xff; $bytes];
@@ -78,6 +89,7 @@ fn generation_width_does_not_enable_raw_public() {
     }
 
     let operation = sys::TC_RSA_operation_TC_RSA_OPERATION_RAW_PUBLIC;
+    assert!(tiny_crypto_rust::rsa::modulus_supported(3072));
     assert_eq!(unsafe { sys::TC_RSA_workspace_words(operation, 3072) }, 0);
     let modulus = [0xff; 384];
     let key = sys::TC_RSA_public_key {

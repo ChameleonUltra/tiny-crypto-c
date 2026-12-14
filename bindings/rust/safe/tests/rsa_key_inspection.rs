@@ -3,6 +3,24 @@
 
 use tiny_crypto_rust::{rsa::WorkBudget, Error};
 
+#[cfg(tc_rsa_validate_key)]
+#[test]
+fn public_exponent_policy_checks_odd_magnitudes() {
+    use tiny_crypto_rust::rsa::exponent_in_fips_range;
+
+    assert!(!exponent_in_fips_range(&[]));
+    assert!(!exponent_in_fips_range(&[0xff, 0xff]));
+    assert!(!exponent_in_fips_range(&[1, 0, 0]));
+    assert!(exponent_in_fips_range(&[1, 0, 1]));
+    assert!(!exponent_in_fips_range(&[1, 0, 2]));
+
+    let mut exponent = [0xff; 33];
+    exponent[0] = 0;
+    assert!(exponent_in_fips_range(&exponent));
+    exponent[0] = 1;
+    assert!(!exponent_in_fips_range(&exponent));
+}
+
 struct Fixture<const N: usize> {
     n: [u8; N],
     e: Vec<u8>,
