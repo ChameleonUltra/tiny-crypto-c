@@ -12,6 +12,9 @@
    TC_DES_ISO9797_MASK || TC_DES_CMAC_GENERATE_MASK || TC_DES_CMAC_VERIFY_MASK ||                  \
    TC_DES_CMAC_KDF || TC_DRBG_CTR_MODE_MASK(DF) || TC_ENABLE_AN10922)
 
+/* SP 800-38B section 6.1, low byte of the reduction polynomial by block width. */
+enum { TC_CMAC_RB_64 = 0x1b, TC_CMAC_RB_128 = 0x87 };
+
 /* Big-endian GF(2^n) doubling (SP 800-38B). input and output may be the
  * same block. */
 void tc_mac_gf_double(uint8_t* output, const uint8_t* input, size_t block_size, uint8_t reduction);
@@ -47,7 +50,7 @@ TC_status tc_mac_cmac_final(const tc_block_cipher* cipher, uint8_t* mac, uint8_t
                             uint8_t used, const tc_mac_subkey* subkey, uint8_t* tag);
 
 /* CMAC of the concatenated parts. The CBC chain starts from initial, which is
- * zero for SP 800-38B CMAC; EAX' starts from D or Q. Working state is local
+ * zero for SP 800-38B CMAC. EAX' starts from D or Q. Working state is local
  * and wiped. */
 TC_status tc_mac_cmac_parts(const tc_block_cipher* cipher, const uint8_t* initial,
                             const TC_bytes* parts, size_t count, const tc_mac_subkey* subkey,

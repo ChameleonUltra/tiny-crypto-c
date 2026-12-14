@@ -124,7 +124,7 @@ static inline TC_status tc_kdf_mac_update(const struct tc_kdf_prf* prf, void* ct
 #endif
 }
 
-/* Write the tag. A CMAC context stays keyed; an HMAC context is consumed
+/* Write the tag. A CMAC context stays keyed. An HMAC context is consumed
  * and restored from its snapshot before the next message. */
 static inline TC_status tc_kdf_mac_final(const struct tc_kdf_prf* prf, void* ctx, uint8_t* out)
 {
@@ -244,161 +244,112 @@ struct tc_kdf_state {
   uint8_t* block;
 };
 
-/*
- * input1 / input2 depend on the mode:
- *   counter   : input1 = data before the counter, input2 = data after the counter
- *   feedback  : input1 = IV (K(0)),               input2 = fixed input
- *   pipeline  : input1 unused,                     input2 = fixed input (= A(0))
- * Exactly output.capacity bytes are derived.
- */
+static int tc_kdf_inputs_valid(TC_bytes key, TC_bytes first, TC_bytes fixed, TC_buffer output)
+{
+  if (!key.data || !key.length || !output.data || !output.capacity ||
+      !tc_internal_span_valid(first.data, first.length) ||
+      !tc_internal_span_valid(fixed.data, fixed.length))
+    return 0;
+  /* Later PRF blocks reread the inputs after writing output bytes. */
+  return tc_internal_ranges_disjoint(output.data, output.capacity, key.data, key.length) &&
+         tc_internal_ranges_disjoint(output.data, output.capacity, first.data, first.length) &&
+         tc_internal_ranges_disjoint(output.data, output.capacity, fixed.data, fixed.length);
+}
+
+struct tc_kdf_input {
+  TC_bytes segments[3];
+  uint8_t counter[4];
+  uint8_t counter_length;
+  uint8_t first_slot;
+};
+
+/* SP 800-108r1 sections 4.1-4.3. Establish segment order once, before output
+ * can overwrite params. The first non-counter segment holds the prefix in
+ * counter mode, the IV in feedback mode and A(0) in double-pipeline mode. */
+static TC_status tc_kdf_prepare_input(struct tc_kdf_input* input, int counter_mode,
+                                      const struct TC_KBKDF_params* params, TC_bytes first,
+                                      TC_bytes fixed, size_t blocks)
+{
+#if SIZE_MAX > UINT32_MAX
+  if (blocks > UINT32_MAX)
+    return TC_ERROR;
+#endif
+  unsigned slot = 2;
+  input->counter_length = 0;
+  if (counter_mode || params->use_counter) {
+    const unsigned bits = params->counter_bits;
+    /* Keep the shift 32-bit on targets with a 16-bit unsigned int. */
+    if (!tc_kdf_counter_bits_ok(bits) || (bits < 32 && blocks > (((uint32_t)1u << bits) - 1u)))
+      return TC_ERROR;
+    input->counter_length = (uint8_t)(bits / 8u);
+    if (counter_mode || params->counter_location == TC_KBKDF_CTR_AFTER_ITER)
+      slot = 1;
+    else if (params->counter_location == TC_KBKDF_CTR_BEFORE_ITER)
+      slot = 0;
+    else if (params->counter_location != TC_KBKDF_CTR_AFTER_FIXED)
+      return TC_ERROR;
+  }
+  /* The PRF ignores the trailing empty segment when the counter is absent. */
+  input->first_slot = slot == 0 ? 1 : 0;
+  input->segments[input->first_slot] = first;
+  input->segments[slot == 2 ? 1 : 2] = fixed;
+  input->segments[slot] = (TC_bytes){input->counter, input->counter_length};
+  return TC_OK;
+}
+
 static TC_status tc_kdf_derive(const struct tc_kdf_prf* prf, int mode, TC_bytes kdk,
                                const struct TC_KBKDF_params* params, TC_bytes input1,
                                TC_bytes input2, TC_buffer output, const struct tc_kdf_state* state)
 {
-  const uint8_t* key = kdk.data;
-  const size_t key_len = kdk.length;
-  const uint8_t* in1 = input1.data;
-  const size_t in1_len = input1.length;
-  const uint8_t* in2 = input2.data;
-  const size_t in2_len = input2.length;
-  uint8_t* out = output.data;
-  const size_t out_len = output.capacity;
-  uint8_t* keyed = state->keyed;
-  void* ctx = state->ctx;
-  uint8_t* chain = state->chain;
-  uint8_t* block = state->block;
-  uint8_t ctr[4];
-  TC_bytes seg[3];
-  const uint8_t* chain_p = NULL;
-  size_t chain_n = 0;
-  size_t h, reps, pos;
-  unsigned r = 0, ctr_len = 0, ctr_slot = 0;
-  const int counter_mode = TC_KDF_USES_MODE(COUNTER) && mode == TC_KDF_MODE_COUNTER;
-  const int feedback_mode = TC_KDF_USES_MODE(FEEDBACK) && mode == TC_KDF_MODE_FEEDBACK;
-  const int pipeline_mode = TC_KDF_USES_MODE(PIPELINE) && mode == TC_KDF_MODE_PIPELINE;
-  int use_ctr;
-  uint32_t i;
-
-  if (key == NULL || key_len == 0 || params == NULL || out == NULL || out_len == 0 ||
-      !tc_internal_span_valid(in1, in1_len) || !tc_internal_span_valid(in2, in2_len))
+  const int counter = TC_KDF_USES_MODE(COUNTER) && mode == TC_KDF_MODE_COUNTER;
+  const int feedback = TC_KDF_USES_MODE(FEEDBACK) && mode == TC_KDF_MODE_FEEDBACK;
+  const int pipeline = TC_KDF_USES_MODE(PIPELINE) && mode == TC_KDF_MODE_PIPELINE;
+  if (!params || !tc_kdf_inputs_valid(kdk, input1, input2, output))
     return TC_ERROR;
-  /* A later PRF block rereads each input after output bytes are written. */
-  if (!tc_internal_ranges_disjoint(out, out_len, key, key_len) ||
-      !tc_internal_ranges_disjoint(out, out_len, in1, in1_len) ||
-      !tc_internal_ranges_disjoint(out, out_len, in2, in2_len))
+  const size_t h = prf->out_len;
+  const size_t blocks = output.capacity / h + (output.capacity % h != 0);
+  struct tc_kdf_input input;
+  if (tc_kdf_prepare_input(&input, counter, params, pipeline ? input2 : input1, input2, blocks) !=
+      TC_OK)
+    return TC_ERROR;
+  if (tc_kdf_mac_init(prf, state->ctx, state->keyed, kdk.data, kdk.length) != TC_OK)
     return TC_ERROR;
 
-  /* Read params once: output may share storage with them. ctr_slot is the
-   * counter's position among the block segments (SP 800-108r1 sections
-   * 4.1-4.3): between the two inputs in counter mode, else before the
-   * chaining value, after it, or after the fixed input. */
-  use_ctr = counter_mode || params->use_counter != 0;
-  if (use_ctr) {
-    r = params->counter_bits;
-    if (!tc_kdf_counter_bits_ok(r))
-      return TC_ERROR;
-    ctr_len = r / 8u;
-    if (counter_mode)
-      ctr_slot = 1;
-    else if (params->counter_location == TC_KBKDF_CTR_BEFORE_ITER)
-      ctr_slot = 0;
-    else if (params->counter_location == TC_KBKDF_CTR_AFTER_ITER)
-      ctr_slot = 1;
-    else if (params->counter_location == TC_KBKDF_CTR_AFTER_FIXED)
-      ctr_slot = 2;
-    else
-      return TC_ERROR;
-  }
+  TC_bytes* first = &input.segments[input.first_slot];
+  TC_status status = TC_ERROR;
+  size_t pos = 0;
+  for (uint32_t index = 1; pos < output.capacity; ++index) {
+    for (unsigned k = 0; k < input.counter_length; ++k)
+      input.counter[k] = (uint8_t)(index >> (8u * (input.counter_length - 1u - k)));
 
-  /* n = ceil(L / h) must fit the counter and the 32-bit loop index. Keep the
-     shift explicitly 32-bit: unsigned int is only 16 bits on AVR. */
-  h = prf->out_len;
-  reps = out_len / h + (out_len % h != 0);
-#if SIZE_MAX > UINT32_MAX
-  if (reps > UINT32_MAX)
-    return TC_ERROR;
-#endif
-  if (use_ctr && r < 32 && reps > (((uint32_t)1u << r) - 1u))
-    return TC_ERROR;
-
-  /* Key the PRF once. Each block restarts from the keyed state, avoiding
-     repeated HMAC key hashing and CMAC key expansion. */
-  if (tc_kdf_mac_init(prf, ctx, keyed, key, key_len) != TC_OK)
-    return TC_ERROR;
-
-  if (feedback_mode) {
-    chain_p = in1;
-    chain_n = in1_len;
-  } else if (pipeline_mode) {
-    chain_p = in2;
-    chain_n = in2_len;
-  }
-
-  pos = 0;
-  for (i = 1; pos < out_len; ++i) {
-    unsigned count = 0, slot;
-    size_t take;
-
-    if (use_ctr) {
-      unsigned k;
-      for (k = 0; k < ctr_len; ++k)
-        ctr[k] = (uint8_t)(i >> (8u * (ctr_len - 1u - k)));
+    if (pipeline) {
+      /* A(i) = PRF(KDK, A(i-1)), with the fixed input as A(0). */
+      if (tc_kdf_prf_run(prf, state->keyed, state->ctx, first, 1, state->chain) != TC_OK)
+        goto cleanup;
+      *first = (TC_bytes){state->chain, h};
+    }
+    if (tc_kdf_prf_run(prf, state->keyed, state->ctx, input.segments, 3, state->block) != TC_OK)
+      goto cleanup;
+    if (feedback) {
+      memcpy(state->chain, state->block, h);
+      *first = (TC_bytes){state->chain, h};
     }
 
-    if (pipeline_mode) {
-      /* A(i) = PRF(KDK, A(i-1)). A(0) is the fixed input itself. */
-      seg[0].data = chain_p;
-      seg[0].length = chain_n;
-      if (tc_kdf_prf_run(prf, keyed, ctx, seg, 1, chain) != TC_OK)
-        goto fail;
-      chain_p = chain;
-      chain_n = h;
-    }
-
-    /* Block input: the counter at ctr_slot around the first input (in1 in
-     * counter mode, else the chaining value) and the fixed input. */
-    for (slot = 0; slot < 3; ++slot) {
-      if (use_ctr && slot == ctr_slot)
-        seg[count++] = (TC_bytes){ctr, ctr_len};
-      if (slot == 0)
-        seg[count++] = counter_mode ? (TC_bytes){in1, in1_len} : (TC_bytes){chain_p, chain_n};
-      else if (slot == 1)
-        seg[count++] = (TC_bytes){in2, in2_len};
-    }
-
-    if (tc_kdf_prf_run(prf, keyed, ctx, seg, count, block) != TC_OK)
-      goto fail;
-
-    if (feedback_mode) {
-      memcpy(chain, block, h);
-      chain_p = chain;
-      chain_n = h;
-    }
-
-    take = out_len - pos;
-    if (take > h)
-      take = h;
-    memcpy(out + pos, block, take);
+    const size_t remaining = output.capacity - pos;
+    const size_t take = remaining < h ? remaining : h;
+    memcpy(output.data + pos, state->block, take);
     pos += take;
   }
-
-  /* The context and snapshot hold the KDK's keyed state; wipe them on
-   * success as on failure. */
-  tc_kdf_mac_clear(prf, ctx);
-  TC_secure_zero(keyed, state->keyed_size);
-  if (chain != NULL)
-    TC_secure_zero(chain, h);
-  TC_secure_zero(block, h);
-  return TC_OK;
-
-fail:
-  tc_kdf_mac_clear(prf, ctx);
-  TC_secure_zero(keyed, state->keyed_size);
-  TC_secure_zero(out, out_len);
-  if (chain != NULL)
-    TC_secure_zero(chain, h);
-  TC_secure_zero(block, h);
-  return TC_ERROR;
+  status = TC_OK;
+cleanup:
+  tc_kdf_mac_clear(prf, state->ctx);
+  TC_secure_zero(state->keyed, state->keyed_size);
+  if (status != TC_OK)
+    TC_secure_zero(output.data, output.capacity);
+  if (state->chain)
+    TC_secure_zero(state->chain, h);
+  TC_secure_zero(state->block, h);
+  return status;
 }
 
 /*****************************************************************************/
@@ -537,7 +488,11 @@ TC_status TC_KBKDF_fixed_input(TC_bytes label_span, TC_bytes context_span, size_
       !tc_internal_span_valid(context, context_len))
     return TC_ERROR;
   /* [L]_32 is a bit count, so out_len must stay below 2^29 bytes. */
-  if (out_len == 0 || out_len > 0x1FFFFFFFu)
+#if SIZE_MAX > 0x1FFFFFFFu
+  if (out_len > 0x1FFFFFFFu)
+    return TC_ERROR;
+#endif
+  if (out_len == 0)
     return TC_ERROR;
   if (label_len > SIZE_MAX - 5u || context_len > SIZE_MAX - 5u - label_len)
     return TC_ERROR;

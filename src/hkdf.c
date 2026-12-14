@@ -57,7 +57,7 @@ typedef struct {
   size_t hash_len;
 } hkdf_state;
 
-/* T(i) = HMAC(PRK, T(i-1) || info || i); output = T(1) || T(2) || ...
+/* T(i) = HMAC(PRK, T(i-1) || info || i). Output = T(1) || T(2) || ...
  * PRK is keyed once into keyed, and each block continues from it. Exactly
  * output.capacity bytes are written. */
 static TC_status hkdf_expand(const tc_hash_algorithm_info* hash, const hkdf_state* state,
@@ -129,7 +129,7 @@ static TC_status hkdf_expand(const tc_hash_algorithm_info* hash, const hkdf_stat
     if (!hkdf_output_length_ok(DIGESTLEN, output.capacity) ||                                        \
         !hkdf_arguments(&in, output.data, output.capacity))                                          \
       return TC_ERROR;                                                                               \
-    /* Extract reads every input before expand writes output; scratch holds                        \
+    /* Extract reads every input before expand writes output. Scratch holds                        \
      * PRK until expand keys HMAC, then holds the previous T(i) block. */ \
     TC_status status = hkdf_extract(&tc_sha##N##_info, &ctx, &in, scratch);                          \
     if (status == TC_OK)                                                                             \
