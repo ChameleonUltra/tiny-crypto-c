@@ -38,15 +38,16 @@ REPLAYS = {
                    "wycheproof_rsa_pss_spki wycheproof_primality wycheproof_aead "
                    "wycheproof_keywrap wycheproof_hmac wycheproof_dynamic_cmac wycheproof_kmac "
                    "hkdf_wycheproof wycheproof_rsa_oaep_0_1024_2048 wycheproof_rsa_oaep_0_3072 "
-                   "wycheproof_rsa_oaep_0_4096 wycheproof_rsa_oaep_1_1024_2048"),
+                   "wycheproof_rsa_oaep_0_4096"),
     "x509": "x509_corpus x509_crl_corpus x509_path_corpus x509_pkits_corpus",
 }
 RSA_KEYGEN = "test_nist_dss_rsa_keygen_validation"
 SHARDS = {
-    RSA_KEYGEN: ("--rsa-keygen-shard", 32),
-    "test_wycheproof_primality_small": ("--shard", 8),
-    "test_wycheproof_rsa_oaep_1_3072": ("--shard", 8),
-    "test_wycheproof_rsa_oaep_1_4096": ("--shard", 12),
+    RSA_KEYGEN: ("--rsa-keygen-shard", 128),
+    "test_wycheproof_primality_small": ("--shard", 16),
+    "test_wycheproof_rsa_oaep_1_1024_2048": ("--shard", 8),
+    "test_wycheproof_rsa_oaep_1_3072": ("--shard", 24),
+    "test_wycheproof_rsa_oaep_1_4096": ("--shard", 32),
 }
 
 
@@ -103,7 +104,8 @@ def check_results(expected, report):
                          f"unexpected or duplicate: {sorted((completed - Counter(expected)))}")
 
 
-SANITIZER_JOBS = 8
+SANITIZER_JOBS = 16
+RELEASE_JOBS = 4
 GUARD_RESET = "test_null_guard_reset"
 GUARD_CHECK = "test_null_guard_coverage"
 
@@ -117,13 +119,12 @@ REPLAY_COSTS = {
     "test_rsa_oaep_decrypt_1_1024": 15,
     "test_rsa_oaep_decrypt_1_4096": 15,
     "test_wycheproof_rsa_oaep_0_3072": 19,
-    "test_wycheproof_rsa_oaep_1_1024_2048": 145,
     "test_rsa_oaep_decrypt_0_4096": 105,
     "test_wycheproof_primality": 100,
-    "test_wycheproof_primality_small_0": 45,
+    "test_wycheproof_primality_small_8": 45,
     "test_wycheproof_primality_small_3": 65,
-    "test_wycheproof_primality_small_4": 85,
-    "test_wycheproof_primality_small_6": 65,
+    "test_wycheproof_primality_small_4": 140,
+    "test_wycheproof_primality_small_14": 65,
     "test_config_rules": 14,
     "test_application_targets": 13,
     "test_heap_free_all_features": 16,
@@ -142,10 +143,11 @@ REPLAY_COSTS = {
     "test_nist_dss_ec_1": 25,
 }
 FAMILY_COSTS = {
-    RSA_KEYGEN + "_": 85,
-    "test_wycheproof_primality_small_": 16,
-    "test_wycheproof_rsa_oaep_1_4096_": 45,
-    "test_wycheproof_rsa_oaep_1_3072_": 30,
+    RSA_KEYGEN + "_": 25,
+    "test_wycheproof_primality_small_": 7,
+    "test_wycheproof_rsa_oaep_1_4096_": 16,
+    "test_wycheproof_rsa_oaep_1_3072_": 10,
+    "test_wycheproof_rsa_oaep_1_1024_2048_": 16,
     "test_des_cavp_mct-": 35,
     "test_rsa_pss_openssl": 45,
     "test_rsa_private_openssl_": 20,
@@ -158,33 +160,49 @@ def replay_cost(name):
     return next((cost for prefix, cost in FAMILY_COSTS.items() if name.startswith(prefix)), 1)
 
 
-def sanitizer_shard(names, index):
-    if not 1 <= index <= SANITIZER_JOBS:
-        raise ValueError(f"Invalid sanitizer shard {index}")
-    # Reserve equal RSA batches first. Spread the other expensive tests
-    # over the lightest runners, preserving CTest order within each job.
+def replay_shard(names, index, jobs=SANITIZER_JOBS):
+    if not 1 <= index <= jobs:
+        raise ValueError(f"Invalid replay shard {index}")
+    # Keep Unicode setup with its consumers. Each selector build occupies all four cores.
     unicode_tests = {"test_unicode_reference_data", "test_unicode_normalization", "test_unicode_oracle"}
     selected = set(unicode_tests) if index == 1 else set()
-    # Adjacent batches sample different offsets in the interleaved corpus.
-    # Giving a runner every eighth batch would repeatedly select the same offset.
-    per_job, remainder = divmod(SHARDS[RSA_KEYGEN][1], SANITIZER_JOBS)
-    if remainder:
-        raise ValueError("RSA validation batches must divide evenly among runners")
-    selected.update(f"{RSA_KEYGEN}_{i}" for i in range((index - 1) * per_job, index * per_job))
-    loads = [0] * SANITIZER_JOBS
-    others = (n for n in names if n not in unicode_tests and not n.startswith(RSA_KEYGEN + "_"))
+    loads = [0] * jobs
+    others = []
+    for name in names:
+        if name in unicode_tests:
+            continue
+        if name.startswith(RSA_KEYGEN + "_"):
+            # Seed each runner with adjacent offsets, then use the remaining batches
+            # to fill space around expensive, indivisible primality cases.
+            batch = int(name.rsplit("_", 1)[1])
+            if batch >= 4 * jobs:
+                others.append(name)
+                continue
+            runner = batch // 4
+        elif name.startswith("test_single_features_"):
+            runner = int(name.rsplit("_", 1)[1]) % jobs
+        else:
+            others.append(name)
+            continue
+        loads[runner] += replay_cost(name)
+        if runner == index - 1:
+            selected.add(name)
     for name in sorted(others, key=replay_cost, reverse=True):
-        runner = min(range(SANITIZER_JOBS), key=loads.__getitem__)
+        runner = min(range(jobs), key=loads.__getitem__)
         loads[runner] += replay_cost(name)
         if runner == index - 1:
             selected.add(name)
     return [name for name in names if name in selected]
 
 
-def shard_plan(registrations, expected, cache, index):
+def shard_plan(registrations, expected, cache, index, *, release=False):
     """Use CTest's one-based registration numbers after selector exclusions."""
     guards = {GUARD_RESET, GUARD_CHECK}
-    if "TINY_CRYPTO_SANITIZE:STRING=address,undefined" in cache:
+    if release:
+        if "TINY_CRYPTO_SANITIZE:STRING=" not in cache or guards.intersection(expected):
+            raise ValueError("Release shards require a plain build")
+        fixtures = ()
+    elif "TINY_CRYPTO_SANITIZE:STRING=address,undefined" in cache:
         if not guards <= expected:
             raise ValueError("ASan/UBSan shards require both null-guard fixtures")
         # Reset each runner's report and check coverage after merging all reports.
@@ -194,7 +212,9 @@ def shard_plan(registrations, expected, cache, index):
     else:
         raise ValueError("Unexpected sanitizer or fixture configuration")
     suite = [name for name in registrations if name in expected and name not in guards]
-    completed = sanitizer_shard(suite, index)
+    completed = replay_shard(suite, index, RELEASE_JOBS if release else SANITIZER_JOBS)
+    if not completed:
+        raise ValueError("Empty replay shard")
     selected = set(completed)
     if fixtures:
         selected.add(GUARD_RESET)
@@ -205,14 +225,14 @@ def shard_plan(registrations, expected, cache, index):
 def check_shards(reports):
     suite = reports[0]["suite"]
     if not suite or any(report["suite"] != suite for report in reports):
-        raise ValueError("Inconsistent sanitizer registrations")
+        raise ValueError("Inconsistent test registrations")
     completed = Counter(name for report in reports for name in report["completed"])
     if completed != Counter(suite):
-        raise ValueError("Missing, unexpected or repeated sanitizer tests")
+        raise ValueError("Missing, unexpected or repeated tests")
 
 
-def merge_shards(root, *, null_guard=True):
-    directories = [root.with_name(f"{root.name}-{i}") for i in range(1, SANITIZER_JOBS + 1)]
+def merge_shards(root, *, null_guard=True, jobs=SANITIZER_JOBS):
+    directories = [root.with_name(f"{root.name}-{i}") for i in range(1, jobs + 1)]
     reports = [json.loads((d / "results.json").read_text()) for d in directories]
     check_shards(reports)
     if not null_guard:
@@ -240,7 +260,7 @@ def main(ctest, build, *args):
     cache = (Path(build) / "CMakeCache.txt").read_text(encoding="utf-8").splitlines()
     tests = json.loads(listing)["tests"]
     expected = plan(tests, openssl="TINY_CRYPTO_TEST_OPENSSL:BOOL=ON" in cache)
-    shard = os.environ.get("TC_SANITIZER_SHARD")
+    shard = os.environ.get("TC_REPLAY_SHARD")
     registrations = [test["name"] for test in tests]
     # Sanitizer CI omits only the nested, uninstrumented Release build probes.
     if any(args[i:i + 2] == ("-E", "^test_single_features_") for i in range(len(args))):
@@ -251,7 +271,8 @@ def main(ctest, build, *args):
         registrations = [n for n in registrations if not n.startswith("test_single_features_")]
         expected = set(registrations)
     if shard:
-        selection, expected, results = shard_plan(registrations, expected, cache, int(shard))
+        release = "TINY_CRYPTO_SANITIZE:STRING=" in cache
+        selection, expected, results = shard_plan(registrations, expected, cache, int(shard), release=release)
         args = (*args, *selection)
     # Reject a filtered full run before spending time on the expensive groups.
     selected = json.loads(subprocess.check_output([*base, *args, "--show-only=json-v1"]))
@@ -271,6 +292,9 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--merge-sanitizers":
         total = merge_shards(Path(sys.argv[2]))
         print(f"Verified {total} sanitizer tests and combined null-guard coverage")
+    elif len(sys.argv) == 3 and sys.argv[1] == "--merge-release":
+        total = merge_shards(Path(sys.argv[2]), null_guard=False, jobs=RELEASE_JOBS)
+        print(f"Verified {total} release tests")
     elif len(sys.argv) == 3 and sys.argv[1] == "--merge-msan":
         total = merge_shards(Path(sys.argv[2]), null_guard=False)
         print(f"Verified {total} MemorySanitizer tests")

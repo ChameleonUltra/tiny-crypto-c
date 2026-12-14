@@ -51,14 +51,16 @@ class ReaderTests(unittest.TestCase):
     def test_oaep_shard_counts(self):
         vectors = Path(__file__).parent / "vectors" / "wycheproof" / "testvectors_v1"
         documents = [json.loads(path.read_bytes()) for path in vectors.glob("rsa_oaep_*_test.json")]
-        for bits in (3072, 4096):
-            _, workers = full_replay.SHARDS[f"test_wycheproof_rsa_oaep_1_{bits}"]
+        for sizes in ((1024, 2048), (3072,), (4096,)):
+            suffix = "_".join(map(str, sizes))
+            _, workers = full_replay.SHARDS[f"test_wycheproof_rsa_oaep_1_{suffix}"]
             totals = Counter()
             for index in range(workers):
-                expected = wycheproof.oaep_expected_counts(documents, [bits], (index, workers))
+                expected = wycheproof.oaep_expected_counts(documents, sizes, (index, workers))
                 self.assertTrue(expected)
                 totals.update(expected)
-            self.assertEqual(totals, wycheproof.OAEP_VERDICTS[bits])
+            self.assertEqual(totals, sum((Counter(wycheproof.OAEP_VERDICTS[bits])
+                                          for bits in sizes), Counter()))
         self.assertEqual(wycheproof.oaep_expected_counts(documents, [1024], None), {"valid": 60})
         # A lost unsupported case must also fail outside this worker's selection.
         unsupported = next(g for d in documents for g in d["testGroups"] if g["keySize"] == 8192)
