@@ -183,10 +183,8 @@ void TC_PIV_link_clear(TC_PIV_link* link);
 #endif
 #endif
 
-/* Accept a TWIC application version 01 with a sub-version other than 01
- * (Legacy) and 03 (NEXGEN) as TC_TWIC_LEGACY_CARD. TWIC Part 3 v4 Appendix
- * D.3 states that version 01 is backward compatible with the Legacy data
- * model and leaves the decision to the reader. Requires TC_ENABLE_TWIC. */
+/* Read an unrecognized TWIC version 01 sub-version using the Legacy data
+ * model (TWIC Part 3 Appendix D.3). Requires TC_ENABLE_TWIC. */
 #define TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE (1u << 0)
 
 /* Application property template of a selected application.
@@ -220,9 +218,9 @@ typedef struct {
  * and exactly one 06 01 00 are present, and at most one of 27 and 2E is
  * listed (Table 5). Unknown DOs inside the templates are skipped.
  *
- * Profiles: PIV version 01 00 is TC_PIV_CARD. TWIC version 01 01 is Legacy
- * and 01 03 is NEXGEN (TWIC Part 2 v5 4.1). Another TWIC sub-version is
- * UNSUPPORTED unless flags has TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE.
+ * Profiles: PIV version 01 00 is TC_PIV_CARD. TWIC version 01 01 is Legacy.
+ * TWIC versions 01 03 and 01 04 are NEXGEN (TWIC Part 2 v11 section 4).
+ * Another TWIC sub-version requires TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE.
  *
  * TC_TLV_ARGUMENT     NULL out, response with NULL data and a nonzero
  *                     length, an unknown application or flag, or out

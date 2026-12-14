@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Discovery, CCC, Key History, BIT group, Pairing Code and certificate
- * decode readers. Recorded bytes come from NIST SD 33 card 2 and the GSA
+ * decode readers. Recorded bytes come from NIST SD 33 cards and the GSA
  * ICAM test cards in tests/vectors/piv. */
 #include "munit.h"
 #include "test_util.h"
@@ -239,12 +239,16 @@ TC_TEST(discovery_twic)
   munit_assert_int(discovery_read(&value, TC_PIV_DISCOVERY_TWIC, &parsed), ==, TC_TLV_INVALID);
   value = discovery(NULL, 0x00, 0x00);
   munit_assert_int(discovery_read(&value, TC_PIV_DISCOVERY_TWIC, &parsed), ==, TC_TLV_INVALID);
-  /* The Legacy sub-version is a listed TWIC AID. Others are not. */
+  /* Legacy and NEXGEN V10 are listed TWIC AIDs (Part 2 v11 section 4). */
   uint8_t aid[sizeof twic_aid];
   memcpy(aid, twic_aid, sizeof aid);
   aid[10] = 0x01;
   value = discovery(aid, 0x00, 0x00);
   munit_assert_int(discovery_read(&value, TC_PIV_DISCOVERY_TWIC, &parsed), ==, TC_TLV_OK);
+  aid[10] = 0x04;
+  value = discovery(aid, 0x00, 0x00);
+  munit_assert_int(discovery_read(&value, TC_PIV_DISCOVERY_TWIC, &parsed), ==, TC_TLV_OK);
+  munit_assert_memory_equal(sizeof aid, parsed.aid.data, aid);
   aid[10] = 0x02;
   value = discovery(aid, 0x00, 0x00);
   munit_assert_int(discovery_read(&value, TC_PIV_DISCOVERY_TWIC, &parsed), ==, TC_TLV_INVALID);
@@ -521,26 +525,55 @@ static void url_make(char* out, size_t capacity, const char* host, char digit)
 
 TC_TEST(key_history_recorded)
 {
-  static const uint8_t card2[] = {0x53, 0x08, 0xc1, 0x01, 0x01, 0xc2, 0x01, 0x00, 0xfe, 0x00};
-  TC_PIV_key_history parsed;
-  memset(&parsed, 0xa5, sizeof parsed);
-  munit_assert_int(
-      TC_PIV_key_history_read((TC_bytes){card2, sizeof card2}, TC_PIV_CONTAINER, &parsed), ==,
-      TC_TLV_OK);
-  munit_assert_uint8(parsed.on_card, ==, 1);
-  munit_assert_uint8(parsed.off_card, ==, 0);
-  munit_assert_null(parsed.url.data);
-  munit_assert_size(parsed.url.length, ==, 0);
-
-  object card3 = {{0}, 0};
-  card3.length = vector_read("sd33/card03/key_history_5FC10C.bin", card3.bytes, sizeof card3.bytes);
-  munit_assert_int(TC_PIV_key_history_read(span(&card3), TC_PIV_CONTAINER, &parsed), ==, TC_TLV_OK);
-  munit_assert_uint8(parsed.on_card, ==, 7);
-  munit_assert_uint8(parsed.off_card, ==, 2);
-  munit_assert_size(parsed.url.length, ==, 87);
-  munit_assert_memory_equal(24, parsed.url.data, "http://smime2.nist.gov/8");
-  munit_assert_int(TC_PIV_key_history_read(span(&card3), TC_PIV_CONTENTS, &parsed), ==,
-                   TC_TLV_INVALID);
+  static const char prefix[] = "http://smime2.nist.gov/";
+  static const struct {
+    const char* file;
+    uint8_t on_card, off_card;
+    char hash_initial;
+  } captures[] = {
+      {"sd33/card01/key_history_5FC10C.bin", 1, 0, 0},
+      {"sd33/card02/key_history_5FC10C.bin", 4, 0, 0},
+      {"sd33/card03/key_history_5FC10C.bin", 7, 2, '8'},
+      {"sd33/card04/key_history_5FC10C.bin", 0, 6, '1'},
+      {"sd33/card05/key_history_5FC10C.bin", 20, 0, 'C'},
+      {"sd33/card05/key_history_5FC10C_contactless.bin", 2, 4, '5'},
+      {"sd33/card06/key_history_5FC10C.bin", 2, 4, '5'},
+      {"sd33/card06/key_history_5FC10C_contactless.bin", 1, 0, 0},
+      {"sd33/card07/key_history_5FC10C.bin", 1, 0, 0},
+      {"sd33/card07/key_history_5FC10C_contactless.bin", 3, 4, '3'},
+      {"sd33/card08/key_history_5FC10C.bin", 3, 4, '3'},
+      {"sd33/card08/key_history_5FC10C_contactless.bin", 5, 2, 'E'},
+      {"sd33/card09/key_history_5FC10C.bin", 5, 2, 'E'},
+      {"sd33/card09/key_history_5FC10C_contactless.bin", 0, 0, 0},
+      {"sd33/card10/key_history_5FC10C.bin", 0, 0, 0},
+  };
+  object input = {{0}, 0};
+  for (size_t i = 0; i < sizeof captures / sizeof *captures; ++i) {
+    input.length = vector_read(captures[i].file, input.bytes, sizeof input.bytes);
+    TC_PIV_key_history parsed;
+    memset(&parsed, 0xa5, sizeof parsed);
+    munit_assert_int(TC_PIV_key_history_read(span(&input), TC_PIV_CONTAINER, &parsed), ==,
+                     TC_TLV_OK);
+    munit_assert_uint8(parsed.on_card, ==, captures[i].on_card);
+    munit_assert_uint8(parsed.off_card, ==, captures[i].off_card);
+    if (captures[i].hash_initial) {
+      munit_assert_ptr_equal(parsed.url.data, input.bytes + 10);
+      munit_assert_size(parsed.url.length, ==, 87);
+      munit_assert_memory_equal(sizeof prefix - 1, parsed.url.data, prefix);
+      munit_assert_uint8(parsed.url.data[sizeof prefix - 1], ==, (uint8_t)captures[i].hash_initial);
+    } else {
+      munit_assert_null(parsed.url.data);
+      munit_assert_size(parsed.url.length, ==, 0);
+    }
+    const TC_PIV_key_history before = parsed;
+    munit_assert_int(TC_PIV_key_history_read(span(&input), TC_PIV_CONTENTS, &parsed), ==,
+                     TC_TLV_INVALID);
+    key_history_same(&parsed, &before);
+    --input.length;
+    munit_assert_int(TC_PIV_key_history_read(span(&input), TC_PIV_CONTAINER, &parsed), ==,
+                     TC_TLV_MORE);
+    key_history_same(&parsed, &before);
+  }
   return MUNIT_OK;
 }
 

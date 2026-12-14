@@ -7,6 +7,29 @@
 #include "test_util.h"
 #include <string.h>
 
+/* Appendix A of the Federal PKI CITE guide. Every supported policy must
+ * match exactly one namespace, even under the TWIC-compatible PIV profile. */
+static void select_policy(uint8_t* encoded, size_t length, TC_PIV_oid_profile profile)
+{
+  if (length != 10 || encoded[6] != 2)
+    return;
+  static const uint8_t pairs[][2] = {{6, 8},   {8, 10},  {13, 11}, {17, 13}, {39, 86}, {18, 78},
+                                     {19, 79}, {20, 80}, {45, 83}, {46, 84}, {47, 85}};
+  for (size_t i = 0; i < sizeof pairs / sizeof pairs[0]; ++i) {
+    if (pairs[i][0] != encoded[9])
+      continue;
+    const TC_bytes oid = {encoded, length};
+    encoded[8] = TC_PIV_CITE_TEST_OIDS ? 3 : 48;
+    encoded[9] = pairs[i][!TC_PIV_CITE_TEST_OIDS];
+    munit_assert_int(TC_PIV_oid_identify(oid, profile), ==, TC_PIV_OID_UNKNOWN);
+    munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_TWIC_COMPATIBLE), ==, TC_PIV_OID_UNKNOWN);
+    encoded[8] = TC_PIV_CITE_TEST_OIDS ? 48 : 3;
+    encoded[9] = pairs[i][TC_PIV_CITE_TEST_OIDS];
+    return;
+  }
+  munit_error("missing policy pair");
+}
+
 TC_TEST(identifiers)
 {
   static const struct {
@@ -36,6 +59,8 @@ TC_TEST(identifiers)
       const size_t root = root_lengths[twic], length = root + cases[i].length;
       memcpy(encoded, roots[twic], root);
       memcpy(encoded + root, cases[i].suffix, cases[i].length);
+      if (!twic && cases[i].piv)
+        select_policy(encoded, length, TC_PIV_OIDS_ONLY);
       const TC_bytes oid = {encoded, length};
       munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_ONLY), ==,
                        !twic && cases[i].piv ? cases[i].kind : TC_PIV_OID_UNKNOWN);
@@ -70,7 +95,8 @@ TC_TEST(identifiers)
 /* The static content-signing policy OID span matches and identifies cleanly. */
 TC_TEST(contents)
 {
-  static const uint8_t content_signing_policy[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 2, 1, 3, 39};
+  uint8_t content_signing_policy[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 2, 1, 3, 39};
+  select_policy(content_signing_policy, sizeof content_signing_policy, TC_PIV_OIDS_ONLY);
   const TC_bytes* oid = tc_piv_content_signing_policy_oid();
   munit_assert_not_null(oid);
   munit_assert_size(oid->length, ==, sizeof content_signing_policy);
@@ -116,6 +142,7 @@ TC_TEST(pivi_and_civ)
     const size_t length = sizeof piv_root + pivi_cases[i].length;
     memcpy(encoded, piv_root, sizeof piv_root);
     memcpy(encoded + sizeof piv_root, pivi_cases[i].suffix, pivi_cases[i].length);
+    select_policy(encoded, length, TC_PIV_OIDS_PIVI);
     const TC_bytes oid = {encoded, length};
     munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_PIVI), ==, pivi_cases[i].kind);
     munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_ONLY), ==, TC_PIV_OID_UNKNOWN);

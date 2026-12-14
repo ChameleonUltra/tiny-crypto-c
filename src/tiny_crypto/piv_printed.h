@@ -52,7 +52,10 @@ TC_TLV_result TC_PIV_printed_read(TC_bytes input, TC_PIV_printed_encoding encodi
                                   TC_PIV_printed_profile profile, TC_PIV_printed* out);
 #endif
 
-#if TC_ENABLE_PIV_OBJECTS
+#define TC_PIV_HAS_PRINTED_EXPIRATION                                                              \
+  (TC_ENABLE_PIV_OBJECTS ||                                                                        \
+   (TC_PIV_EXPOSE_PRINTED && TC_ENABLE_PIV_CHUID && TC_X509_TIME_SELECTED(COMPARE)))
+#if TC_PIV_HAS_PRINTED_EXPIRATION
 /* Require the printed expiration date to equal the authenticated CHUID
  * expiration (8 bytes, YYYYMMDD) and at to fall on or before the last second
  * of that day in UTC. printed, chuid_expiration and at are borrowed for the

@@ -81,6 +81,27 @@ TC_TLV_result tc_piv_card_authentication_eku(TC_bytes encoded, TC_PIV_card_profi
   return TC_TLV_OK;
 }
 
+TC_TLV_result tc_piv_certificate_identifiers_read(TC_bytes san, TC_PIV_card_profile profile,
+                                                  int authentication, int twic_reader,
+                                                  TC_bytes card_guid, const TC_TLV_limits* limits,
+                                                  TC_TLV_frames frames, size_t* work,
+                                                  TC_PIV_card_identifiers* out)
+{
+#if TC_PIV_NEEDS_TWIC_IDENTIFIERS
+  if (twic_reader || profile == TC_TWIC_LEGACY_CARD || profile == TC_TWIC_NEXGEN_CARD) {
+    if (authentication)
+      return TC_TWIC_authentication_identifiers_read(san, card_guid, limits, frames, work, out);
+    return TC_TWIC_card_identifiers_read(san, profile, limits, frames, work, out);
+  }
+#else
+  (void)twic_reader;
+#endif
+  if (authentication)
+    return tc_piv_authentication_identifiers_read_profile(san, profile, card_guid, limits, frames,
+                                                          work, out);
+  return TC_PIV_card_identifiers_read(san, profile, limits, frames, work, out);
+}
+
 #if TC_ENABLE_PIV_CERTIFICATE_IDENTITY
 enum { PIV_AUTHENTICATION = 0x9a, CARD_AUTHENTICATION = 0x9e, CARD_GUID_BYTES = 16 };
 
@@ -103,25 +124,6 @@ certificate_identity_storage(const TC_PIV_certificate_identity_request* request,
   tc_pki_storage_plan_input_span(&plan, request->certificate);
   tc_pki_storage_plan_input_span(&plan, request->card_guid);
   return tc_pki_storage_plan_finish(&plan, work);
-}
-
-static TC_TLV_result certificate_identifiers(TC_bytes san,
-                                             const TC_PIV_certificate_identity_request* request,
-                                             const TC_TLV_limits* limits, TC_TLV_frames frames,
-                                             size_t* work, TC_PIV_card_identifiers* out)
-{
-#if TC_PIV_NEEDS_TWIC_IDENTIFIERS
-  if (request->profile == TC_TWIC_LEGACY_CARD || request->profile == TC_TWIC_NEXGEN_CARD) {
-    if (request->key_reference == PIV_AUTHENTICATION)
-      return TC_TWIC_authentication_identifiers_read(san, request->card_guid, limits, frames, work,
-                                                     out);
-    return TC_TWIC_card_identifiers_read(san, request->profile, limits, frames, work, out);
-  }
-#endif
-  if (request->key_reference == PIV_AUTHENTICATION)
-    return tc_piv_authentication_identifiers_read_profile(san, request->profile, request->card_guid,
-                                                          limits, frames, work, out);
-  return TC_PIV_card_identifiers_read(san, request->profile, limits, frames, work, out);
 }
 
 TC_TLV_result TC_PIV_certificate_identity_read(const TC_PIV_certificate_identity_request* request,
@@ -180,8 +182,9 @@ TC_TLV_result TC_PIV_certificate_identity_read(const TC_PIV_certificate_identity
     if (status != TC_TLV_OK)
       return status;
   }
-  status = certificate_identifiers(fields.san, request, limits, workspace->frames, work,
-                                   &identity.identifiers);
+  status = tc_piv_certificate_identifiers_read(
+      fields.san, request->profile, request->key_reference == PIV_AUTHENTICATION, 0,
+      request->card_guid, limits, workspace->frames, work, &identity.identifiers);
   if (status != TC_TLV_OK)
     return status;
   identity.not_after = certificate.not_after;

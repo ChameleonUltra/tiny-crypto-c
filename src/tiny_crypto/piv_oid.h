@@ -5,7 +5,7 @@
  * Standards: FIPS 201-3, TWIC Part 2 v5/v11 section 6, FPKI Common Policy
  * v2.13 section 1.2, FPKI PIV-I Certificate and CRL Profiles v1.3, CertiPath
  * Object Identifiers Arc v4.0.
- * Configuration: TC_ENABLE_PIV_OIDS.
+ * Configuration: TC_ENABLE_PIV_OIDS, TC_PIV_CITE_TEST_OIDS.
  * Limitations: unlisted aliases classify as unknown.
  * Contracts: docs/api.md. */
 #ifndef TINY_CRYPTO_PIV_OID_H_
@@ -15,7 +15,11 @@
 extern "C" {
 #endif
 
-/* OID acceptance profile:
+/* TC_PIV_CITE_TEST_OIDS selects the CITE Appendix A equivalents of the
+ * Federal PIV and PIV-I certificate policies below. EKUs, CMS content,
+ * names and the TWIC and CIV namespaces retain their assigned OIDs.
+ *
+ * OID acceptance profile:
  * - TC_PIV_OIDS_ONLY accepts Federal PIV identifiers under 2.16.840.1.101.3.
  * - TC_PIV_OIDS_TWIC_COMPATIBLE (requires TC_ENABLE_TWIC or the TWIC certificate
  *   identity selector) also accepts the

@@ -11,11 +11,6 @@
 
 static const TC_TLV_limits limits = {SIZE_MAX, SIZE_MAX, 8, 1};
 
-static int equals(TC_bytes span, const uint8_t* bytes, size_t length)
-{
-  return span.length == length && memcmp(span.data, bytes, length) == 0;
-}
-
 static TC_TLV_result public_key(TC_bytes encoded, TC_PIV_CVC* cvc)
 {
   TC_EC_curve curve;
@@ -54,13 +49,14 @@ static TC_TLV_result signature(TC_bytes encoded, TC_PIV_CVC* cvc)
   cvc->signature_algorithm = decoded.algorithm;
   cvc->signature = decoded.key;
   if (cvc->role == TC_PIV_CVC_INTERMEDIATE) {
-    if (!equals(cvc->signature_algorithm.oid, sha256_rsa, sizeof sha256_rsa))
+    if (!tc_pki_equal(cvc->signature_algorithm.oid, (TC_bytes){sha256_rsa, sizeof sha256_rsa}))
       return TC_TLV_UNSUPPORTED;
     return tc_der_null(cvc->signature_algorithm.parameters) == TC_TLV_OK ? TC_TLV_OK
                                                                          : TC_TLV_INVALID;
   }
-  if (!equals(cvc->signature_algorithm.oid, cvc->key_bits == 256 ? sha256_ecdsa : sha384_ecdsa,
-              sizeof sha256_ecdsa))
+  const TC_bytes expected = cvc->key_bits == 256 ? (TC_bytes){sha256_ecdsa, sizeof sha256_ecdsa}
+                                                 : (TC_bytes){sha384_ecdsa, sizeof sha384_ecdsa};
+  if (!tc_pki_equal(cvc->signature_algorithm.oid, expected))
     return TC_TLV_UNSUPPORTED;
   if (cvc->signature_algorithm.parameters.length)
     return TC_TLV_INVALID;

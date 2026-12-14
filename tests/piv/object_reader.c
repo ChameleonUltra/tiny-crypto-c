@@ -63,13 +63,20 @@ int main(int argc, char** argv)
     size_t work = (size_t)size * 8u + 4096u;
     result = TC_CMS_signed_data_read((TC_bytes){buf, (size_t)size}, &policy, &limits,
                                      (TC_TLV_frames){frames, 24}, &work, &signed_data);
-    free(buf);
     if (result != TC_TLV_OK) {
+      free(buf);
       fprintf(stderr, "%s: %d\n", argv[2], result);
       return 1;
     }
     printf("certificates=%zu\nsigners=%zu\n", signed_data.certificates.length,
            signed_data.signers.length);
+    if (signed_data.has_content) {
+      field("content_type", signed_data.content_type);
+      field("content", signed_data.content);
+    }
+    if (signed_data.certificates.length)
+      field("certificate_set", signed_data.certificates);
+    free(buf);
     return 0;
   }
   file = fopen(argv[argc - 1], "rb");
@@ -138,6 +145,12 @@ int main(int argc, char** argv)
         return 1;
       }
       printf("type=%d\nbits=%u\n", (int)key.type, key.bits);
+      printf("kind=%s\n", key.type == TC_KEY_RSA       ? "rsa"
+                          : key.type == TC_KEY_EC      ? "ec"
+                          : key.type == TC_KEY_UNKNOWN ? "unknown"
+                                                       : "other");
+      field("oid", key.algorithm.oid);
+      field("key", key.key);
       field("modulus", key.modulus);
       field("exponent", key.exponent);
       return 0;

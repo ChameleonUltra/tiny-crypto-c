@@ -14,7 +14,7 @@ typedef struct {
 const tc_piv_certificate_rules* tc_piv_certificate_rules_get(TC_PIV_certificate_profile profile);
 TC_TLV_result tc_piv_certificate_read(TC_bytes input, TC_PIV_certificate_profile profile,
                                       size_t max_certificate_bytes, TC_PIV_certificate* out);
-#if TC_ENABLE_PIV_CARD_CHECK
+#if TC_PIV_NEEDS_CARD_CRL_TARGETS
 TC_TLV_result tc_piv_certificate_decode(TC_bytes container, TC_PIV_certificate_profile profile,
                                         size_t max_certificate_bytes, TC_GZIP_workspace* gzip,
                                         size_t* work, TC_buffer der, TC_PIV_certificate* out);

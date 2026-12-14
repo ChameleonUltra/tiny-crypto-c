@@ -39,7 +39,7 @@ TC_TEST(containers)
     ++records;
   }
   munit_assert_int(ferror(stdin), ==, 0);
-  munit_assert_size(records, >, 0);
+  tc_test_report_records(records);
   printf("%zu certificate-container records checked\n", records);
   return MUNIT_OK;
 }

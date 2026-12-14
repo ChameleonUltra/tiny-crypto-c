@@ -13,38 +13,42 @@
 #include <tiny_crypto/common.hpp>
 #include <tiny_crypto/piv_catalog.h>
 #include <tiny_crypto/piv_command.hpp>
-#if TC_PIV_NEEDS_INVENTORY
+#if TC_PIV_HAS_CATALOG
 
 namespace tiny_crypto {
 
 typedef ::TC_PIV_access piv_access;
 typedef ::TC_PIV_requirement piv_requirement;
 typedef ::TC_PIV_object_kind piv_object_kind;
-typedef ::TC_PIV_object_state piv_object_state;
 typedef ::TC_PIV_object_info piv_object_info;
-typedef ::TC_PIV_object piv_object;
-typedef ::TC_PIV_inventory_plan piv_inventory_plan;
 
 /* TC_PIV_catalog_count. */
-TC_CPP_NODISCARD inline size_t piv_catalog_count(piv_application_id application,
+TC_CPP_NODISCARD inline size_t piv_catalog_count(::TC_PIV_application_id application,
                                                  TC_PIV_card_profile profile) noexcept
 {
   return ::TC_PIV_catalog_count(application, profile);
 }
 
 /* TC_PIV_catalog_at. The entry lives for the program. */
-TC_CPP_NODISCARD inline const piv_object_info*
-piv_catalog_at(piv_application_id application, TC_PIV_card_profile profile, size_t index) noexcept
+TC_CPP_NODISCARD inline const piv_object_info* piv_catalog_at(::TC_PIV_application_id application,
+                                                              TC_PIV_card_profile profile,
+                                                              size_t index) noexcept
 {
   return ::TC_PIV_catalog_at(application, profile, index);
 }
 
 /* TC_PIV_catalog_find. */
-TC_CPP_NODISCARD inline const piv_object_info*
-piv_catalog_find(piv_application_id application, TC_PIV_card_profile profile, bytes tag) noexcept
+TC_CPP_NODISCARD inline const piv_object_info* piv_catalog_find(::TC_PIV_application_id application,
+                                                                TC_PIV_card_profile profile,
+                                                                bytes tag) noexcept
 {
   return ::TC_PIV_catalog_find(application, profile, tag);
 }
+
+#if TC_PIV_NEEDS_INVENTORY
+typedef ::TC_PIV_object_state piv_object_state;
+typedef ::TC_PIV_object piv_object;
+typedef ::TC_PIV_inventory_plan piv_inventory_plan;
 
 // An inventory over a caller object array. The destructor calls
 // TC_PIV_inventory_clear, which wipes the pool bytes the objects use, so the
@@ -103,6 +107,7 @@ public:
     return &inventory_;
   }
 };
+#endif
 
 } // namespace tiny_crypto
 #endif

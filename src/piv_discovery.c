@@ -36,7 +36,7 @@ static int piv_policy(uint8_t policy, uint8_t preference)
   /* The second byte is RFU (00) unless the Global PIN is enabled. */
   if (policy & TC_PIV_POLICY_GLOBAL_PIN)
     return preference == TC_PIV_PREFERENCE_PIV_PIN || preference == TC_PIV_PREFERENCE_GLOBAL_PIN;
-  return preference == 0;
+  return preference == TC_PIV_PREFERENCE_NONE;
 }
 
 static int piv_aid(TC_bytes aid)
@@ -121,7 +121,7 @@ uint8_t TC_PIV_discovery_pin_reference(const TC_PIV_discovery* discovery)
    * PINs satisfy the ACRs. Part 1 Table 4: 00 Global PIN, 80 PIV PIN. */
   if (discovery && (discovery->policy & TC_PIV_POLICY_GLOBAL_PIN) &&
       discovery->preference == TC_PIV_PREFERENCE_GLOBAL_PIN)
-    return 0x00;
-  return 0x80;
+    return TC_PIV_REFERENCE_GLOBAL;
+  return TC_PIV_REFERENCE_PIV;
 }
 #endif

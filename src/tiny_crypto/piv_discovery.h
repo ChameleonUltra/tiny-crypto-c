@@ -29,8 +29,14 @@ typedef enum { TC_PIV_DISCOVERY_PIV, TC_PIV_DISCOVERY_TWIC } TC_PIV_discovery_pr
 #define TC_PIV_POLICY_VCI 0x08u                 /* bit 4: the VCI is implemented */
 #define TC_PIV_POLICY_VCI_WITHOUT_PAIRING 0x04u /* bit 3: the VCI needs no pairing code */
 
-/* Second policy byte values when the Global PIN is enabled. */
-enum { TC_PIV_PREFERENCE_PIV_PIN = 0x10, TC_PIV_PREFERENCE_GLOBAL_PIN = 0x20 };
+/* Second policy byte. A zero byte carries no preference. */
+enum {
+  TC_PIV_PREFERENCE_NONE = 0,
+  TC_PIV_PREFERENCE_PIV_PIN = 0x10,
+  TC_PIV_PREFERENCE_GLOBAL_PIN = 0x20
+};
+/* PIV key references (SP 800-73-5 Part 1, Table 4). */
+enum { TC_PIV_REFERENCE_GLOBAL = 0x00, TC_PIV_REFERENCE_PIV = 0x80 };
 
 typedef struct {
   TC_bytes aid;       /* the 11-byte 4F value, borrowed */

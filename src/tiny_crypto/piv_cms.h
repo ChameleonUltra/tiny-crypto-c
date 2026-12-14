@@ -44,9 +44,10 @@ typedef struct {
  * type attributes, the signer's digest listed in digestAlgorithms and, except
  * SECURITY, a pivSigner-DN attribute. policy selects the envelope and
  * attribute encodings and the attribute handling. attribute_oids must be
- * TC_CMS_ATTRIBUTE_OIDS_PIV or TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC and also
- * selects the content-type identifiers. PIV_TWIC accepts either identifier of
- * each TWIC Part 2 v5 section 6 pair when TC_ENABLE_TWIC or TC_PIV_CMS_TWIC_OIDS is set.
+ * TC_CMS_ATTRIBUTE_OIDS_PIV or TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC. PIV_TWIC also
+ * accepts the TWIC FASC-N attribute from TWIC Part 2 v5 and v11 section 6 when
+ * TC_ENABLE_TWIC or TC_PIV_CMS_TWIC_OIDS is set. Both policies use the PIV
+ * content-type identifiers for CHUID and biometric objects.
  * - out holds borrowed views, including the optional encoded certificate.
  *   Validate that certificate with TC_X509_read. A biometric signature
  *   without a certificate requires the CHUID signing key.

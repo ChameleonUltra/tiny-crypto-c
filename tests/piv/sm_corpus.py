@@ -308,7 +308,7 @@ def main():
                    echo=False)
         for reader in args.ec_reader:
             public = "04" + op["ephemeral_public_key_x"] + op["ephemeral_public_key_y"]
-            run_reader([str(reader), "--capture", bits,
+            run_reader([str(reader), "--capture", f"secp{bits}r1",
                                      op["ephemeral_private_key_d"], public,
                                      op["cvc"]["public_key_raw_hex"], op["shared_secret_Z"]],
                        echo=False)
