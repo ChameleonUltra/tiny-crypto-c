@@ -90,11 +90,19 @@ and [examples](docs/examples.md). For a card reader,
 
 ## Test coverage
 
-The checkout includes **6,158 files (184.5 MiB)** of offline test data and supporting material.
-Wycheproof alone contributes **53,148 cases**. Test data stays outside the installed library.
+The full native suite checks **116,662 NIST vector cases** and **32,681 Wycheproof cases**.
+For example, AES-GCM tests cover 23,625 encryption records and 23,625 decryption
+records from NIST. The credential tests include 421 certificate path cases from
+Limbo and BetterTLS, 55 ICAM card inventories and 32 recorded TWIC test cards.
 
-Run `make test` for the fast native suite or `make test-full` for the full native suite with
-OpenSSL comparisons. See [corpus coverage](docs/verification.md#corpus-size),
+The full build selects **2,630 C cases** across build configurations. The C++
+suite runs **244 test cases**. Rust runs **1,667 tests** with all features
+and extended tests enabled. The installed Python client replays **10,133** of
+the Wycheproof cases. Python, .NET and Rust also test the native library under
+four build profiles each.
+
+Run `make test` for quick feedback or `make test-full` for the full native suite
+with OpenSSL comparisons. See [test counts by suite and algorithm](docs/verification.md#test-counts),
 [host and hardware tests](docs/testing.md) and [Rust tests](docs/rust-testing.md).
 
 ## Versioning

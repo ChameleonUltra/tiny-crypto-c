@@ -59,4 +59,4 @@ Check [config.h](../src/tiny_crypto/config.h) for defaults and dependencies.
 ## Verification
 
 Use [host checks](testing.md), [Rust tests](rust-testing.md) and [TWIC replay](twic-replay.md)
-to exercise the [documented corpus](verification.md#corpus-size).
+to exercise the [test cases by suite and algorithm](verification.md#test-counts).

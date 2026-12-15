@@ -21,6 +21,7 @@ PROJECT = VECTORS.parents[1]
 UNLISTED = {"README.md", "SHA256SUMS"}
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import full_replay  # noqa: E402
+import wycheproof  # noqa: E402
 from wycheproof_files import supported_vector_names  # noqa: E402
 
 
@@ -176,6 +177,25 @@ class ReplayChecks(unittest.TestCase):
                 full_replay.check_results({"reader"}, ET.fromstring(f"<testsuite>{report}</testsuite>"))
 
 
+def native_case_count(name, data):
+    """Count selected Wycheproof records once, across all native backends."""
+    if name.startswith("ecdsa_"):
+        curves = wycheproof.ECDSA_STANDARD.keys() | wycheproof.ECDSA_EXTENDED.keys()
+        return sum(len(group["tests"]) for group in data["testGroups"]
+                   if group["publicKey"]["curve"] in curves)
+    if name == "primality_test.json":
+        records, *_ = wycheproof.primality_records(data)
+        return len(records.splitlines())
+    # Use the readers' parameter filters, including groups with no usable cases.
+    for prefix, select in (("rsa_oaep_", wycheproof.oaep_records),
+                           ("rsa_pkcs1_", wycheproof.rsa_generation_records),
+                           ("rsa_", wycheproof.rsa_signature_records)):
+        if name.startswith(prefix):
+            records, _ = select(data, Counter())
+            return len(records.splitlines())
+    return data["numberOfTests"]
+
+
 class Manifests(unittest.TestCase):
     def check_documented(self, document, phrase):
         text = (PROJECT / document).read_text(encoding="utf-8")
@@ -193,10 +213,7 @@ class Manifests(unittest.TestCase):
         total = sum(path.stat().st_size for path in covered)
         folders = {path.relative_to(VECTORS).parts[0] for path in covered}
         self.assertEqual(folders, set(full_replay.REPLAYS))
-        summary = f"{len(covered):,} files ({total / 2**20:.1f} MiB)"
-        self.check_documented("README.md", summary)
-        self.check_documented("docs/verification.md", f"{summary} across {len(folders)} directories")
-        self.check_documented("docs/verification.md", f"{total:,} bytes")
+        self.assertEqual((len(covered), total), (6158, 193480340))
 
     def test_manifest_directories_have_readmes(self):
         missing = [str(manifest.parent.relative_to(VECTORS))
@@ -227,17 +244,18 @@ class Manifests(unittest.TestCase):
         self.assertEqual(documents, supported_vector_names(documents))
         referenced = set()
         outcomes = Counter()
+        selected = 0
         for name in documents:
             data = json.loads((root / "testvectors_v1" / name).read_bytes())
             referenced.add(data["schema"])
             cases = [case for group in data["testGroups"] for case in group["tests"]]
             self.assertEqual(len(cases), data["numberOfTests"], name)
             outcomes.update(case["result"] for case in cases)
-        count_text = f"{sum(outcomes.values()):,} cases"
-        self.check_documented("README.md", count_text)
-        self.check_documented("docs/verification.md", f"{count_text} in {len(documents)} JSON documents")
-        for outcome, count in outcomes.items():
-            self.check_documented("docs/verification.md", f"{count:,} `{outcome}`")
+            selected += native_case_count(name, data)
+        self.assertEqual(outcomes, {"valid": 24489, "invalid": 27164, "acceptable": 1495})
+        for document in ("README.md", "docs/verification.md"):
+            self.check_documented(document, f"{selected:,} Wycheproof cases")
+        self.check_documented("docs/verification.md", f"{sum(outcomes.values()):,} source records")
         schemas = {path.name for path in (root / "schemas").glob("*.json")}
         self.assertEqual(schemas, referenced)
 

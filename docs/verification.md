@@ -8,25 +8,124 @@
 checked-in `SHA256SUMS` manifests. The tables list the suites that exercise those vectors and the
 checks run in CI. [Run the tests locally](testing.md)
 
-## Corpus size
+## Test counts
 
-The SHA-256 manifests cover **6,158 files (184.5 MiB) across 18 directories** under
-`tests/vectors/`. The total of **193,480,340 bytes** counts each listed path once, including
-schemas, licenses, and reference data. It excludes the manifests and directory READMEs.
-The installed library and Git source archives exclude the corpus.
+One CTest entry can run thousands of vectors. For example, the three DRBG tests
+check 11,520 trials. The figures below count each selected vector once within
+its suite, including expected rejections. Running the same input on another
+backend, operating system or language exercises another implementation of the
+same case. Keep those counts separate.
 
-Files and test cases measure different things. One file can hold hundreds of cases, and one
-card replay can use several files. For example:
+### Tests by language
 
+These counts use the 3.0.0 source. On macOS with OpenSSL 3 and the AVR tools
+installed, the default Release build lists **435** fast CTest entries.
+The full Release build lists **749** entries, including 281 extended entries.
+The set depends on the platform, tools and build options.
+
+- **C.** The full build registers 312 µnit runs. Their parameters and fixture
+  selections give **2,630 cases** after profile exclusions. This count includes
+  repeated tests under different build configurations.
+- **C++.** 52 doctest executables run **244 cases**. The native suite also has
+  21 CTest entries named for examples, including eight µnit and two doctest entries.
+- **Rust.** The all-feature workspace runs **1,667 tests**. These comprise
+  15 unit tests, 1,584 integration tests and 68 documentation tests. The
+  [extended command](rust-testing.md#run-the-extended-tests) includes 139 of
+  the integration tests that the regular run leaves out.
+- **Python, Rust FFI and .NET.** The [installed library matrix](ffi.md#interop-examples)
+  runs each client against four profiles (enabled, disabled, card and full),
+  giving **12 client runs** per platform. The full profile exercises 85 Python
+  check functions, 76 Rust FFI check functions and 83 .NET check methods.
+  The Rust FFI client also runs 21 documentation tests separately from the
+  Cargo workspace.
+- **Python vector replay.** With `python3 tests/ffi/matrix.py --full`, the installed
+  Python client checks **10,133** of the native Wycheproof cases. These comprise
+  419 key wraps, 1,108 authenticated encryption cases, 5,090 RSA signatures and
+  3,516 fixed-width ECDSA signatures.
+
+Use `ctest --test-dir BUILD -N` to list registrations in your build. Add
+`-LE extended` for the fast selection. Run with `-V` to see the individual
+µnit and doctest summaries. For the complete native replay, use
+[`make test-full`](testing.md).
+
+### NIST vectors
+
+The following suites check **116,662 NIST vector cases**. The count includes
+115,238 cases from the Cryptographic Algorithm Validation Program (CAVP) and
+1,424 from the Automated Cryptographic Validation Protocol (ACVP).
+
+| CAVP suite                                                  |  Cases | What the tests check                                                                                 |
+| ----------------------------------------------------------- | -----: | ---------------------------------------------------------------------------------------------------- |
+| [AES](../tests/vectors/aes/cavp/README.md)                  | 65,520 | 8,214 ECB, CBC and OFB records, 47,250 GCM, 2,880 CCM, 1,176 CMAC and 6,000 KW/KWP                   |
+| [Triple DES](../tests/vectors/des/README.md)                | 10,992 | 10,200 mode cases and 792 CMAC records, including 72 malformed key bundles caught by the reader      |
+| [SHA and HMAC](../tests/vectors/hash/README.md)             |  2,976 | 901 messages, 500 Monte Carlo checkpoints and 1,575 HMAC cases                                       |
+| [Key-based derivation](../tests/vectors/kdf/cavp/README.md) | 20,000 | 4,800 counter, 10,000 feedback and 5,200 double-pipeline cases                                       |
+| [Random bit generators](../tests/drbg/cavp.c)               | 11,520 | 3,600 Hash_DRBG, 3,600 HMAC_DRBG and 4,320 AES CTR_DRBG trials                                       |
+| [Single-step derivation](../tests/vectors/kda/README.md)    |     18 | KAS 2014 key derivation answers                                                                      |
+| [ECDSA](../tests/vectors/nist_dss/README.md)                |    568 | 48 public keys, 40 key pairs, 180 signing answers reused for verification and 300 verification cases |
+| [ECDH](../tests/vectors/nist_ecccdh/README.md)              |    100 | 25 shared secret trials on each of four curves                                                       |
+| [RSA signatures](../tests/nist_dss.py)                      |    700 | 160 signing and 540 verification cases                                                               |
+| [RSA key validation](../tests/vectors/nist_dss/README.md)   |  2,640 | 2,639 accepted keys and one expected rejection                                                       |
+| [RSA candidate testing](../tests/nist_dss.py)               |    204 | Individual primality decisions from 186 trials, some with two candidates                             |
+
+| ACVP suite                                               | Cases | What the tests check                                                       |
+| -------------------------------------------------------- | ----: | -------------------------------------------------------------------------- |
+| [AES-CTR](../tests/vectors/aes/acvp_ctr/README.md)       |    98 | Byte-aligned inputs across all three key sizes                             |
+| [HKDF](../tests/vectors/kdf/acvp_hkdf/README.md)         | 1,200 | 400 revision 1 and 800 revision 2 cases, including 120 expected rejections |
+| [PBKDF2](../tests/vectors/kdf/acvp_pbkdf/README.md)      |    50 | HMAC-SHA-224 derivations                                                   |
+| [Single-step derivation](../tests/vectors/kda/README.md) |    24 | SHA-224 and SHA-512 functional and validation cases across two revisions   |
+| [KMAC256](../tests/vectors/kmac/README.md)               |    52 | Two direct MAC cases and 50 KDF-KMAC examples                              |
+
+A Monte Carlo checkpoint counts once regardless of how many cipher or hash
+operations it takes to produce the answer. The RSA key count measures records.
+Some records reuse a key.
+
+### Wycheproof
+
+The full native suite checks **32,681 Wycheproof cases** from **53,148 source records**.
+The [native adapter](../tests/wycheproof.py) and [HKDF runner](../tests/kdf/hkdf_wycheproof.py)
+select the following cases across all workers.
+
+| Operation                             | Cases checked | Selection                                                |
+| ------------------------------------- | ------------: | -------------------------------------------------------- |
+| ECDSA                                 |        14,338 | DER and fixed-width signatures on seven curves           |
+| ECDH                                  |         6,915 | SEC 1 points and encoded public keys                     |
+| RSA signature verification            |         5,090 | PKCS #1 v1.5 and PSS                                     |
+| RSA signing                           |           126 | PKCS #1 v1.5                                             |
+| RSA-OAEP                              |           838 | Decryption with supported key widths and hash pairs      |
+| Primality                             |           316 | Includes 14 signed inputs checked as unsigned magnitudes |
+| AES authenticated encryption and GMAC |         2,864 | 316 GCM, 552 CCM, 240 EAX, 414 GMAC and 1,342 SIV        |
+| AES-CMAC and key wrap                 |           730 | 311 CMAC and 419 KW/KWP                                  |
+| HMAC, HKDF and KMAC256                |         1,464 | 864 HMAC, 339 HKDF and 261 KMAC256                       |
+
+The remaining **20,467** records fall outside the native replay. Nine other
+curves account for 15,565 ECDSA cases. RSA accounts for 4,609 verification,
+260 OAEP and 32 signing cases with other modulus widths, hashes or mask
+generators. The primality reader tests odd RSA candidates and leaves out
+the prime 2. The suite separately checks 157 RSA-PSS public key structures
+shared by groups of signature cases.
+
+### Other algorithm and encoding tests
+
+- **BLAKE2** checks 512 keyed answers, one for each message length from 0 to
+  255 bytes for both BLAKE2b and BLAKE2s.
+- **Unicode** checks 16,992 normalization rows, each with five input forms.
+  The [name preparation oracle](../tests/unicode/oracle.py) supplies 27,023
+  inputs, with 25,150 expected successes and 1,873 expected rejections.
+- **ASN.1 lengths** cover 31 Mbed TLS answers and 101 truncated prefixes.
+  The same prefix can occur in more than one case.
 - **RSA-OAEP** runs all 60 [RSA Laboratories examples](https://github.com/pyca/cryptography/blob/45.0.0/vectors/cryptography_vectors/asymmetric/RSA/pkcs-1v2-1d2-vec/oaep-vect.txt)
   in both arithmetic modes. Twelve compare encrypted bytes at 1,024 and 2,048 bits.
   The other 48 check the encoded message and the public API's rejection of unsupported
   modulus widths. [The importer](../tests/rsa/import_oaep.py) pins the source digest.
 - **KMAC256** checks 57 known outputs and one rejection in C and Rust, including
   [50 NIST KDF-KMAC examples](../tests/vectors/kmac/README.md).
-- **Wycheproof** contains **53,148 cases in 179 JSON documents**. The upstream labels are
-  24,489 `valid`, 27,164 `invalid`, and 1,495 `acceptable`.
-- **X.509** includes 3,326 certificate parses, 433 reference CRLs, and 101 CMS bundles.
+
+### Certificates and card credentials
+
+- **X.509** includes 3,326 certificate parses covering 2,466 distinct DER encodings,
+  433 reference CRLs and 101 CMS bundles. The PKITS suite checks 260 scenarios
+  across 223 end-entity fixtures, 35 policy variants and two delegated signer variants.
   Path validation exercises all 421 pinned Limbo and BetterTLS cases with
   919 untrusted intermediate entries. The suite checks 294 definitive matches,
   26 unsupported or resource-limited rejections,
@@ -35,7 +134,15 @@ card replay can use several files. For example:
 - **DER** framing covers 1,547 cases in C and Rust. The 37 RFC fixtures include
   23 certificates, two CRLs, ten standalone public keys and two other containers.
   The latter two receive framing and identifier checks and must fail certificate parsing.
-- **TWIC** replays 32 recorded SC QTL cards with 94 signed objects and 95 certificate paths.
+- **TWIC** replays 32 recorded SC QTL cards. The 94 signed objects include 32 card
+  identifiers, 32 security objects and 30 facial records. Of 95 certificate paths,
+  87 validate, three lack an issuer, two have expired and three have bad signatures.
+- **CMS** checks 260 signed card records covering 70 card identifiers, 69 security
+  objects and 121 biometric records. The card tests reuse these objects.
+- **NIST SD 33** exercises 30 certificates under nine profiles for 270 trials.
+  The secure messaging suite checks 35 exchanges.
+- **EAC** checks 100 card-verifiable certificates, 54 malformed variants, 33 public
+  keys and six description digests.
 - **PIV** includes 55 ICAM inventories and captures from 10 NIST SD 33 cards. The extended
   `test_piv_icam` checks four certificate slots per inventory at 2020-05-01. Of 220 paths,
   179 pass and 41 fail. Default CRL number ordering yields 74 revocation passes and one
@@ -118,19 +225,19 @@ diversified keys with CMAC, 16 for AES and eight each for two- and three-key TDE
 
 ### Hashes, MACs, KDFs, and DRBGs
 
-| Corpus / standard                                                                                                                                                      | Location                                                | Tests                                                                   | Scope                                                                                                                        |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| [BLAKE2](https://www.blake2.net/) keyed known answers                                                                                                                  | `tests/vectors/blake2/`                                 | `test_blake2` (`TINY_CRYPTO_TEST_FULL=ON`), Rust `native_vectors`       | BLAKE2b and BLAKE2s at every message length from 0 through 255 bytes                                                         |
-| [NIST CAVP SHS and HMAC](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (FIPS 180-4, FIPS 198-1)                                           | `tests/vectors/hash/cavp/`                              | `test_hash` (`TINY_CRYPTO_TEST_FULL=ON`)                                | SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 short/long/Monte Carlo messages and HMAC vectors                                   |
-| [C2SP Wycheproof](https://github.com/C2SP/wycheproof) HMAC and HKDF (RFC 2104, RFC 5869)                                                                               | `tests/vectors/wycheproof/`                             | `test_wycheproof_hmac`, `test_hkdf_wycheproof`                          | HMAC-SHA-1/224/256/384/512 and HKDF-SHA-1/256/384/512 positive and negative vectors                                          |
-| [RFC 1321](https://www.rfc-editor.org/rfc/rfc1321)                                                                                                                     | `tests/hash/md5.c`                                      | `test_md5`                                                              | RFC 1321 digests, 55/56/63/64/65/128/256-byte padding boundaries, and 1,000,000-byte streaming digest                        |
-| [NIST ACVP KMAC-256](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-185) and [C2SP Wycheproof](https://github.com/C2SP/wycheproof) | `tests/vectors/kmac/`, `wycheproof/`                    | `test_kmac_acvp`, `test_kmac_acvp_table`, `test_wycheproof_kmac`        | Fixed-output KMAC256 generation and verification with and without customization strings                                      |
-| [NIST CAVP KBKDFVS](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-108r1)                                                          | `tests/vectors/kdf/cavp/`                               | `test_kdf`, `test_kdf_192`, `test_kdf_256` (`TINY_CRYPTO_TEST_FULL=ON`) | Counter, feedback, and double-pipeline KBKDF over HMAC and CMAC PRFs                                                         |
-| [NIST ACVP PBKDF 1.0](https://github.com/usnistgov/ACVP-Server/tree/975de31eb83d87039ec88934fdc47d8c312b892d/gen-val/json-files/PBKDF-1.0)                             | `tests/vectors/kdf/acvp_pbkdf/`                         | `test_pbkdf2_acvp`                                                      | All 50 PBKDF2-HMAC-SHA-224 functional cases                                                                                  |
-| [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) and [NIST ACVP HKDF](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-56Cr1/r2)   | `tests/kdf/hkdf_test.c`, `tests/vectors/kdf/acvp_hkdf/` | `test_hkdf`, `test_hkdf_acvp`                                           | RFC and independent extract and expand vectors. ACVP combined derivation with SHA-1, SHA-224, SHA-256, SHA-384, and SHA-512. |
-| [NIST KAS 2014 and ACVP KDA OneStep](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-56Cr1/r2)                                      | `tests/vectors/kda/`                                    | `test_sskdf`                                                            | One-step derivation with SHA-224, SHA-256, SHA-384, and SHA-512. Independent vectors cover SHA-1.                            |
-| NXP AN10922                                                                                                                                                            | `tests/an10922/test.c`                                  | `test_an10922`                                                          | AES-128 and TDEA key diversification worked examples                                                                         |
-| [NIST CAVP DRBGVS](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-90A)                                                             | `tests/vectors/drbg/cavp/`                              | `test_drbg_cavp`                                                        | Hash_DRBG, HMAC_DRBG, and CTR_DRBG across `no_reseed`, `pr_false`, and `pr_true` response files                              |
+| Corpus / standard                                                                                                                                                      | Location                                                | Tests                                                                   | Scope                                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| [BLAKE2](https://www.blake2.net/) keyed known answers                                                                                                                  | `tests/vectors/blake2/`                                 | `test_blake2` (`TINY_CRYPTO_TEST_FULL=ON`), Rust `native_vectors`       | BLAKE2b and BLAKE2s at every message length from 0 through 255 bytes                                                 |
+| [NIST CAVP SHS and HMAC](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (FIPS 180-4, FIPS 198-1)                                           | `tests/vectors/hash/cavp/`                              | `test_hash` (`TINY_CRYPTO_TEST_FULL=ON`)                                | SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 short/long/Monte Carlo messages and HMAC vectors                           |
+| [C2SP Wycheproof](https://github.com/C2SP/wycheproof) HMAC and HKDF (RFC 2104, RFC 5869)                                                                               | `tests/vectors/wycheproof/`                             | `test_wycheproof_hmac`, `test_hkdf_wycheproof`                          | HMAC-SHA-1/224/256/384/512 and HKDF-SHA-1/256/384/512 positive and negative vectors                                  |
+| [RFC 1321](https://www.rfc-editor.org/rfc/rfc1321)                                                                                                                     | `tests/hash/md5.c`                                      | `test_md5`                                                              | RFC 1321 digests, 55/56/63/64/65/128/256-byte padding boundaries, and 1,000,000-byte streaming digest                |
+| [NIST ACVP KMAC-256](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-185) and [C2SP Wycheproof](https://github.com/C2SP/wycheproof) | `tests/vectors/kmac/`, `wycheproof/`                    | `test_kmac_acvp`, `test_kmac_acvp_table`, `test_wycheproof_kmac`        | Fixed-output KMAC256 generation and verification with and without customization strings                              |
+| [NIST CAVP KBKDFVS](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-108r1)                                                          | `tests/vectors/kdf/cavp/`                               | `test_kdf`, `test_kdf_192`, `test_kdf_256` (`TINY_CRYPTO_TEST_FULL=ON`) | Counter, feedback, and double-pipeline KBKDF over HMAC and CMAC PRFs                                                 |
+| [NIST ACVP PBKDF 1.0](https://github.com/usnistgov/ACVP-Server/tree/975de31eb83d87039ec88934fdc47d8c312b892d/gen-val/json-files/PBKDF-1.0)                             | `tests/vectors/kdf/acvp_pbkdf/`                         | `test_pbkdf2_acvp`                                                      | All 50 PBKDF2-HMAC-SHA-224 functional cases                                                                          |
+| [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) and [NIST ACVP HKDF](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-56Cr1/r2)   | `tests/kdf/hkdf_test.c`, `tests/vectors/kdf/acvp_hkdf/` | `test_hkdf`, `test_hkdf_acvp`                                           | RFC and independent extract and expand vectors. ACVP combined derivation with SHA-224, SHA-256, SHA-384 and SHA-512. |
+| [NIST KAS 2014 and ACVP KDA OneStep](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-56Cr1/r2)                                      | `tests/vectors/kda/`                                    | `test_sskdf`                                                            | One-step derivation with SHA-224, SHA-256, SHA-384, and SHA-512. Independent vectors cover SHA-1.                    |
+| NXP AN10922                                                                                                                                                            | `tests/an10922/test.c`                                  | `test_an10922`                                                          | AES-128 and TDEA key diversification worked examples                                                                 |
+| [NIST CAVP DRBGVS](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-90A)                                                             | `tests/vectors/drbg/cavp/`                              | `test_drbg_cavp`                                                        | Hash_DRBG, HMAC_DRBG, and CTR_DRBG across `no_reseed`, `pr_false`, and `pr_true` response files                      |
 
 ### Asymmetric cryptography
 
@@ -263,8 +370,7 @@ Rust archive checks. Publishing requires a successful tag push run and its
 - Linux GCC also runs the installed TWIC replay with the PMO scenarios. Linux GCC and
   Clang enable the OpenSSL comparisons.
 - Run the [installed FFI matrix](../tests/ffi/matrix.py) on Linux, macOS and Windows.
-  Python, Rust FFI and .NET exercise the enabled, disabled and full profiles. Python
-  also exercises the isolated card certificate profile.
+  Python, Rust FFI and .NET exercise the enabled, disabled, card and full profiles.
 - Run Rust unit tests, rustdoc, lint and package checks, and representative
   feature-selection tests on Rust 1.85.
 - Build the ESP32-P4 examples and check the linked AES-128 encrypt-only probes for the

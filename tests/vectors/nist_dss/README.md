@@ -35,7 +35,7 @@ public API without seed-to-key replay. The standalone reader defaults to
 two keys from each of the 14 groups in `KeyGen_186-3.rsp`:
 one with CAVP's fixed public exponent and one with a varying exponent. It
 reports the remaining 2,612 records as sampled out. `make test-full` validates
-all 2,640 records across 32 disjoint CTest jobs. The reader requires 2,639
+all 2,640 records across 128 disjoint CTest batches. The reader requires 2,639
 successful validations and one `TC_RSA_INVALID` result. In zero-based record 462,
 `q` is divisible by three. The adapter checks the modulus fingerprint and that
 divisibility before expecting rejection.

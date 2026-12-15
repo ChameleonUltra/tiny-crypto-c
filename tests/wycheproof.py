@@ -220,6 +220,9 @@ RSA_SIGNATURE_EXCLUSIONS = {
     (8192, "SHA-512", "MGF1", "SHA-512"): 259,
 }
 
+ECDSA_STANDARD = {"secp192r1": 684, "secp256r1": 3400, "secp384r1": 4008}
+ECDSA_EXTENDED = {"secp521r1": 2244, "brainpoolP256r1": 1229,
+                  "brainpoolP384r1": 1324, "brainpoolP512r1": 1449}
 ECDSA_EXCLUSIONS = {
     "brainpoolP224r1": 1153, "brainpoolP320r1": 1243,
     "secp160k1": 671, "secp160r1": 678, "secp160r2": 677,
@@ -570,12 +573,9 @@ def main():
                 raise AssertionError(f"OAEP shard verdicts: {totals}, expected {expected}")
             print(f"OAEP tested: {dict(totals)}; out-of-scope parameters: {dict(exclusions)}", flush=True)
         if args.ecdsa_reader or args.ecdsa_extended_reader:
-            standard = {"secp192r1": 684, "secp256r1": 3400, "secp384r1": 4008}
-            expected = standard.copy() if args.ecdsa_reader else {}
-            extended = {"secp521r1": 2244, "brainpoolP256r1": 1229,
-                        "brainpoolP384r1": 1324, "brainpoolP512r1": 1449}
+            expected = ECDSA_STANDARD.copy() if args.ecdsa_reader else {}
             if args.ecdsa_extended_reader:
-                expected.update(extended)
+                expected.update(ECDSA_EXTENDED)
             executed = Counter()
             totals, exclusions = Counter(), Counter()
             prefix = "ecdsa_"
@@ -593,7 +593,7 @@ def main():
                     if any(c["result"] not in ("valid", "invalid", "acceptable") for c in group["tests"]):
                         raise AssertionError("Unexpected ECDSA verdict")
                 if curve not in expected:
-                    if curve not in standard and curve not in extended:
+                    if curve not in ECDSA_STANDARD and curve not in ECDSA_EXTENDED:
                         exclusions[curve] += document["numberOfTests"]
                     continue
                 encodings = {"EcdsaVerify": "der", "EcdsaP1363Verify": "p1363"}
@@ -604,7 +604,7 @@ def main():
                 fixture = Path(temporary) / "ecdsa.txt"
                 fixture.write_text(records)
                 option = "--der-vectors" if encoding == "der" else "--vectors"
-                readers = [args.ecdsa_extended_reader] if curve in extended else args.ecdsa_reader
+                readers = [args.ecdsa_extended_reader] if curve in ECDSA_EXTENDED else args.ecdsa_reader
                 for reader in readers:
                     run_reader([reader, option, fixture],
                                expected_records=sum(counts.values()))

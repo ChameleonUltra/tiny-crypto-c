@@ -143,12 +143,14 @@ with matching headers and configuration. See [Migrating to 3.0](docs/migration-3
 ### Added
 
 - `TINY_CRYPTO_DES_SBOX_MODE` selects the constant-time algebraic DES S-box implementation or
-  the faster combined lookup tables. Constant-time is the default for every resource profile.
+  the faster combined lookup tables.
 - `TC_X509_PATH_PURPOSE_TARGET_ONLY` applies the requested extended key usage purpose to the
   target certificate while continuing to parse and validate issuer extended key usages.
 
 ### Changed
 
+- DES now defaults to constant-time S-boxes in every resource profile. Set
+  `TINY_CRYPTO_DES_SBOX_MODE=fast` to use the combined lookup tables from 2.0.x.
 - Fast DES builds use pre-expanded round keys to reduce round processing. Rebuild consumers
   with the same S-box configuration as the library because this setting affects DES context
   layout.

@@ -1,5 +1,7 @@
 # Vendored test vectors
 
+See [test counts by suite and algorithm](../../docs/verification.md#test-counts) for the records each runner checks.
+
 These files are test inputs. They are excluded from the installed library and
 from source archives. Each directory's README records the source, version,
 license and retained scope, and its `SHA256SUMS` lists every file's digest.
@@ -18,6 +20,7 @@ license and retained scope, and its `SHA256SUMS` lists every file's digest.
 | `ec/rfc6979/` | IETF RFC 6979 Appendix A deterministic ECDSA vectors |
 | `hash/` | NIST CAVP SHA and HMAC response files |
 | `kda/` | NIST KAS 2014 single-step KDF answers |
+| `kdf/acvp_hkdf/` | NIST ACVP HKDF revisions 1 and 2 |
 | `kdf/acvp_pbkdf/` | NIST ACVP PBKDF 1.0 SHA2-224 functional tests |
 | `kdf/cavp/` | NIST CAVP SP 800-108 KBKDF response files |
 | `kmac/` | NIST ACVP and OpenSSL KMAC256 answers |
