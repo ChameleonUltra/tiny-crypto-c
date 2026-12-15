@@ -18,12 +18,12 @@ The C API uses caller-owned buffers and workspaces in both builds.
 
 ## Choose a language
 
-| Library                                                               | Language      | How you use it                                                                                      |
-| --------------------------------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------- |
-| [Tiny-Crypto-C](https://tiny-crypto.mistial.dev/c/)                   | C99 and C++11 | Select firmware features at compile time and budget [flash, RAM and stack](docs/benchmarks.md).     |
-| [Tiny-Crypto-Rust](https://tiny-crypto.mistial.dev/rust/)             | Rust          | Choose operations with Cargo features and use the safe `no_std` API or raw bindings.                |
-| [OpenPhysical.TinyCryptoNet](https://tiny-crypto.mistial.dev/dotnet/) | .NET 8        | Pass spans to a managed assembly with no third-party managed dependencies.                          |
-| [Tiny-Crypto-Python](https://tiny-crypto.mistial.dev/python/)         | Python 3.9+   | Import `tiny_crypto` and load a matching native library to verify signatures or run card protocols. |
+| Library                                                               | Language      | Packages                                                                                                                                                           | How you use it                                                                                      |
+| --------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| [Tiny-Crypto-C](https://tiny-crypto.mistial.dev/c/)                   | C99 and C++11 | [PlatformIO](https://registry.platformio.org/libraries/mistial/tiny-crypto-c) · [Flipper source](https://github.com/mistial-dev/tiny-crypto-c/tree/flipper-v3.0.0) | Select firmware features at compile time and budget [flash, RAM and stack](docs/benchmarks.md).     |
+| [Tiny-Crypto-Rust](https://tiny-crypto.mistial.dev/rust/)             | Rust          | crates.io · [Safe API](https://crates.io/crates/tiny-crypto-rust) · [Raw bindings](https://crates.io/crates/tiny-crypto-c-sys)                                     | Choose operations with Cargo features and use the safe `no_std` API or raw bindings.                |
+| [OpenPhysical.TinyCryptoNet](https://tiny-crypto.mistial.dev/dotnet/) | .NET 8        | [NuGet](https://www.nuget.org/packages/OpenPhysical.TinyCryptoNet)                                                                                                 | Pass spans to a managed assembly with no third-party managed dependencies.                          |
+| [Tiny-Crypto-Python](https://tiny-crypto.mistial.dev/python/)         | Python 3.9+   | [PyPI](https://pypi.org/project/tiny-crypto-python/)                                                                                                               | Import `tiny_crypto` and load a matching native library to verify signatures or run card protocols. |
 
 [Browse the library guide](https://tiny-crypto.mistial.dev/guide/) or check which
 operations each client exposes through the [host ABI](docs/ffi.md).
