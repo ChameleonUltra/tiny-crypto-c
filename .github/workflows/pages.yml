@@ -14,4 +14,4 @@ permissions:
 
 jobs:
   documentation:
-    uses: mistial-dev/tiny-crypto-c/.github/workflows/pages.yml@6a2a5744d73d35807584ae5b2749b2e9918c4e0e # gh-pages
+    uses: mistial-dev/tiny-crypto-c/.github/workflows/pages.yml@68b990e1a20a20e4dbfac4cd24909c97dc36520c # gh-pages
