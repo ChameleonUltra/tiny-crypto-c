@@ -30,8 +30,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Require matching package versions and a successful tag build
+      - name: Require matching package versions and full verification
         id: gate
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -67,6 +68,23 @@ jobs:
           fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
             | jq -e 'any(.jobs[]; .name == "Release gate" and .conclusion == "success")'
+
+          verification_runs=$(gh api --method GET --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f event=workflow_dispatch -f status=success -f per_page=100 \
+            | jq -r '.workflow_runs[] | .id')
+          verified=false
+          for verification_run in $verification_runs; do
+            if gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$verification_run/jobs?per_page=100" \
+              | jq -es 'any(.[].jobs[]; .name == "Full verification" and .conclusion == "success")'; then
+              verified=true
+              break
+            fi
+          done
+          if [[ "$verified" != true ]]; then
+            echo "No successful Full verification for $GITHUB_SHA. Run CI with pre_release enabled on this tag or commit."
+            exit 1
+          fi
 
           echo "run=$run" >> "$GITHUB_OUTPUT"
 

@@ -191,6 +191,14 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(workflow.count("secrets.PLATFORMIO_AUTH_TOKEN"), 1)
         self.assertIn("secrets.PLATFORMIO_AUTH_TOKEN", job)
 
+    def test_publishing_requires_full_verification_for_the_tagged_commit(self):
+        workflow = (ROOT / ".github/workflows/publish.yml").read_text()
+        verify = workflow.split("\n  verify:\n", 1)[1].split("\n  platformio:\n", 1)[0]
+        self.assertIn('-f head_sha="$GITHUB_SHA" -f event=workflow_dispatch', verify)
+        self.assertIn('.name == "Full verification" and .conclusion == "success"', verify)
+        self.assertLess(verify.index('No successful Full verification'),
+                        verify.index('echo "run=$run"'))
+
     def test_python_distribution(self):
         self.assertEqual(read_match("bindings/python/pyproject.toml", r'^name = "([^"]+)"$'),
                          "tiny-crypto-python")
