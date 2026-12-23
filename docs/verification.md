@@ -359,8 +359,9 @@ The [CI workflow](../.github/workflows/ci.yml) runs fast checks on pushes and pu
 targeting `master`. To test a release candidate before tagging it, open **Actions → CI →
 Run workflow**, select the candidate branch, and enable `pre_release`. The manual run ends
 with `Full verification`, which requires the release checks, full native suites and
-Rust archive checks. Publishing requires a successful tag push run and its
-`Release gate` for the exact tagged commit.
+Rust archive checks. Publishing requires both `Full verification` from a manual run
+on the exact tagged commit and `Release gate` from the tag push. If the candidate
+branch has moved or merging created a new commit, run pre-release CI on the tag.
 
 ### Push and pull-request checks
 
@@ -386,7 +387,7 @@ paths, the release and dev SDKs build the packaged apps and check resource budge
 Version tags run the routine host and binding checks, both Flipper SDKs, RSA selectors,
 Unicode, AVR, resource budgets and the PlatformIO package builds. The release gate
 requires each of its dependencies to succeed. Select the tag and registry in
-**Actions → Publish packages** after the gate passes.
+**Actions → Publish packages** after both gates pass for the tagged commit.
 
 ### Manual pre-release checks
 
